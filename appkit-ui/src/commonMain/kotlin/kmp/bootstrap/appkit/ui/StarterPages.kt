@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import kmp.bootstrap.appkit.Language
+import kmp.bootstrap.appkit.Msg
 
 /**
  * CÁC TRANG MẪU còn lại (dữ liệu giả, không logic): Đăng nhập, Đăng ký, Chi tiết, Lịch, Xu hướng. Chép trang nào cần vào app rồi nối dữ liệu thật.
@@ -15,7 +17,7 @@ import androidx.compose.ui.text.input.KeyboardType
  */
 
 @Composable
-fun StarterLoginPage(data: StarterData = StarterData.Dummy, onLogin: () -> Unit = {}, onRegister: () -> Unit = {}) = Page {
+fun StarterLoginPage(data: StarterData = StarterData.Dummy, onLogin: () -> Unit = {}, onRegister: () -> Unit = {}, onForgot: () -> Unit = {}) = Page {
     var email by remember { mutableStateOf(data.user.email) }
     var password by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
@@ -25,6 +27,7 @@ fun StarterLoginPage(data: StarterData = StarterData.Dummy, onLogin: () -> Unit 
         if (failed) AppAlert("Sai email hoặc mật khẩu.", destructive = true)
         AppField("Email", email, { email = it }, keyboard = KeyboardType.Email, placeholder = "ban@example.com")
         AppField("Mật khẩu", password, { password = it }, password = true)
+        Txt(Language.text(Msg.ForgotPassword), A.type.small, A.colors.primary, Modifier.onTap(onForgot))
         AppButton("Đăng nhập", onClick = { if (email.isBlank() || password.isBlank()) failed = true else onLogin() }, fullWidth = true)
         Inline(gap = 1) { Muted("Chưa có tài khoản?", A.type.body); Txt("Đăng ký", A.type.body, A.colors.primary, Modifier.onTap(onRegister)) }
     }

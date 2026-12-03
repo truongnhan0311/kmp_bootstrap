@@ -22,10 +22,11 @@ enum class StarterTab(val label: String, val icon: SvgIcon) {
     companion object { val items = entries.map { TabItem(it, it.label, it.icon) } }
 }
 
-/** Các "màn" của app mẫu. Auth (Login/Register) toàn màn hình; Main là 5 tab; còn lại là trang con có nút quay lại. */
+/** Các "màn" của app mẫu. Auth (Login/Register/ForgotPassword) toàn màn hình; Main là 5 tab; còn lại là trang con có nút quay lại. */
 sealed interface StarterRoute {
     data object Login : StarterRoute
     data object Register : StarterRoute
+    data object ForgotPassword : StarterRoute
     data class Main(val tab: StarterTab = StarterTab.Home) : StarterRoute
     data class Detail(val title: String) : StarterRoute
     data object Calendar : StarterRoute
@@ -43,7 +44,10 @@ fun StarterApp(dark: AppColors, light: AppColors, mode: ThemeMode = ThemeMode.Sy
         var back by remember { mutableStateOf<StarterRoute>(StarterRoute.Main()) }   // trang con quay lại đâu
         fun open(r: StarterRoute) { if (route is StarterRoute.Main) back = route; route = r }
         when (val r = route) {
-            StarterRoute.Login -> AppScaffold { StarterLoginPage(data, onLogin = { route = StarterRoute.Main() }, onRegister = { route = StarterRoute.Register }) }
+            StarterRoute.Login -> AppScaffold { StarterLoginPage(data, onLogin = { route = StarterRoute.Main() }, onRegister = { route = StarterRoute.Register }, onForgot = { route = StarterRoute.ForgotPassword }) }
+            // Dữ liệu giả: mã đúng là 123456. App thật truyền client.requestPasswordReset / client.resetPassword (xem PasswordResetPage).
+            StarterRoute.ForgotPassword -> AppScaffold { PasswordResetPage(sendCode = { null }, reset = { _, code, _ -> if (code == "123456") null else "Sai mã (mẫu: 123456)." },
+                onDone = { route = StarterRoute.Login }, onBack = { route = StarterRoute.Login }) }
             StarterRoute.Register -> AppScaffold { StarterRegisterPage(onDone = { route = StarterRoute.Main() }, onBack = { route = StarterRoute.Login }) }
             else -> {
                 val tab = (r as? StarterRoute.Main)?.tab ?: (back as? StarterRoute.Main)?.tab ?: StarterTab.Home

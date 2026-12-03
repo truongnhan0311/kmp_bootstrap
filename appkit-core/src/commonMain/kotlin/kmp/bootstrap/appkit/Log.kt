@@ -158,3 +158,8 @@ class RotatingFileSink(
     }
 }
 
+/** Một dòng log ra console của máy: "D/http: GET /x -> 200". */
+internal fun consoleLine(level: LogLevel, tag: String, message: String): String = "${level.label}/$tag: $message"
+
+/** Dùng chuỗi làm CHUỖI ĐỊNH DẠNG kiểu printf/NSLog mà không có tham số: nhân đôi '%' để "%20", "%@" không đòi tham số không tồn tại. */
+internal fun formatSafe(text: String): String = text.replace("%", "%%")

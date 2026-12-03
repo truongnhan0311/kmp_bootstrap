@@ -78,4 +78,14 @@ class LogTest {
         AppLog.minLevel = LogLevel.Debug; AppLog.install()
         assertEquals(listOf("w"), seen)
     }
+
+    // iOS ghi console bằng NSLog(chuỗi định dạng): một '%' lẻ trong URL/thông điệp làm NSLog đọc tham số không có và crash.
+    @Test fun consoleLineIsSafeAsAFormatString() {
+        val line = consoleLine(LogLevel.Debug, "http", "GET /a%20b?x=%@&p=100% -> 200")
+        assertEquals("D/http: GET /a%20b?x=%@&p=100% -> 200", line)
+        val safe = formatSafe(line)
+        assertEquals("D/http: GET /a%%20b?x=%%@&p=100%% -> 200", safe)
+        // Mọi '%' đi thành cặp: không còn chỉ thị định dạng nào.
+        assertEquals(0, Regex("%%").replace(safe, "").count { it == '%' })
+    }
 }

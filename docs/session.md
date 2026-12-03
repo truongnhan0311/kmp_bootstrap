@@ -40,6 +40,30 @@ session.signOut(beforeLogout = { /* việc dọn khi còn token: push.unregister
 ```
 <!-- /snippet -->
 
+## Quên mật khẩu
+
+Hai bước, gọi không kèm token: xin mã qua email (`Endpoints.passwordForgot`), rồi đặt mật khẩu mới bằng mã (`Endpoints.passwordReset`).
+Thân request mặc định `{email}` và `{email, code, password}`; backend đặt tên khác thì ghi đè `passwordForgotBody`/`passwordResetBody` của contract.
+Server đúng chuẩn trả 2xx ở bước 1 cả khi email không có tài khoản, giới hạn số lần thử mã, và thu hồi mọi phiên cũ khi đổi mật khẩu.
+Màn hình dựng sẵn: `PasswordResetPage` (appkit-ui); logic của nó là `PasswordResetFlow`, test được không cần giao diện.
+Ô mật khẩu của `AppField` có sẵn nút Hiện/Ẩn, và ô mật khẩu/email không tự viết hoa, không tự sửa chữ.
+
+<!-- snippet: password-reset -->
+```kotlin
+val endpoints = Endpoints.taper().copy(passwordForgot = "/api/v2/auth/password/forgot", passwordReset = "/api/v2/auth/password/reset")
+val client = AuthedClient("https://api.example.com", MemoryTokenStore(), PlainJsonContract(endpoints), "my-app", server)
+// Bước 1: luôn 2xx (server không cho biết email có tài khoản hay không): app chỉ nói "nếu có tài khoản, mã đã được gửi".
+val sent = client.requestPasswordReset("nhan@example.com")
+// Bước 2: mã trong email + mật khẩu mới. Phản hồi có token thì kit lưu luôn (vào app ngay), không thì về màn đăng nhập.
+val reset = client.resetPassword("nhan@example.com", "123456", "new-password-1")
+if (reset.status !in 200..299) println(client.errorMessageOf(reset))   // "mã sai hoặc hết hạn"… lời của server
+// Màn hình dựng sẵn (appkit-ui, đủ en/vi/zh/es):
+//   PasswordResetPage(sendCode = { e -> client.requestPasswordReset(e).let { if (it.status in 200..299) null else client.errorMessageOf(it) } },
+//       reset = { e, c, p -> client.resetPassword(e, c, p).let { if (it.status in 200..299) null else client.errorMessageOf(it) } },
+//       onDone = { … về màn đăng nhập … }, onBack = { … })
+```
+<!-- /snippet -->
+
 ## AppSettings — giao diện và ngôn ngữ được nhớ
 
 `AppSettings` (ở `appkit-core`) nhớ giao diện sáng/tối/theo máy và ngôn ngữ qua các lần mở app, và đặt `Language.current` ngay khi tạo.

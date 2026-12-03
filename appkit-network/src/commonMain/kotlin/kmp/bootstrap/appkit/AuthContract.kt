@@ -30,6 +30,11 @@ interface AuthContract {
     fun isRefreshDead(status: Int, body: String): Boolean
     /** Câu báo lỗi do SERVER viết trong phản hồi lỗi; null nếu không có (khi đó kit dùng câu mặc định theo ngôn ngữ). */
     fun errorMessage(status: Int, body: String): String?
+    /** Thân request "quên mật khẩu" (bước 1). Mặc định `{email}`; backend đặt tên khác thì ghi đè. */
+    fun passwordForgotBody(email: String): JsonObject = buildJsonObject { put("email", email) }
+    /** Thân request "đặt lại mật khẩu" (bước 2). Mặc định `{email, code, password}`. */
+    fun passwordResetBody(email: String, code: String, newPassword: String): JsonObject =
+        buildJsonObject { put("email", email); put("code", code); put("password", newPassword) }
     /** Đường đăng nhập/đăng ký/làm mới/đăng xuất không tự làm mới (tránh vòng lặp) — so khớp với [Endpoints], không đoán theo tên. */
     fun isAuthPath(path: String): Boolean = path.substringBefore('?') in endpoints.authPaths
 }

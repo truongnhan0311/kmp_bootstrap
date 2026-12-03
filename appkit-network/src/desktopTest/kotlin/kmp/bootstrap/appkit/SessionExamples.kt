@@ -48,4 +48,27 @@ class SessionExamples {
         // endregion
         assertEquals(SessionState.SignedOut, session.state.value)
     }
+
+    @Test fun passwordReset() = runBlocking {
+        val server = MockEngine { req ->
+            when {
+                req.url.encodedPath.endsWith("/forgot") -> respond("", HttpStatusCode.NoContent)
+                else -> respond("""{"access_token":"jwt2","refresh_token":"ref2"}""", HttpStatusCode.OK, json)
+            }
+        }
+        // region: password-reset
+        val endpoints = Endpoints.taper().copy(passwordForgot = "/api/v2/auth/password/forgot", passwordReset = "/api/v2/auth/password/reset")
+        val client = AuthedClient("https://api.example.com", MemoryTokenStore(), PlainJsonContract(endpoints), "my-app", server)
+        // Bước 1: luôn 2xx (server không cho biết email có tài khoản hay không): app chỉ nói "nếu có tài khoản, mã đã được gửi".
+        val sent = client.requestPasswordReset("nhan@example.com")
+        // Bước 2: mã trong email + mật khẩu mới. Phản hồi có token thì kit lưu luôn (vào app ngay), không thì về màn đăng nhập.
+        val reset = client.resetPassword("nhan@example.com", "123456", "new-password-1")
+        if (reset.status !in 200..299) println(client.errorMessageOf(reset))   // "mã sai hoặc hết hạn"… lời của server
+        // Màn hình dựng sẵn (appkit-ui, đủ en/vi/zh/es):
+        //   PasswordResetPage(sendCode = { e -> client.requestPasswordReset(e).let { if (it.status in 200..299) null else client.errorMessageOf(it) } },
+        //       reset = { e, c, p -> client.resetPassword(e, c, p).let { if (it.status in 200..299) null else client.errorMessageOf(it) } },
+        //       onDone = { … về màn đăng nhập … }, onBack = { … })
+        // endregion
+        assertEquals(204, sent.status); assertEquals(200, reset.status); assertTrue(client.hasSession())
+    }
 }

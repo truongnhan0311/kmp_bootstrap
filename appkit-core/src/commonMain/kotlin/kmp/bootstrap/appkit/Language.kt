@@ -16,6 +16,11 @@ enum class Msg {
     DecryptFailed, BadFormat,
     NotificationChannel,
     UnlockPrompt,
+    // Ô mật khẩu và quên mật khẩu (appkit-ui: AppField, PasswordResetPage)
+    ShowPassword, HidePassword, ForgotPassword, ResetPasswordTitle, ResetPasswordIntro, SendCode, CodeSent,
+    ResetCode, NewPassword, SetNewPassword, PasswordChanged, ResendCode, BackToSignIn,
+    /** Có chỗ `{n}`: số ký tự tối thiểu. */
+    PasswordTooShort,
 }
 
 /** Mã ngôn ngữ ISO 639-1 viết thường của máy ("vi", "en", "zh"…). Nền tảng cài; Language tự chuẩn hoá và rơi về "en". */
@@ -64,6 +69,20 @@ private val EN = mapOf(
     Msg.BadFormat to "The data is not in a valid format or version.",
     Msg.NotificationChannel to "Notifications",
     Msg.UnlockPrompt to "Unlock to continue",
+    Msg.ShowPassword to "Show",
+    Msg.HidePassword to "Hide",
+    Msg.ForgotPassword to "Forgot password?",
+    Msg.ResetPasswordTitle to "Reset password",
+    Msg.ResetPasswordIntro to "Enter your account's email. We'll send you a code to set a new password.",
+    Msg.SendCode to "Send code",
+    Msg.CodeSent to "If this email has an account, we've sent a code to it. Check your inbox and spam folder.",
+    Msg.ResetCode to "Code from the email",
+    Msg.NewPassword to "New password",
+    Msg.SetNewPassword to "Set new password",
+    Msg.PasswordChanged to "Password changed. Sign in with your new password.",
+    Msg.ResendCode to "Send a new code",
+    Msg.BackToSignIn to "Back to sign in",
+    Msg.PasswordTooShort to "Use at least {n} characters.",
 )
 
 private val VI = mapOf(
@@ -84,6 +103,20 @@ private val VI = mapOf(
     Msg.BadFormat to "Dữ liệu không đúng định dạng hoặc phiên bản.",
     Msg.NotificationChannel to "Thông báo",
     Msg.UnlockPrompt to "Mở khoá để tiếp tục",
+    Msg.ShowPassword to "Hiện",
+    Msg.HidePassword to "Ẩn",
+    Msg.ForgotPassword to "Quên mật khẩu?",
+    Msg.ResetPasswordTitle to "Đặt lại mật khẩu",
+    Msg.ResetPasswordIntro to "Nhập email của tài khoản. Chúng tôi sẽ gửi mã để bạn đặt mật khẩu mới.",
+    Msg.SendCode to "Gửi mã",
+    Msg.CodeSent to "Nếu email này có tài khoản, mã đã được gửi tới. Xem hộp thư đến và cả thư rác.",
+    Msg.ResetCode to "Mã trong email",
+    Msg.NewPassword to "Mật khẩu mới",
+    Msg.SetNewPassword to "Đặt mật khẩu mới",
+    Msg.PasswordChanged to "Đã đổi mật khẩu. Đăng nhập bằng mật khẩu mới.",
+    Msg.ResendCode to "Gửi lại mã",
+    Msg.BackToSignIn to "Quay lại đăng nhập",
+    Msg.PasswordTooShort to "Mật khẩu cần ít nhất {n} ký tự.",
 )
 
 private val ES = mapOf(
@@ -104,6 +137,20 @@ private val ES = mapOf(
     Msg.BadFormat to "Los datos no tienen un formato o versión válidos.",
     Msg.NotificationChannel to "Notificaciones",
     Msg.UnlockPrompt to "Desbloquea para continuar",
+    Msg.ShowPassword to "Mostrar",
+    Msg.HidePassword to "Ocultar",
+    Msg.ForgotPassword to "¿Olvidaste tu contraseña?",
+    Msg.ResetPasswordTitle to "Restablecer contraseña",
+    Msg.ResetPasswordIntro to "Introduce el correo de tu cuenta. Te enviaremos un código para crear una contraseña nueva.",
+    Msg.SendCode to "Enviar código",
+    Msg.CodeSent to "Si este correo tiene una cuenta, le hemos enviado un código. Revisa la bandeja de entrada y el spam.",
+    Msg.ResetCode to "Código del correo",
+    Msg.NewPassword to "Nueva contraseña",
+    Msg.SetNewPassword to "Guardar contraseña",
+    Msg.PasswordChanged to "Contraseña cambiada. Inicia sesión con la nueva contraseña.",
+    Msg.ResendCode to "Enviar otro código",
+    Msg.BackToSignIn to "Volver a iniciar sesión",
+    Msg.PasswordTooShort to "Usa al menos {n} caracteres.",
 )
 
 private val ZH = mapOf(
@@ -124,4 +171,18 @@ private val ZH = mapOf(
     Msg.BadFormat to "数据格式或版本无效。",
     Msg.NotificationChannel to "通知",
     Msg.UnlockPrompt to "解锁以继续",
+    Msg.ShowPassword to "显示",
+    Msg.HidePassword to "隐藏",
+    Msg.ForgotPassword to "忘记密码？",
+    Msg.ResetPasswordTitle to "重置密码",
+    Msg.ResetPasswordIntro to "输入账号邮箱，我们会发送验证码，用于设置新密码。",
+    Msg.SendCode to "发送验证码",
+    Msg.CodeSent to "如果该邮箱已注册，验证码已发送。请查看收件箱和垃圾邮件。",
+    Msg.ResetCode to "邮件中的验证码",
+    Msg.NewPassword to "新密码",
+    Msg.SetNewPassword to "设置新密码",
+    Msg.PasswordChanged to "密码已更改，请使用新密码登录。",
+    Msg.ResendCode to "重新发送验证码",
+    Msg.BackToSignIn to "返回登录",
+    Msg.PasswordTooShort to "密码至少需要 {n} 个字符。",
 )

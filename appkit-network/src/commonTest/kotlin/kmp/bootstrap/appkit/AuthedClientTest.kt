@@ -237,6 +237,47 @@ class AuthedClientTest {
         AuthedClient(HttpTransport("https://x.test", "app", failing, getRetries = 0, backoffMs = 1), MemoryTokenStore("a", "r"), PlainJsonContract(TEST_PLAIN), refreshMarginSeconds = 0).raw("GET", "/api/a")
         assertEquals(1, calls, "getRetries = 0 tắt thử lại")
     }
+
+    private val withReset = TEST_PLAIN.copy(passwordForgot = "/api/auth/password/forgot", passwordReset = "/api/auth/password/reset")
+
+    @Test
+    fun passwordResetCallsCarryNoTokenAndTrimTheEmail() = runTest {
+        val seen = mutableListOf<Triple<String, String?, String>>()
+        val engine = MockEngine { req ->
+            seen += Triple(req.url.encodedPath, req.headers[HttpHeaders.Authorization], req.body.toByteArray().decodeToString())
+            if (req.url.encodedPath.endsWith("/forgot")) respond("", HttpStatusCode.NoContent) else respond(tokensPair("a2", "r2"), HttpStatusCode.OK, JSON)
+        }
+        val tokens = MemoryTokenStore("stale", "stale-r")
+        val client = AuthedClient("https://x.test", tokens, PlainJsonContract(withReset), "app", engine, refreshMarginSeconds = 0)
+        assertEquals(204, client.requestPasswordReset("  a@b.test ").status)
+        assertEquals(200, client.resetPassword("a@b.test", " 123456 ", "new-password-1").status)
+        assertEquals(listOf("/api/auth/password/forgot", "/api/auth/password/reset"), seen.map { it.first })
+        assertTrue(seen.all { it.second == null }, "no Bearer on password reset calls")
+        assertEquals("""{"email":"a@b.test"}""", seen[0].third)
+        assertEquals("""{"email":"a@b.test","code":"123456","password":"new-password-1"}""", seen[1].third)
+        assertEquals("a2", tokens.access()); assertEquals("r2", tokens.refresh())   // phản hồi có token: vào app ngay
+    }
+
+    @Test
+    fun passwordResetWithoutTokensDropsTheOldSessionAndWrongCodeKeepsIt() = runTest {
+        var ok = false
+        val engine = MockEngine { if (ok) respond("", HttpStatusCode.NoContent) else respond("""{"message":"bad code"}""", HttpStatusCode.BadRequest, JSON) }
+        val tokens = MemoryTokenStore("old", "r1")
+        val client = AuthedClient("https://x.test", tokens, PlainJsonContract(withReset), "app", engine, refreshMarginSeconds = 0)
+        val wrong = client.resetPassword("a@b.test", "000000", "new-password-1")
+        assertEquals(400, wrong.status); assertEquals("bad code", client.errorMessageOf(wrong))
+        assertEquals("old", tokens.access())             // mã sai: không đụng phiên
+        ok = true
+        assertEquals(204, client.resetPassword("a@b.test", "123456", "new-password-1").status)
+        assertNull(tokens.access()); assertNull(tokens.refresh())   // mật khẩu đã đổi: phiên cũ không còn giá trị
+    }
+
+    @Test
+    fun passwordResetNeedsTheEndpoints() = runTest {
+        val client = AuthedClient("https://x.test", MemoryTokenStore(), PlainJsonContract(TEST_PLAIN), "app", MockEngine { respond("{}") })
+        val e = kotlin.test.assertFailsWith<IllegalStateException> { client.requestPasswordReset("a@b.test") }
+        assertTrue("passwordForgot" in e.message.orEmpty())
+    }
 }
 
 @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)

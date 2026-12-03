@@ -151,6 +151,24 @@ class AuthedClient(
     /** Câu báo lỗi đọc được từ phản hồi lỗi, theo hợp đồng của backend. */
     fun errorMessageOf(r: RawResponse): String = contract.errorMessage(r.status, r.body) ?: ErrorKind.ofStatus(r.status).defaultMessage()
 
+    /**
+     * Quên mật khẩu, bước 1: xin server gửi mã đặt lại tới [email] (đường `Endpoints.passwordForgot`, không gắn token).
+     * Server đúng chuẩn trả 2xx cả khi email không có tài khoản (không để lộ ai có tài khoản): app luôn nói "nếu email có tài khoản, mã đã được gửi".
+     * Không ném lỗi theo mã HTTP (như [raw]); đọc câu lỗi bằng [errorMessageOf].
+     */
+    suspend fun requestPasswordReset(email: String): RawResponse =
+        raw("POST", contract.endpoints.requirePasswordForgot(), contract.passwordForgotBody(email.trim()), auth = false)
+
+    /**
+     * Quên mật khẩu, bước 2: đặt [newPassword] bằng [code] nhận qua email. Thành công thì server nên thu hồi mọi phiên cũ;
+     * nếu phản hồi có cặp token thì kit lưu luôn (người dùng vào app ngay), không thì app chuyển về màn đăng nhập.
+     */
+    suspend fun resetPassword(email: String, code: String, newPassword: String): RawResponse {
+        val r = raw("POST", contract.endpoints.requirePasswordReset(), contract.passwordResetBody(email.trim(), code.trim(), newPassword), auth = false)
+        if (r.status in 200..299) { cache.clear(); if (!storeLogin(r)) tokens.clear() }
+        return r
+    }
+
     /** Chỉ xoá token và cache cục bộ (không gọi máy chủ) — khi phiên đã chết thật. */
     suspend fun logoutLocal() { tokens.clear(); cache.clear() }
 

@@ -23,6 +23,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import kmp.bootstrap.appkit.Language
+import kmp.bootstrap.appkit.Msg
 import kmp.bootstrap.appkit.SvgIcon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +138,7 @@ fun AppField(
 ) {
     val c = A.colors
     val style = if (numeric) A.type.numeric else A.type.body
+    var shown by remember { mutableStateOf(false) }   // ô mật khẩu: nút Hiện/Ẩn để xem lại đã gõ gì
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt(label, A.type.small.copy(fontSize = 13.sp))
@@ -148,7 +155,11 @@ fun AppField(
             keyboardOptions = if (password || keyboard == KeyboardType.Email || keyboard == KeyboardType.Password || keyboard == KeyboardType.Uri)
                 KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
             else KeyboardOptions(keyboardType = keyboard),
-            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (password && !shown) PasswordVisualTransformation() else VisualTransformation.None,
+            trailingIcon = if (!password) null else ({
+                Text(Language.text(if (shown) Msg.HidePassword else Msg.ShowPassword), style = A.type.small.copy(fontSize = 13.sp), color = c.mutedForeground,
+                    modifier = Modifier.clickable(onClickLabel = Language.text(if (shown) Msg.HidePassword else Msg.ShowPassword)) { shown = !shown }.padding(horizontal = 12.dp, vertical = 8.dp))
+            }),
             shape = RoundedCornerShape(10.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = c.ring, unfocusedBorderColor = c.input, focusedTextColor = c.foreground, unfocusedTextColor = c.foreground,
