@@ -3,6 +3,7 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- **`RtcPeer`: kênh lệnh và điều khiển media** (Android, iOS): `messages`/`send` trên DataChannel `ctrl`, `setRotation`, `setZoom` (tới `MAX_ZOOM` = 4×), `setTalk` (talkback: người xem gắn micro vào đường tiếng `sendrecv` sẵn có, không đàm phán lại), `setPlayback` (camera phát tiếng ra loa). Mặc định không làm gì nên peer giả không phải sửa. Người xem nay chào `sendrecv` cho tiếng thay vì `recvonly`. **App iOS chép lại lớp Swift** ở `docs/webrtc.md` (giao diện Swift có hàm mới).
 - **Sửa thứ tự `CallSession`:** đóng peer TRƯỚC khi đặt `CallState.Ended` (trước đây báo Ended rồi mới đóng: ai mở lại camera ngay khi thấy Ended, như xem trước trên máy camera, có thể tranh camera với peer chưa nhả).
 - **Sửa crash iOS (máy thật, TestFlight):** `Log.ios.kt` gọi `NSLog("%@/%@: %@", …)` với chuỗi Kotlin; NSLog là hàm variadic, trên arm64 nó đọc con trỏ rác và app chết ở lần log đầu (`EXC_BAD_ACCESS` trong `_NSDescriptionWithStringProxyFunc`), tức ngay request HTTP đầu tiên. Nay ghép sẵn cả dòng (`consoleLine`), nhân đôi `%` (`formatSafe`) rồi gọi `NSLog` không tham số. Bản sửa `%@` ở 0.1.0 chưa đủ.
 - `appkit-ui` `AppField`: ô mật khẩu có nút Hiện/Ẩn; ô mật khẩu và ô email (cả `Uri`) không tự viết hoa chữ đầu, không tự sửa chữ (iOS từng viết hoa chữ đầu mật khẩu → "sai mật khẩu"); ô mật khẩu dùng bàn phím `Password`.
