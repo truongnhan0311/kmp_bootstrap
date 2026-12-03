@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -53,7 +54,39 @@ interface RtcPeer {
     /** Thư viện thật ném lỗi nếu gọi trước [setRemoteDescription]; [CallSession] giữ lại candidate đến sớm. */
     suspend fun addIceCandidate(candidate: IceCandidate)
     fun close()
+
+    // ---- Kênh lệnh và điều khiển media. Mặc định không làm gì: peer giả, hay nền tảng chưa có, vẫn dùng được.
+
+    /** Tin văn bản nhận trên DataChannel "ctrl" (bên gọi tạo kênh, bên trả lời nhận). Luồng NÓNG. */
+    val messages: Flow<String> get() = emptyFlow()
+
+    /** Gửi một tin văn bản trên "ctrl". `false` nếu kênh chưa mở (hoặc không có). */
+    fun send(text: String): Boolean = false
+
+    /**
+     * Bên gửi camera: xoay hình 0/90/180/270 độ (máy dựng dọc, nằm ngang, lộn ngược). Chỉ đổi nhãn xoay của khung
+     * (RTP video-orientation) nên không tốn mã hoá; bên nhận và xem trước vẽ theo.
+     */
+    fun setRotation(degrees: Int) {}
+
+    /** Bên gửi camera: phóng to giữa khung (1 = không). Trả mức đã áp dụng (đã kẹp trong khả năng của máy). */
+    fun setZoom(factor: Float): Float = 1f
+
+    /**
+     * Bên nhận (người xem): nói sang bên kia (talkback, bấm giữ để nói). Micro chỉ mở khi [on] = true: offer luôn có
+     * đường tiếng gửi đi nhưng chưa gắn micro, nên không cần đàm phán lại. Cần quyền micro trước.
+     */
+    fun setTalk(on: Boolean) {}
+
+    /** Bên gửi camera: phát tiếng bên kia nói ra loa ngoài. Mặc định tắt. */
+    fun setPlayback(on: Boolean) {}
 }
+
+/** Phóng to tối đa mà [RtcPeer.setZoom] nhận: cắt giữa khung quá 4× thì hình vỡ. */
+const val MAX_ZOOM = 4f
+
+/** Kẹp góc xoay về 0/90/180/270. */
+fun normalizeRotation(degrees: Int): Int = ((degrees % 360 + 360) % 360) / 90 * 90
 
 // ---------------------------------------------------------------- kênh báo hiệu (MQTT, WebSocket, REST… do app chọn)
 

@@ -1,13 +1,17 @@
 package kmp.bootstrap.appkit.webrtc
 
 import android.content.Context
+import android.media.AudioManager
+import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.CapturerObserver
 import org.webrtc.Camera2Enumerator
 import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
@@ -23,6 +27,7 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoFrame
 import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 import kotlin.coroutines.resume
@@ -64,6 +69,24 @@ class AndroidRtc private constructor(val context: Context) {
             .createPeerConnectionFactory()
     }
 
+    private var speakers = 0
+    private var savedMode = AudioManager.MODE_NORMAL
+
+    /** Đưa tiếng ra loa ngoài (chế độ liên lạc, loa ngoài) khi có ít nhất một peer cần; trả lại như cũ khi hết. */
+    @Synchronized
+    fun speaker(on: Boolean) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        speakers = (speakers + if (on) 1 else -1).coerceAtLeast(0)
+        if (on && speakers == 1) {
+            savedMode = am.mode
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            @Suppress("DEPRECATION") am.isSpeakerphoneOn = true
+        } else if (!on && speakers == 0) {
+            @Suppress("DEPRECATION") am.isSpeakerphoneOn = false
+            am.mode = savedMode
+        }
+    }
+
     /** Khung vẽ video (View). Gắn bằng `track.addSink(renderer)`; gọi `renderer.release()` khi bỏ. */
     fun newRenderer(context: Context): SurfaceViewRenderer = SurfaceViewRenderer(context).apply {
         init(egl.eglBaseContext, null)
@@ -89,7 +112,16 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     private var capturer: CameraVideoCapturer? = null
     private var textures: SurfaceTextureHelper? = null
     private var audio: AudioTrack? = null
-    private var ctrl: DataChannel? = null
+    @Volatile private var ctrl: DataChannel? = null
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    override val messages: Flow<String> = _messages
+    private var talkTx: RtpTransceiver? = null
+    private var talkSource: AudioSource? = null
+    private var talkTrack: AudioTrack? = null
+    @Volatile private var remoteAudio: AudioTrack? = null
+    @Volatile private var playback = false
+    @Volatile private var rotation = 0
+    @Volatile private var zoom = 1f
     @Volatile private var closed = false
 
     private val pc: PeerConnection
@@ -112,8 +144,10 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
             is PeerMedia.SendCamera -> startCamera(media)
             is PeerMedia.Receive -> {
                 pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY))
-                if (media.audio) pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY))
-                ctrl = pc.createDataChannel("ctrl", DataChannel.Init().apply { ordered = true })
+                // Tiếng: SEND_RECV nhưng chưa gắn micro (talkback gắn sau bằng setTalk, không cần đàm phán lại; chưa gắn thì micro không mở).
+                if (media.audio) talkTx = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
+                    RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV))
+                watch(pc.createDataChannel("ctrl", DataChannel.Init().apply { ordered = true }))
             }
         }
     }
@@ -125,7 +159,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         val cap = enumerator.createCapturer(name, null)
         val helper = SurfaceTextureHelper.create("recam-capture", rtc.egl.eglBaseContext)
         val source = rtc.factory.createVideoSource(false)
-        cap.initialize(helper, rtc.context, source.capturerObserver)
+        cap.initialize(helper, rtc.context, Adjust(source.capturerObserver))
         cap.startCapture(m.width, m.height, m.fps)
         capturer = cap; textures = helper
         val video = rtc.factory.createVideoTrack("video0", source)
@@ -145,6 +179,66 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
 
     /** Hạ/nâng chất lượng gửi (bậc T1–T3 của PROTOCOL) mà không cần đàm phán lại. */
     fun setVideoQuality(width: Int, height: Int, fps: Int) { capturer?.changeCaptureFormat(width, height, fps) }
+
+    override fun setRotation(degrees: Int) { rotation = normalizeRotation(degrees) }
+
+    override fun setZoom(factor: Float): Float = factor.coerceIn(1f, MAX_ZOOM).also { zoom = it }
+
+    override fun setTalk(on: Boolean) {
+        val tx = talkTx ?: return
+        if (closed) return
+        if (on) {
+            val t = talkTrack ?: rtc.factory.createAudioTrack("talk0", rtc.factory.createAudioSource(MediaConstraints()).also { talkSource = it })
+                .also { talkTrack = it }
+            tx.sender.setTrack(t, false)
+        } else {
+            tx.sender.setTrack(null, false)   // micro đóng khi không còn gì gửi
+        }
+    }
+
+    override fun setPlayback(on: Boolean) {
+        if (playback == on) return
+        playback = on
+        remoteAudio?.setEnabled(on)
+        rtc.speaker(on)
+    }
+
+    override fun send(text: String): Boolean {
+        val dc = ctrl ?: return false
+        if (closed || dc.state() != DataChannel.State.OPEN) return false
+        return dc.send(DataChannel.Buffer(ByteBuffer.wrap(text.encodeToByteArray()), false))
+    }
+
+    private fun watch(dc: DataChannel) {
+        ctrl = dc
+        dc.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previous: Long) = Unit
+            override fun onStateChange() = Unit
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                if (buffer.binary) return
+                val bytes = ByteArray(buffer.data.remaining()).also { buffer.data.get(it) }
+                _messages.tryEmit(bytes.decodeToString())
+            }
+        })
+    }
+
+    /** Xoay (đổi nhãn) và phóng to (cắt giữa rồi co về cỡ cũ, làm trên GPU) mỗi khung trước khi tới bộ mã hoá và xem trước. */
+    private inner class Adjust(private val next: CapturerObserver) : CapturerObserver {
+        override fun onCapturerStarted(success: Boolean) = next.onCapturerStarted(success)
+        override fun onCapturerStopped() = next.onCapturerStopped()
+        override fun onFrameCaptured(frame: VideoFrame) {
+            val z = zoom; val r = rotation
+            if (z <= 1f && r == 0) { next.onFrameCaptured(frame); return }
+            val buf = frame.buffer
+            val out = if (z > 1f) {
+                val w = buf.width; val h = buf.height
+                val cw = (w / z).toInt() and 1.inv(); val ch = (h / z).toInt() and 1.inv()
+                buf.cropAndScale((w - cw) / 2, (h - ch) / 2, cw, ch, w, h)
+            } else buf.also { it.retain() }
+            val adjusted = VideoFrame(out, (frame.rotation + r) % 360, frame.timestampNs)
+            try { next.onFrameCaptured(adjusted) } finally { adjusted.release() }
+        }
+    }
 
     /** Tắt/bật tiếng phía camera. */
     fun setAudioEnabled(on: Boolean) { audio?.setEnabled(on) }
@@ -171,8 +265,10 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         closed = true
         runCatching { capturer?.stopCapture() }
         capturer?.dispose(); textures?.dispose()
-        ctrl?.dispose()
+        if (playback) { playback = false; rtc.speaker(false) }
+        ctrl?.let { runCatching { it.unregisterObserver() }; it.dispose() }
         pc.dispose()   // giải phóng cả các track/transceiver của nó
+        talkTrack?.dispose(); talkSource?.dispose()   // talkback gắn bằng setTrack(…, false): peer không giữ
         _remoteVideo.value = null
         _events.tryEmit(PeerEvent.StateChanged(PeerState.Closed))
     }
@@ -213,6 +309,8 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         }
         override fun onTrack(transceiver: RtpTransceiver) {
             (transceiver.receiver.track() as? VideoTrack)?.let { _remoteVideo.value = it }
+            // Tiếng bên kia gửi sang (talkback): chỉ phát khi setPlayback(true).
+            (transceiver.receiver.track() as? AudioTrack)?.let { remoteAudio = it; it.setEnabled(playback) }
         }
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
@@ -220,7 +318,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         override fun onIceCandidatesRemoved(candidates: Array<out RtcIce>) = Unit
         override fun onAddStream(stream: org.webrtc.MediaStream) = Unit
         override fun onRemoveStream(stream: org.webrtc.MediaStream) = Unit
-        override fun onDataChannel(channel: DataChannel) = Unit
+        override fun onDataChannel(channel: DataChannel) { if (ctrl == null && channel.label() == "ctrl") watch(channel) }
         override fun onRenegotiationNeeded() = Unit
         override fun onAddTrack(receiver: RtpReceiver, streams: Array<out org.webrtc.MediaStream>) = Unit
     }

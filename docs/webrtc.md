@@ -85,6 +85,20 @@ call.hangup()                                                           // báo 
 `CallSession` đăng ký nghe trước khi gọi `createOffer`, nên candidate phát ngay trong `setLocalDescription` không bị mất.
 `addIceCandidate` được phép ném lỗi như thư viện thật.
 
+## Kênh lệnh, xoay, phóng to, talkback
+
+`RtcPeer` có thêm các hàm tuỳ chọn (mặc định không làm gì, nên peer giả vẫn dùng được):
+
+| Hàm | Bên | Làm gì |
+|---|---|---|
+| `messages` / `send(text)` | cả hai | Tin văn bản trên DataChannel `ctrl` (người xem tạo kênh, camera nhận). `send` trả `false` khi kênh chưa mở: thử lại sau khi `Connected`. |
+| `setRotation(deg)` | camera | Cộng 0/90/180/270 độ vào nhãn xoay của khung (RTP video-orientation): không tốn mã hoá, bên nhận và xem trước vẽ theo. |
+| `setZoom(x)` | camera | Phóng to 1–`MAX_ZOOM` (4×). Android cắt giữa khung trên GPU; iOS dùng `videoZoomFactor` của máy. Trả mức đã áp dụng. |
+| `setTalk(on)` | người xem | Gắn/tháo micro vào đường tiếng gửi đi. Offer của người xem luôn có tiếng `sendrecv` nhưng chưa gắn micro, nên không cần đàm phán lại và micro chỉ mở khi đang nói. Xin quyền micro trước. |
+| `setPlayback(on)` | camera | Phát tiếng người xem nói ra loa ngoài (mặc định tắt: app chỉ bật khi người có quyền bấm nói). |
+
+Khuôn tin trên `ctrl` (lệnh nào, ai được gửi) là việc của app.
+
 ## Peer thật: Android
 
 `AndroidRtcPeer` trên libwebrtc của Google (`io.getstream:stream-webrtc-android`, API `org.webrtc`), có sẵn khi khai `appkit-webrtc`.
@@ -116,6 +130,10 @@ import ComposeApp   // framework Kotlin của app
 final class WebRtcFactory: NSObject, SwiftRtcFactory {
     static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
+        // Tiếng ra loa ngoài (chế độ voiceChat mặc định ra loa thoại sát tai).
+        let audio = RTCAudioSessionConfiguration.webRTC()
+        audio.categoryOptions = [.defaultToSpeaker, .allowBluetooth]
+        RTCAudioSessionConfiguration.setWebRTC(audio)
         return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
     }()
     func create(iceJson: String, sendCamera: Bool, listener: SwiftRtcListener) -> SwiftRtcPeer {
@@ -123,12 +141,32 @@ final class WebRtcFactory: NSObject, SwiftRtcFactory {
     }
 }
 
-final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate {
+/// Đứng giữa camera và nguồn video: cộng thêm góc xoay vào nhãn của mỗi khung (bên nhận vẽ theo, không tốn mã hoá).
+final class FrameAdjust: NSObject, RTCVideoCapturerDelegate {
+    private let source: RTCVideoSource
+    var rotation = 0
+    init(source: RTCVideoSource) { self.source = source }
+    func capturer(_ capturer: RTCVideoCapturer, didCapture frame: RTCVideoFrame) {
+        guard rotation != 0 else { source.capturer(capturer, didCapture: frame); return }
+        let r = RTCVideoRotation(rawValue: (frame.rotation.rawValue + rotation) % 360) ?? frame.rotation
+        source.capturer(capturer, didCapture: RTCVideoFrame(buffer: frame.buffer, rotation: r, timeStampNs: frame.timeStampNs))
+    }
+}
+
+final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private let listener: SwiftRtcListener
     private var pc: RTCPeerConnection!
     private var capturer: RTCCameraVideoCapturer?
+    private var adjust: FrameAdjust?
+    private var device: AVCaptureDevice?
+    private var zoom: CGFloat = 1
     private var localTrack: RTCVideoTrack?
     private var remoteTrack: RTCVideoTrack?
+    private var remoteAudio: RTCAudioTrack?
+    private var playback = false
+    private var ctrl: RTCDataChannel?
+    private var talkTx: RTCRtpTransceiver?
+    private var talkTrack: RTCAudioTrack?
     private var useFront = false
     private lazy var view: RTCMTLVideoView = { let v = RTCMTLVideoView(); v.videoContentMode = .scaleAspectFit; return v }()
 
@@ -148,7 +186,9 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate {
         pc = f.peerConnection(with: config, constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: self)
         if sendCamera {
             let source = f.videoSource()
-            capturer = RTCCameraVideoCapturer(delegate: source)
+            let adj = FrameAdjust(source: source)
+            adjust = adj
+            capturer = RTCCameraVideoCapturer(delegate: adj)
             let track = f.videoTrack(with: source, trackId: "video0")
             localTrack = track
             pc.add(track, streamIds: ["cam"])          // addTrack: bên trả answer (xem phần Android)
@@ -158,9 +198,12 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate {
         } else {
             let recv = RTCRtpTransceiverInit(); recv.direction = .recvOnly
             pc.addTransceiver(of: .video, init: recv)
-            pc.addTransceiver(of: .audio, init: recv)
+            // Tiếng: sendRecv nhưng chưa gắn micro; setTalk gắn/tháo (không đàm phán lại, chưa gắn thì micro không mở).
+            let talk = RTCRtpTransceiverInit(); talk.direction = .sendRecv
+            talkTx = pc.addTransceiver(of: .audio, init: talk)
             let dc = RTCDataChannelConfiguration(); dc.isOrdered = true
-            _ = pc.dataChannel(forLabel: "ctrl", configuration: dc)
+            ctrl = pc.dataChannel(forLabel: "ctrl", configuration: dc)
+            ctrl?.delegate = self
         }
     }
 
@@ -171,7 +214,20 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate {
         let format = RTCCameraVideoCapturer.supportedFormats(for: device)
             .min(by: { abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - 1280) < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - 1280) })
         guard let fmt = format else { return }
-        cap.startCapture(with: device, format: fmt, fps: 30)
+        self.device = device
+        cap.startCapture(with: device, format: fmt, fps: 30) { [weak self] _ in
+            guard let self = self else { return }
+            DispatchQueue.main.async { _ = self.applyZoom(self.zoom) }
+        }
+    }
+
+    private func applyZoom(_ factor: CGFloat) -> CGFloat {
+        zoom = factor
+        guard let d = device, (try? d.lockForConfiguration()) != nil else { return factor }
+        let z = max(1, min(factor, d.activeFormat.videoMaxZoomFactor))
+        d.videoZoomFactor = z
+        d.unlockForConfiguration()
+        return z
     }
 
     private func sdpType(_ t: String) -> RTCSdpType { t == "offer" ? .offer : .answer }
@@ -196,7 +252,34 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate {
     }
     func videoView() -> UIView? { view }
     func switchCamera() { useFront.toggle(); capturer?.stopCapture { [weak self] in self?.startCapture() } }
-    func close() { capturer?.stopCapture(); pc.close() }
+    func close() { capturer?.stopCapture(); ctrl?.close(); pc.close() }
+
+    func send(text: String) -> Bool {
+        guard let dc = ctrl, dc.readyState == .open else { return false }
+        return dc.sendData(RTCDataBuffer(data: Data(text.utf8), isBinary: false))
+    }
+    func setRotation(degrees: Int32) { adjust?.rotation = Int(degrees) }
+    func setZoom(factor: Double) -> Double {
+        if Thread.isMainThread { return Double(applyZoom(CGFloat(factor))) }
+        return DispatchQueue.main.sync { Double(applyZoom(CGFloat(factor))) }
+    }
+    func setTalk(on: Bool) {
+        guard let tx = talkTx else { return }
+        if on {
+            let t = talkTrack ?? WebRtcFactory.factory.audioTrack(with: WebRtcFactory.factory.audioSource(with: nil), trackId: "talk0")
+            talkTrack = t
+            tx.sender.track = t
+        } else {
+            tx.sender.track = nil   // micro đóng khi không còn gì gửi
+        }
+    }
+    func setPlayback(on: Bool) { playback = on; remoteAudio?.isEnabled = on }
+
+    // RTCDataChannelDelegate
+    func dataChannelDidChangeState(_ dc: RTCDataChannel) {}
+    func dataChannel(_ dc: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        if !buffer.isBinary, let text = String(data: buffer.data, encoding: .utf8) { listener.onMessage(text: text) }
+    }
 
     // RTCPeerConnectionDelegate
     func peerConnection(_ pc: RTCPeerConnection, didGenerate c: RTCIceCandidate) {
@@ -210,6 +293,8 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate {
     }
     func peerConnection(_ pc: RTCPeerConnection, didStartReceivingOn t: RTCRtpTransceiver) {
         if let track = t.receiver.track as? RTCVideoTrack { DispatchQueue.main.async { self.remoteTrack = track; track.add(self.view) } }
+        // Tiếng bên kia gửi sang: phía camera chỉ phát khi setPlayback(true) (người xem luôn nghe camera).
+        if let audio = t.receiver.track as? RTCAudioTrack, capturer != nil { remoteAudio = audio; audio.isEnabled = playback }
     }
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCSignalingState) {}
     func peerConnection(_ pc: RTCPeerConnection, didAdd s: RTCMediaStream) {}
@@ -217,7 +302,10 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate {
     func peerConnectionShouldNegotiate(_ pc: RTCPeerConnection) {}
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCIceConnectionState) {}
     func peerConnection(_ pc: RTCPeerConnection, didRemove c: [RTCIceCandidate]) {}
-    func peerConnection(_ pc: RTCPeerConnection, didOpen dc: RTCDataChannel) {}
+    func peerConnection(_ pc: RTCPeerConnection, didOpen dc: RTCDataChannel) {
+        // Camera nhận kênh "ctrl" do người xem tạo.
+        if ctrl == nil, dc.label == "ctrl" { ctrl = dc; dc.delegate = self }
+    }
 }
 ```
 

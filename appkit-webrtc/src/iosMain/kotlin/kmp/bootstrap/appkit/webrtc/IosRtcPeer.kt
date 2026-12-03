@@ -29,6 +29,16 @@ interface SwiftRtcPeer {
     fun videoView(): UIView?
     fun switchCamera()
     fun close()
+    /** Gửi tin văn bản trên DataChannel "ctrl"; false nếu kênh chưa mở. */
+    fun send(text: String): Boolean
+    /** Camera: cộng thêm góc xoay 0/90/180/270 vào nhãn xoay của khung. */
+    fun setRotation(degrees: Int)
+    /** Camera: phóng to (AVCaptureDevice.videoZoomFactor, kẹp theo máy); trả mức đã áp dụng. */
+    fun setZoom(factor: Double): Double
+    /** Người xem: gắn/tháo micro vào đường tiếng gửi đi (talkback). */
+    fun setTalk(on: Boolean)
+    /** Camera: phát tiếng bên kia gửi sang ra loa. */
+    fun setPlayback(on: Boolean)
 }
 
 /** Swift báo sự kiện về Kotlin. */
@@ -38,6 +48,8 @@ interface SwiftRtcListener {
     fun onGatheringComplete()
     /** "new", "connecting", "connected", "disconnected", "failed", "closed". */
     fun onConnectionState(state: String)
+    /** Tin văn bản nhận trên DataChannel "ctrl". */
+    fun onMessage(text: String)
 }
 
 interface SwiftRtcFactory {
@@ -57,12 +69,16 @@ class IosRtcPeer(ice: List<IceServer>, sendCamera: Boolean) : RtcPeer {
     private val _events = MutableSharedFlow<PeerEvent>(extraBufferCapacity = 128)
     override val events: Flow<PeerEvent> = _events
 
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    override val messages: Flow<String> = _messages
+
     val swift: SwiftRtcPeer = (IosRtc.factory ?: error("IosRtc.shared.factory is not set (see docs/webrtc.md)"))
         .create(iceJson(ice), sendCamera, object : SwiftRtcListener {
             override fun onCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int) {
                 _events.tryEmit(PeerEvent.LocalCandidate(IceCandidate(candidate, sdpMid, sdpMLineIndex)))
             }
             override fun onGatheringComplete() { _events.tryEmit(PeerEvent.LocalCandidate(IceCandidate(""))) }
+            override fun onMessage(text: String) { _messages.tryEmit(text) }
             override fun onConnectionState(state: String) {
                 _events.tryEmit(PeerEvent.StateChanged(when (state) {
                     "connecting" -> PeerState.Connecting
@@ -84,6 +100,11 @@ class IosRtcPeer(ice: List<IceServer>, sendCamera: Boolean) : RtcPeer {
         unit { swift.addCandidate(candidate.candidate, candidate.sdpMid, candidate.sdpMLineIndex ?: 0, it) }
     }
     override fun close() = swift.close()
+    override fun send(text: String): Boolean = swift.send(text)
+    override fun setRotation(degrees: Int) = swift.setRotation(normalizeRotation(degrees))
+    override fun setZoom(factor: Float): Float = swift.setZoom(factor.coerceIn(1f, MAX_ZOOM).toDouble()).toFloat()
+    override fun setTalk(on: Boolean) = swift.setTalk(on)
+    override fun setPlayback(on: Boolean) = swift.setPlayback(on)
 
     private suspend fun sdp(type: SdpType, call: ((String?, String?) -> Unit) -> Unit): SessionDescription = suspendCancellableCoroutine { c ->
         call { sdp, error -> if (c.isActive) { if (sdp != null) c.resume(SessionDescription(type, sdp)) else c.resumeWithException(IllegalStateException(error ?: "sdp")) } }
