@@ -2,6 +2,7 @@ package kmp.bootstrap.appkit.webrtc
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -162,5 +163,20 @@ class CallSessionTest {
         assertEquals(CallEnd.RemoteHangup, (c.callee.state.first { it is CallState.Ended } as CallState.Ended).reason)
         runCurrent()
         assertTrue(c.viewer.closed && c.camera.closed)
+    }
+
+    // Ai thấy Ended (vd mở lại camera để xem trước) phải thấy peer đã nhả camera: đóng peer TRƯỚC khi báo Ended.
+    @Test fun thePeerIsClosedBeforeEndedIsSeen() = runTest {
+        val c = call()
+        c.caller.state.first { it == CallState.Connected }
+        var closedWhenSeen: Boolean? = null
+        backgroundScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            c.caller.state.first { it is CallState.Ended }
+            closedWhenSeen = c.viewer.closed
+        }
+        runCurrent()
+        c.caller.hangup()
+        runCurrent()
+        assertEquals(true, closedWhenSeen)
     }
 }

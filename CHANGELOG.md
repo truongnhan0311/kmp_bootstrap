@@ -3,6 +3,7 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- **Sửa thứ tự `CallSession`:** đóng peer TRƯỚC khi đặt `CallState.Ended` (trước đây báo Ended rồi mới đóng: ai mở lại camera ngay khi thấy Ended, như xem trước trên máy camera, có thể tranh camera với peer chưa nhả).
 - **Sửa crash iOS (máy thật, TestFlight):** `Log.ios.kt` gọi `NSLog("%@/%@: %@", …)` với chuỗi Kotlin; NSLog là hàm variadic, trên arm64 nó đọc con trỏ rác và app chết ở lần log đầu (`EXC_BAD_ACCESS` trong `_NSDescriptionWithStringProxyFunc`), tức ngay request HTTP đầu tiên. Nay ghép sẵn cả dòng (`consoleLine`), nhân đôi `%` (`formatSafe`) rồi gọi `NSLog` không tham số. Bản sửa `%@` ở 0.1.0 chưa đủ.
 - `appkit-ui` `AppField`: ô mật khẩu có nút Hiện/Ẩn; ô mật khẩu và ô email (cả `Uri`) không tự viết hoa chữ đầu, không tự sửa chữ (iOS từng viết hoa chữ đầu mật khẩu → "sai mật khẩu"); ô mật khẩu dùng bàn phím `Password`.
 - Quên mật khẩu: `Endpoints.passwordForgot`/`passwordReset` (tuỳ chọn, không gắn token), `AuthContract.passwordForgotBody`/`passwordResetBody` (mặc định `{email}`, `{email, code, password}`), `AuthedClient.requestPasswordReset`/`resetPassword` (đổi xong: lưu token nếu server trả, không thì xoá phiên cũ). `appkit-ui`: `PasswordResetPage` + `PasswordResetFlow`; trang mẫu đăng nhập có link "Quên mật khẩu?". `Msg` thêm chữ cho ô mật khẩu và quên mật khẩu (en/vi/zh/es).

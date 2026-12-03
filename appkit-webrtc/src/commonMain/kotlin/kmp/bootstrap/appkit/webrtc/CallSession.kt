@@ -306,8 +306,10 @@ class CallSession(
 
     private suspend fun finish(reason: CallEnd, detail: String?) {
         if (_state.value is CallState.Ended) return
-        _state.value = CallState.Ended(reason, detail)
+        // Đóng peer TRƯỚC khi báo Ended: ai thấy Ended (mở lại camera để xem trước, phiên mới…) phải thấy camera/micro đã được nhả.
         withContext(NonCancellable) { runCatching { peer.close() } }
+        if (_state.value is CallState.Ended) return
+        _state.value = CallState.Ended(reason, detail)
         AppLog.i("webrtc", "$name ended: ${reason.code}${detail?.let { " ($it)" } ?: ""}")
     }
 
