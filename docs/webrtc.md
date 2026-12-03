@@ -168,7 +168,7 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     private var talkTx: RTCRtpTransceiver?
     private var talkTrack: RTCAudioTrack?
     private var useFront = false
-    private lazy var view: RTCMTLVideoView = { let v = RTCMTLVideoView(); v.videoContentMode = .scaleAspectFit; return v }()
+    private lazy var view: RTCMTLVideoView = { let v = RTCMTLVideoView(); v.videoContentMode = .scaleAspectFit; v.backgroundColor = .black; return v }()
 
     init(iceJson: String, sendCamera: Bool, listener: SwiftRtcListener) {
         self.listener = listener
