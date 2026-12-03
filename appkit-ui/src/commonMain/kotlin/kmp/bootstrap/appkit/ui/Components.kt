@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -143,7 +144,10 @@ fun AppField(
             value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(), singleLine = singleLine,
             textStyle = style.copy(color = c.foreground),
             placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder, color = c.mutedForeground, style = style) }),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            // Mật khẩu, email: không tự viết hoa / tự sửa (iOS mặc định viết hoa chữ đầu → sai mật khẩu).
+            keyboardOptions = if (password || keyboard == KeyboardType.Email || keyboard == KeyboardType.Password || keyboard == KeyboardType.Uri)
+                KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
+            else KeyboardOptions(keyboardType = keyboard),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             shape = RoundedCornerShape(10.dp),
             colors = OutlinedTextFieldDefaults.colors(
