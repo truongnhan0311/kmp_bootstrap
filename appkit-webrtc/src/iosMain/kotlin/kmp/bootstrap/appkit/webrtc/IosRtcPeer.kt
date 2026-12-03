@@ -34,7 +34,7 @@ interface SwiftRtcPeer {
     /** Camera: cộng thêm góc xoay 0/90/180/270 vào nhãn xoay của khung. */
     fun setRotation(degrees: Int)
     /** Camera: phóng to (AVCaptureDevice.videoZoomFactor, kẹp theo máy); trả mức đã áp dụng. */
-    fun setZoom(factor: Double): Double
+    fun setZoom(level: Double): Double
     /** Người xem: gắn/tháo micro vào đường tiếng gửi đi (talkback). */
     fun setTalk(on: Boolean)
     /** Camera: phát tiếng bên kia gửi sang ra loa. */

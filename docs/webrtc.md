@@ -259,9 +259,9 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         return dc.sendData(RTCDataBuffer(data: Data(text.utf8), isBinary: false))
     }
     func setRotation(degrees: Int32) { adjust?.rotation = Int(degrees) }
-    func setZoom(factor: Double) -> Double {
-        if Thread.isMainThread { return Double(applyZoom(CGFloat(factor))) }
-        return DispatchQueue.main.sync { Double(applyZoom(CGFloat(factor))) }
+    func setZoom(level: Double) -> Double {
+        if Thread.isMainThread { return Double(applyZoom(CGFloat(level))) }
+        return DispatchQueue.main.sync { Double(applyZoom(CGFloat(level))) }
     }
     func setTalk(on: Bool) {
         guard let tx = talkTx else { return }
