@@ -48,12 +48,12 @@ object AppLog {
  * Che thứ không bao giờ được nằm trong file log: mật khẩu, token, khoá API, header Authorization.
  *
  * Để TRA LOG (biết hai dòng nói về cùng một token), token/khoá giữ lại [TAIL] ký tự cuối: `[redacted…c123x]`.
- * Hai ngoại lệ có chủ ý: (1) MẬT KHẨU luôn che hẳn — 5 ký tự cuối của mật khẩu là một phần mật khẩu; (2) giá trị ngắn
- * (< [MIN_FOR_TAIL] ký tự) che hẳn, vì với chuỗi ngắn 5 ký tự cuối đã là phần lớn giá trị.
+ * Hai ngoại lệ có chủ ý: (1) MẬT KHẨU luôn che hẳn — đuôi của mật khẩu là một phần mật khẩu; (2) giá trị ngắn
+ * (< [MIN_FOR_TAIL] ký tự) che hẳn, để phần bị che luôn còn ít nhất 20 ký tự (đủ khó đoán).
  */
 object Redactor {
-    const val TAIL = 5
-    const val MIN_FOR_TAIL = 16
+    const val TAIL = 20
+    const val MIN_FOR_TAIL = 40
 
     private val passwordRule = Regex("(?i)(\"?(?:password|passwd)\"?\\s*[:=]\\s*\"?)([^\"\\s,}&]+)")
     private val tokenRules = listOf(
@@ -62,7 +62,7 @@ object Redactor {
         Regex("(?i)(bearer\\s+)([A-Za-z0-9._~+/=-]{8,})"),
     )
 
-    /** `[redacted]` hoặc `[redacted…xxxxx]` (5 ký tự cuối, chỉ khi đủ dài). */
+    /** `[redacted]` hoặc `[redacted…<[TAIL] ký tự cuối>]` (chỉ khi dài ít nhất [MIN_FOR_TAIL]). */
     fun mask(value: String): String =
         if (value.length >= MIN_FOR_TAIL && !value.startsWith("[redacted")) "[redacted…${value.takeLast(TAIL)}]" else "[redacted]"
 

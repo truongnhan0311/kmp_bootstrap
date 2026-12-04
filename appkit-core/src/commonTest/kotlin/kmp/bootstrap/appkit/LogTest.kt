@@ -22,20 +22,21 @@ class LogTest {
         assertTrue(text.contains("[redacted]"))
     }
 
-    @Test fun longTokensKeepFiveTrailingCharsForTracingButPasswordsNeverDo() {
-        val token = "eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"
+    @Test fun longTokensKeepTwentyTrailingCharsForTracingButPasswordsNeverDo() {
+        val token = "eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"   // 43 ký tự
         val out = Redactor.redact("""refresh_token=$token password=hunter2-correct-horse Authorization: Bearer $token""")
-        assertTrue(out.contains("[redacted…12345]"), out)
-        assertFalse(out.contains("SIGNATURE1"), "chỉ 5 ký tự cuối, không hơn")
+        assertTrue(out.contains("[redacted…yload.SIGNATURE12345]"), out)
+        assertFalse(out.contains("I1NiJ9."), "chỉ 20 ký tự cuối, không hơn")
         assertFalse(out.contains("horse") || out.contains("hunter"), "mật khẩu che hẳn, không để lại đuôi")
         assertTrue(out.contains("password=[redacted]"))
     }
 
-    @Test fun shortSecretsAreFullyHiddenBecauseFiveCharsWouldBeMostOfThem() {
-        val out = Redactor.redact("""{"token":"abcdefgh","refresh_token":"abc12345678901"}""")  // 8 và 14 ký tự
-        assertFalse(out.contains("defgh") || out.contains("01\""), out)
+    @Test fun secretsUnderFortyCharsAreFullyHiddenSoAtLeastTwentyStayHidden() {
+        val out = Redactor.redact("""{"token":"abcdefgh","refresh_token":"abc1234567890123456789012345678901234ZZ"}""")  // 8 và 39 ký tự
+        assertFalse(out.contains("defgh") || out.contains("ZZ\""), out)
         assertEquals("""{"token":"[redacted]","refresh_token":"[redacted]"}""", out)
-        assertEquals("[redacted…56789]", Redactor.mask("0123456789ABCDEF56789"))
+        val forty = "0123456789012345678901234567890123456789"
+        assertEquals("[redacted…${forty.takeLast(20)}]", Redactor.mask(forty))
     }
 
     @Test fun rotatesWhenTooBigAndKeepsOnlyTheConfiguredNumberOfFiles() = runTest {

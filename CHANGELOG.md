@@ -3,6 +3,7 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- **`Redactor` giữ 20 ký tự cuối** của token/khoá (trước là 5) để tra log dễ hơn; giá trị dưới 40 ký tự vẫn che hẳn (phần bị che luôn ≥ 20 ký tự). Mật khẩu vẫn che hẳn.
 - **`RtcPeer.setVideoQuality(width, height, fps)`** (Android, iOS): camera đổi độ phân giải/khung hình lúc đang chạy (chế độ tiết kiệm pin). Android: hàm có sẵn nay là `override`. **App iOS chép lại lớp Swift** ở `docs/webrtc.md` (giao diện Swift có hàm mới).
 - **`RtcPeer`: kênh lệnh và điều khiển media** (Android, iOS): `messages`/`send` trên DataChannel `ctrl`, `setRotation`, `setZoom` (tới `MAX_ZOOM` = 4×), `setTalk` (talkback: người xem gắn micro vào đường tiếng `sendrecv` sẵn có, không đàm phán lại), `setPlayback` (camera phát tiếng ra loa). Mặc định không làm gì nên peer giả không phải sửa. Người xem nay chào `sendrecv` cho tiếng thay vì `recvonly`. **App iOS chép lại lớp Swift** ở `docs/webrtc.md` (giao diện Swift có hàm mới).
 - **Sửa thứ tự `CallSession`:** đóng peer TRƯỚC khi đặt `CallState.Ended` (trước đây báo Ended rồi mới đóng: ai mở lại camera ngay khi thấy Ended, như xem trước trên máy camera, có thể tranh camera với peer chưa nhả).

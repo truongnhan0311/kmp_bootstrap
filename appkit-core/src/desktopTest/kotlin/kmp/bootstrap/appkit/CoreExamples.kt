@@ -99,9 +99,9 @@ class CoreExamples {
         AppLog.i("auth", "signed in")                                  // dòng log luôn tiếng Anh, dễ grep
         AppLog.w("sync", "slow response")
         val safe = Redactor.redact("password=hunter2 token=eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345")
-        // → password=[redacted] token=[redacted…12345]   (mật khẩu che hẳn, token giữ 5 ký tự cuối để tra)
+        // → password=[redacted] token=[redacted…yload.SIGNATURE12345]   (mật khẩu che hẳn, token giữ 20 ký tự cuối để tra)
         // endregion
-        assertEquals("password=[redacted] token=[redacted…12345]", safe); AppLog.install(); dir.checkNoOpenFiles()
+        assertEquals("password=[redacted] token=[redacted…yload.SIGNATURE12345]", safe); AppLog.install(); dir.checkNoOpenFiles()
     }
 
     @Test fun timers() = runBlocking {

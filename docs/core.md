@@ -115,7 +115,7 @@ profiles.remove("user-1")                                     // xoá tay; clear
 
 ## AppLog — log xoay vòng, che bí mật
 
-File tự xoay vòng theo dung lượng và xoá theo tuổi (mặc định 15 ngày). Mật khẩu che hẳn; token/khoá giữ 5 ký tự cuối để tra
+File tự xoay vòng theo dung lượng và xoá theo tuổi (mặc định 15 ngày). Mật khẩu che hẳn; token/khoá giữ 20 ký tự cuối để tra
 (giá trị ngắn hơn 16 ký tự che hẳn). Ghi qua một hàng đợi nên không chặn luồng gọi. Dòng log luôn tiếng Anh.
 
 <!-- snippet: core-log -->
@@ -125,7 +125,7 @@ AppLog.install(ConsoleSink(), file)
 AppLog.i("auth", "signed in")                                  // dòng log luôn tiếng Anh, dễ grep
 AppLog.w("sync", "slow response")
 val safe = Redactor.redact("password=hunter2 token=eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345")
-// → password=[redacted] token=[redacted…12345]   (mật khẩu che hẳn, token giữ 5 ký tự cuối để tra)
+// → password=[redacted] token=[redacted…yload.SIGNATURE12345]   (mật khẩu che hẳn, token giữ 20 ký tự cuối để tra)
 ```
 <!-- /snippet -->
 
