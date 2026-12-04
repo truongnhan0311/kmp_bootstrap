@@ -117,6 +117,20 @@ cam.setVideoQuality(640, 480, 24)                                   // hạ bậ
 - Phía camera (bên trả answer) thêm track bằng `addTrack`, không bằng `addTransceiver`: khi áp offer, chuẩn JSEP chỉ ghép m-line vào transceiver
   sinh từ `addTrack`; dùng `addTransceiver` thì answer có m-line `inactive` và hình không đi.
 - Username TURN REST có dấu `:` nên đưa vào `setUsername`/`setPassword`, không ghép vào URL.
+- **Một camera cho cả app** (`SharedCamera`, đếm tham chiếu trong `AndroidRtc`): mọi peer `SendCamera` dùng chung capturer và
+  VideoTrack. Android chỉ cho một nơi mở camera; mở lần hai thì lần đầu bị cướp. Xoay/phóng/chất lượng là của camera, peer nào đặt
+  cũng áp cho mọi người xem.
+
+### Ảnh, ghi hình, số đo (mặc định không làm gì trên peer giả / nền tảng chưa có)
+
+```kotlin
+cam.setLumaTap(64, 48, 200) { y -> detector.feed(y) }   // ảnh độ sáng nhỏ 5 lần/giây, chạy trên luồng camera
+val jpeg = cam.snapshotJpeg(maxSide = 1280)             // khung kế tiếp, đã xoay; null nếu không có trong 3 giây
+cam.startRecording("$dir/ev1.mp4", 15_000) { ok -> }    // MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s
+val s = viewer.stats()                                  // PeerStats(width, height, fps, kbps, rttMs, path = direct|relay)
+```
+
+Phép tính dùng chung (`Frames.kt`, có test JVM): `fitSize`, `scaleLuma`, `i420ToNv21`, `FramePacer`.
 
 ## Peer thật: iOS
 
@@ -325,6 +339,6 @@ Trong Compose (iosMain), vẽ bằng `UIKitView(factory = { peer.swift.videoView
 
 - **JVM, mỗi lần đổi code:** mọi hàng trong bảng trên, bằng peer giả theo luật của RTCPeerConnection thật và kênh báo hiệu giả có thể đảo thứ tự hay chậm;
   thời gian ảo nên các hạn 10–20 giây được đo đúng từng mili-giây. SDP thử trên offer dạng Chrome.
-- **Android:** `AndroidRtcPeer` biên dịch được (SDK 36); **chưa chạy trên máy thật** (máy dựng không có KVM để chạy emulator).
+- **Android:** `AndroidRtcPeer`, `SharedCamera`, `Mp4Recorder` biên dịch được (SDK 36); **chưa chạy trên máy thật** (ghi MP4 và JPEG chưa thử trên máy) (máy dựng không có KVM để chạy emulator).
 - **libwebrtc thật trên JVM (trong app Recam, `RealMediaTest`, webrtc-java 0.14.0):** cùng cách dựng như peer Android, video qua server Recam thật tới bên xem, cả đường trực tiếp lẫn ép qua TURN. Đổi bên gửi sang `addTransceiver` thì vẫn "Connected" nhưng không có khung hình: đã thử.
 - **iOS:** `IosRtcPeer` và lớp Swift mẫu **chưa biên dịch** (cần Mac/Xcode).

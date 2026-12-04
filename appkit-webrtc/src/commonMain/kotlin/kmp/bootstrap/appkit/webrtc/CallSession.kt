@@ -86,7 +86,35 @@ interface RtcPeer {
 
     /** Bên gửi camera: phát tiếng bên kia nói ra loa ngoài. Mặc định tắt. */
     fun setPlayback(on: Boolean) {}
+
+    // ---- Ảnh, ghi hình, số đo (phát hiện chuyển động, chụp ảnh, clip sự kiện, thông tin khi xem). Mặc định không có.
+
+    /**
+     * Bên gửi camera: gọi [sink] với ảnh độ sáng [width]×[height] (kênh Y, 1 byte mỗi điểm, hàng liền nhau) mỗi [intervalMs].
+     * `sink = null` để thôi. [sink] chạy trên luồng camera: phải nhanh (vd đưa vào MotionDetector rồi trả về).
+     */
+    fun setLumaTap(width: Int, height: Int, intervalMs: Long, sink: ((ByteArray) -> Unit)?) {}
+
+    /** Bên gửi camera: JPEG của khung kế tiếp, cạnh dài ≤ [maxSide], đã xoay theo [setRotation]. null nếu không có. */
+    suspend fun snapshotJpeg(maxSide: Int = 1280, quality: Int = 85): ByteArray? = null
+
+    /**
+     * Bên gửi camera: ghi khung camera thành MP4 (H.264, không tiếng) vào [path] trong tối đa [maxMs] (hoặc tới [stopRecording]).
+     * [onDone] gọi một lần: true nếu file dùng được. Trả false nếu không bắt đầu được (đang ghi, hay nền tảng chưa có).
+     */
+    fun startRecording(path: String, maxMs: Long, onDone: (Boolean) -> Unit): Boolean = false
+
+    fun stopRecording() {}
+
+    /** Bên nhận: số đo của hình nhận được (độ phân giải, khung/giây, tốc độ bit, độ trễ, đường đi). null nếu chưa có. */
+    suspend fun stats(): PeerStats? = null
 }
+
+/**
+ * Số đo một lúc của hình nhận được. [kbps] tính từ lần gọi [RtcPeer.stats] trước (lần đầu 0). [rttMs]: thời gian khứ hồi của cặp
+ * candidate đang dùng. [path]: "direct" (đi thẳng, kể cả LAN), "relay" (qua TURN) hoặc "" nếu chưa biết.
+ */
+data class PeerStats(val width: Int, val height: Int, val fps: Double, val kbps: Int, val rttMs: Int?, val path: String)
 
 /** Phóng to tối đa mà [RtcPeer.setZoom] nhận: cắt giữa khung quá 4× thì hình vỡ. */
 const val MAX_ZOOM = 4f

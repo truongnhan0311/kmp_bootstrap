@@ -11,9 +11,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
-import org.webrtc.CapturerObserver
-import org.webrtc.Camera2Enumerator
-import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
@@ -25,9 +22,7 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
-import org.webrtc.SurfaceTextureHelper
 import org.webrtc.SurfaceViewRenderer
-import org.webrtc.VideoFrame
 import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 import kotlin.coroutines.resume
@@ -87,6 +82,19 @@ class AndroidRtc private constructor(val context: Context) {
         }
     }
 
+    private var camera: SharedCamera? = null
+
+    /** Lấy camera dùng chung (mở nếu chưa mở). Mọi lần [acquireCamera] phải có một lần [releaseCamera]. */
+    @Synchronized
+    internal fun acquireCamera(spec: PeerMedia.SendCamera): SharedCamera =
+        (camera ?: SharedCamera(this, spec).also { camera = it }).also { it.refs++ }
+
+    @Synchronized
+    internal fun releaseCamera(cam: SharedCamera) {
+        if (camera !== cam) return
+        if (--cam.refs <= 0) { camera = null; cam.dispose() }
+    }
+
     /** Khung vẽ video (View). Gắn bằng `track.addSink(renderer)`; gọi `renderer.release()` khi bỏ. */
     fun newRenderer(context: Context): SurfaceViewRenderer = SurfaceViewRenderer(context).apply {
         init(egl.eglBaseContext, null)
@@ -109,8 +117,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     /** Hình camera của chính máy này (xem trước ở màn "Camera đang chạy"). */
     var localVideo: VideoTrack? = null; private set
 
-    private var capturer: CameraVideoCapturer? = null
-    private var textures: SurfaceTextureHelper? = null
+    private var camera: SharedCamera? = null
     private var audio: AudioTrack? = null
     @Volatile private var ctrl: DataChannel? = null
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 64)
@@ -120,9 +127,10 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     private var talkTrack: AudioTrack? = null
     @Volatile private var remoteAudio: AudioTrack? = null
     @Volatile private var playback = false
-    @Volatile private var rotation = 0
-    @Volatile private var zoom = 1f
     @Volatile private var closed = false
+    @Volatile private var ownsTap = false
+    private var lastBytes = -1L
+    private var lastAt = 0L
 
     private val pc: PeerConnection
 
@@ -153,16 +161,10 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     }
 
     private fun startCamera(m: PeerMedia.SendCamera) {
-        val enumerator = Camera2Enumerator(rtc.context)
-        val name = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) == m.front } ?: enumerator.deviceNames.firstOrNull()
-            ?: error("no camera on this device")
-        val cap = enumerator.createCapturer(name, null)
-        val helper = SurfaceTextureHelper.create("recam-capture", rtc.egl.eglBaseContext)
-        val source = rtc.factory.createVideoSource(false)
-        cap.initialize(helper, rtc.context, Adjust(source.capturerObserver))
-        cap.startCapture(m.width, m.height, m.fps)
-        capturer = cap; textures = helper
-        val video = rtc.factory.createVideoTrack("video0", source)
+        // Camera dùng chung cho mọi peer (Android chỉ cho một nơi mở camera); xoay/phóng/chất lượng là của camera, không của peer.
+        val cam = rtc.acquireCamera(m)
+        camera = cam
+        val video = cam.track
         localVideo = video
         // addTrack, KHÔNG addTransceiver: camera là bên trả answer, và khi áp offer của bên kia, chỉ transceiver sinh từ addTrack mới
         // được ghép vào m-line của offer (theo chuẩn JSEP). Offer recvonly ∩ sendrecv → answer sendonly.
@@ -175,14 +177,53 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     }
 
     /** Đổi camera trước/sau (chỉ SendCamera). */
-    fun switchCamera() { capturer?.switchCamera(null) }
+    fun switchCamera() { camera?.switchCamera() }
 
     /** Hạ/nâng chất lượng gửi (bậc T1–T3 của PROTOCOL) mà không cần đàm phán lại. */
-    override fun setVideoQuality(width: Int, height: Int, fps: Int) { capturer?.changeCaptureFormat(width, height, fps) }
+    override fun setVideoQuality(width: Int, height: Int, fps: Int) { camera?.setQuality(width, height, fps) }
 
-    override fun setRotation(degrees: Int) { rotation = normalizeRotation(degrees) }
+    override fun setRotation(degrees: Int) { camera?.rotation = normalizeRotation(degrees) }
 
-    override fun setZoom(factor: Float): Float = factor.coerceIn(1f, MAX_ZOOM).also { zoom = it }
+    override fun setZoom(factor: Float): Float = factor.coerceIn(1f, MAX_ZOOM).also { camera?.zoom = it }
+
+    override fun setLumaTap(width: Int, height: Int, intervalMs: Long, sink: ((ByteArray) -> Unit)?) {
+        val c = camera ?: return
+        if (closed) return
+        c.setLumaTap(width, height, intervalMs, sink)
+        ownsTap = sink != null
+    }
+
+    override suspend fun snapshotJpeg(maxSide: Int, quality: Int): ByteArray? =
+        camera?.takeIf { !closed }?.let { kotlinx.coroutines.withTimeoutOrNull(3000) { it.snapshot(maxSide, quality) } }
+
+    override fun startRecording(path: String, maxMs: Long, onDone: (Boolean) -> Unit): Boolean =
+        camera?.takeIf { !closed }?.startRecording(path, maxMs, onDone) ?: false
+
+    override fun stopRecording() { camera?.stopRecording() }
+
+    override suspend fun stats(): PeerStats? {
+        if (closed) return null
+        val report = suspendCancellableCoroutine<org.webrtc.RTCStatsReport> { cont -> pc.getStats { if (cont.isActive) cont.resume(it) } }
+        val all = report.statsMap.values
+        fun num(m: Map<String, Any>, k: String) = (m[k] as? Number)
+        val video = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" } ?: return null
+        val pair = all.firstOrNull { it.type == "candidate-pair" && it.members["state"] == "succeeded" && it.members["nominated"] == true }
+        val local = pair?.let { p -> report.statsMap[p.members["localCandidateId"] as? String] }
+        val remote = pair?.let { p -> report.statsMap[p.members["remoteCandidateId"] as? String] }
+        val relay = local?.members?.get("candidateType") == "relay" || remote?.members?.get("candidateType") == "relay"
+        val bytes = num(video.members, "bytesReceived")?.toLong() ?: 0L
+        val now = video.timestampUs.toLong() / 1000
+        val kbps = if (lastBytes >= 0 && now > lastAt) ((bytes - lastBytes) * 8 / (now - lastAt)).toInt() else 0
+        lastBytes = bytes; lastAt = now
+        return PeerStats(
+            width = num(video.members, "frameWidth")?.toInt() ?: 0,
+            height = num(video.members, "frameHeight")?.toInt() ?: 0,
+            fps = num(video.members, "framesPerSecond")?.toDouble() ?: 0.0,
+            kbps = kbps,
+            rttMs = pair?.let { num(it.members, "currentRoundTripTime")?.toDouble() }?.let { (it * 1000).toInt() },
+            path = if (pair == null) "" else if (relay) "relay" else "direct",
+        )
+    }
 
     override fun setTalk(on: Boolean) {
         val tx = talkTx ?: return
@@ -222,24 +263,6 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         })
     }
 
-    /** Xoay (đổi nhãn) và phóng to (cắt giữa rồi co về cỡ cũ, làm trên GPU) mỗi khung trước khi tới bộ mã hoá và xem trước. */
-    private inner class Adjust(private val next: CapturerObserver) : CapturerObserver {
-        override fun onCapturerStarted(success: Boolean) = next.onCapturerStarted(success)
-        override fun onCapturerStopped() = next.onCapturerStopped()
-        override fun onFrameCaptured(frame: VideoFrame) {
-            val z = zoom; val r = rotation
-            if (z <= 1f && r == 0) { next.onFrameCaptured(frame); return }
-            val buf = frame.buffer
-            val out = if (z > 1f) {
-                val w = buf.width; val h = buf.height
-                val cw = (w / z).toInt() and 1.inv(); val ch = (h / z).toInt() and 1.inv()
-                buf.cropAndScale((w - cw) / 2, (h - ch) / 2, cw, ch, w, h)
-            } else buf.also { it.retain() }
-            val adjusted = VideoFrame(out, (frame.rotation + r) % 360, frame.timestampNs)
-            try { next.onFrameCaptured(adjusted) } finally { adjusted.release() }
-        }
-    }
-
     /** Tắt/bật tiếng phía camera. */
     fun setAudioEnabled(on: Boolean) { audio?.setEnabled(on) }
 
@@ -263,11 +286,10 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     override fun close() {
         if (closed) return
         closed = true
-        runCatching { capturer?.stopCapture() }
-        capturer?.dispose(); textures?.dispose()
         if (playback) { playback = false; rtc.speaker(false) }
         ctrl?.let { runCatching { it.unregisterObserver() }; it.dispose() }
-        pc.dispose()   // giải phóng cả các track/transceiver của nó
+        pc.dispose()   // giải phóng các transceiver và tham chiếu của nó tới track (track camera dùng chung vẫn sống tới releaseCamera)
+        camera?.let { c -> if (ownsTap) c.setLumaTap(0, 0, 0, null); rtc.releaseCamera(c) }   // SAU pc.dispose: peer cuối cùng tắt camera
         talkTrack?.dispose(); talkSource?.dispose()   // talkback gắn bằng setTrack(…, false): peer không giữ
         _remoteVideo.value = null
         _events.tryEmit(PeerEvent.StateChanged(PeerState.Closed))
