@@ -68,15 +68,20 @@ class LogExportTest {
         "2026-11-16T10:00:02Z W/webrtc: relay 2001:db8:85a3:8d3:1319:8a2e:370:7348 slow",
         "2026-11-16T09:00:00Z E/old: before the window",
         "2026-11-16T10:00:04Z E/mqtt: disconnected: broker silent",
+        """{"ts":"2026-11-16T10:00:05.250Z","level":"info","src":"app","comp":"webrtc","msg":"session ended","peer":"198.51.100.20"}""",
+        """{"ts":"2026-11-16T10:00:06.000Z","level":"debug","src":"app","comp":"webrtc","msg":"stats"}""",
+        """{"broken json""",
     ).joinToString("\n")
     private val since = kotlinx.datetime.Instant.parse("2026-11-16T09:30:00Z").toEpochMilliseconds()
 
     @Test fun filtersSortsAndScrubs() {
         val lines = LogExport.ndjson(log, LogExport.Options(minLevel = LogLevel.Info, sinceMillis = since))
         val objs = lines.map { Json.parseToJsonElement(it).jsonObject }
-        assertEquals(listOf("auth", "webrtc", "mqtt"), objs.map { it["comp"]!!.jsonPrimitive.content }, "theo thời gian; bỏ debug, dòng cũ, dòng hỏng")
-        assertEquals(listOf("info", "warn", "error"), objs.map { it["lvl"]!!.jsonPrimitive.content })
-        assertEquals(kotlinx.datetime.Instant.parse("2026-11-16T10:00:01Z").toEpochMilliseconds(), objs[0]["ts"]!!.jsonPrimitive.long)
+        assertEquals(listOf("auth", "webrtc", "mqtt", "webrtc"), objs.map { it["comp"]!!.jsonPrimitive.content }, "theo thời gian; bỏ debug, dòng cũ, dòng hỏng")
+        assertEquals(listOf("info", "warn", "error", "info"), objs.map { it["level"]!!.jsonPrimitive.content })
+        assertEquals("2026-11-16T10:00:01.000Z", objs[0]["ts"]!!.jsonPrimitive.content, "dòng dạng cũ đổi sang chuẩn mới")
+        assertEquals("""{"ts":"2026-11-16T10:00:01.000Z","level":"info","src":"app","comp":"auth","msg":"login ok for [email] from 203.0.113.x"}""", lines[0])
+        assertEquals("""{"ts":"2026-11-16T10:00:05.250Z","level":"info","src":"app","comp":"webrtc","msg":"session ended","peer":"198.51.100.x"}""", lines[3], "dòng JSON giữ nguyên, chỉ che địa chỉ")
         val text = lines.joinToString("\n")
         listOf("an@example.com", "203.0.113.77", "8a2e:370:7348").forEach { assertFalse(it in text, "lộ $it") }
         assertTrue("[email]" in text && "203.0.113.x" in text && "2001:db8:85a3::x" in text)
@@ -90,13 +95,13 @@ class LogExportTest {
     @Test fun bundleIsGzipOfNdjsonAndKeepsNewestWhenTooLarge() = runTest {
         val all = LogExport.bundle(log, LogExport.Options(minLevel = LogLevel.Debug))
         val text = GZIPInputStream(ByteArrayInputStream(all.gzip)).readAllBytes().decodeToString()
-        assertEquals(5, all.lines); assertEquals(5, text.lines().filter { it.isNotEmpty() }.size); assertFalse(all.truncated)
+        assertEquals(7, all.lines); assertEquals(7, text.lines().filter { it.isNotEmpty() }.size); assertFalse(all.truncated)
         assertEquals(Hex.encode(java.security.MessageDigest.getInstance("SHA-256").digest(all.gzip)), all.sha256, "sha256 của đúng tệp tải lên")
-        val oneLine = text.lines().last { it.isNotEmpty() }.encodeToByteArray().size + 1
-        val small = LogExport.bundle(log, LogExport.Options(minLevel = LogLevel.Debug, maxBytes = oneLine * 2))
+        val lastTwo = text.lines().filter { it.isNotEmpty() }.takeLast(2).sumOf { it.encodeToByteArray().size + 1 }
+        val small = LogExport.bundle(log, LogExport.Options(minLevel = LogLevel.Debug, maxBytes = lastTwo))
         assertTrue(small.truncated); assertEquals(2, small.lines)
         val kept = GZIPInputStream(ByteArrayInputStream(small.gzip)).readAllBytes().decodeToString()
-        assertTrue("disconnected" in kept && "ping" in kept && "login" !in kept, "giữ 2 dòng MỚI nhất")
+        assertTrue("session ended" in kept && "stats" in kept && "disconnected" !in kept, "giữ 2 dòng MỚI nhất")
         val none = LogExport.bundle("", LogExport.Options())
         assertEquals(0, none.lines)
     }

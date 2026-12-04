@@ -96,12 +96,15 @@ class CoreExamples {
         // region: core-log
         val file = RotatingFileSink(platformLogDir("my-app"), maxBytes = 1_000_000, keepFiles = 5)   // xoay vòng, giữ 15 ngày
         AppLog.install(ConsoleSink(), file)
-        AppLog.i("auth", "signed in")                                  // dòng log luôn tiếng Anh, dễ grep
-        AppLog.w("sync", "slow response")
+        AppLog.setContext("plat" to "android", "ver" to "1.2.0")       // trường chung của mọi dòng (một lần lúc khởi động)
+        AppLog.putContext("mode", "viewer")                            // đổi một trường chung khi trạng thái app đổi
+        AppLog.i("auth", "signed in", "uid" to 42)                     // msg tiếng Anh CỐ ĐỊNH, biến để thành trường
+        AppLog.w("sync", "slow response", "dur_ms" to 5200)
+        // file: {"ts":"…Z","level":"info","src":"app","comp":"auth","msg":"signed in","plat":"android","ver":"1.2.0","mode":"viewer","uid":42}
         val safe = Redactor.redact("password=hunter2 token=eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345")
         // → password=[redacted] token=[redacted…yload.SIGNATURE12345]   (mật khẩu che hẳn, token giữ 20 ký tự cuối để tra)
         // endregion
-        assertEquals("password=[redacted] token=[redacted…yload.SIGNATURE12345]", safe); AppLog.install(); dir.checkNoOpenFiles()
+        assertEquals("password=[redacted] token=[redacted…yload.SIGNATURE12345]", safe); AppLog.install(); AppLog.setContext(); dir.checkNoOpenFiles()
     }
 
     @Test fun timers() = runBlocking {

@@ -1,0 +1,277 @@
+{
+ "spec": "docs/logging.md",
+ "note": "Mỗi bên (kit Kotlin, server Go) mã hoá `event` phải ra đúng từng byte của `line`.",
+ "cases": [
+  {
+   "name": "basic app line",
+   "event": {
+    "ts_ms": 1764817200120,
+    "level": "info",
+    "src": "app",
+    "comp": "webrtc",
+    "msg": "session ended",
+    "context": [
+     [
+      "plat",
+      "android"
+     ],
+     [
+      "ver",
+      "0.4.0"
+     ],
+     [
+      "mode",
+      "viewer"
+     ]
+    ],
+    "fields": [
+     [
+      "sid",
+      "s_7f3a"
+     ],
+     [
+      "dur_s",
+      310
+     ],
+     [
+      "relay",
+      true
+     ],
+     [
+      "reason",
+      "user_ended"
+     ]
+    ],
+    "err": null
+   },
+   "line": "{\"ts\":\"2025-12-04T03:00:00.120Z\",\"level\":\"info\",\"src\":\"app\",\"comp\":\"webrtc\",\"msg\":\"session ended\",\"plat\":\"android\",\"ver\":\"0.4.0\",\"mode\":\"viewer\",\"sid\":\"s_7f3a\",\"dur_s\":310,\"relay\":true,\"reason\":\"user_ended\"}"
+  },
+  {
+   "name": "whole second keeps .000 and err last",
+   "event": {
+    "ts_ms": 1764817200000,
+    "level": "warn",
+    "src": "app",
+    "comp": "mqtt",
+    "msg": "connect failed",
+    "context": [],
+    "fields": [
+     [
+      "attempt",
+      3
+     ]
+    ],
+    "err": "IOException: broker \"down\""
+   },
+   "line": "{\"ts\":\"2025-12-04T03:00:00.000Z\",\"level\":\"warn\",\"src\":\"app\",\"comp\":\"mqtt\",\"msg\":\"connect failed\",\"attempt\":3,\"err\":\"IOException: broker \\\"down\\\"\"}"
+  },
+  {
+   "name": "escapes and unicode",
+   "event": {
+    "ts_ms": 1,
+    "level": "debug",
+    "src": "app",
+    "comp": "ui",
+    "msg": "quote \" backslash \\ newline\nnext\ttab \u0001 ctl \f ff — Có chuyển động 👶",
+    "context": [],
+    "fields": [
+     [
+      "path",
+      "C:\\tmp\\a.mp4"
+     ]
+    ],
+    "err": null
+   },
+   "line": "{\"ts\":\"1970-01-01T00:00:00.001Z\",\"level\":\"debug\",\"src\":\"app\",\"comp\":\"ui\",\"msg\":\"quote \\\" backslash \\\\ newline\\nnext\\ttab \\u0001 ctl \\f ff — Có chuyển động 👶\",\"path\":\"C:\\\\tmp\\\\a.mp4\"}"
+  },
+  {
+   "name": "reserved keys ignored, event field beats context",
+   "event": {
+    "ts_ms": 1764817200999,
+    "level": "error",
+    "src": "app",
+    "comp": "camera",
+    "msg": "state",
+    "context": [
+     [
+      "plat",
+      "ios"
+     ],
+     [
+      "mode",
+      "camera"
+     ]
+    ],
+    "fields": [
+     [
+      "msg",
+      "x"
+     ],
+     [
+      "ts",
+      1
+     ],
+     [
+      "mode",
+      "viewer"
+     ],
+     [
+      "n",
+      1
+     ],
+     [
+      "n",
+      2
+     ]
+    ],
+    "err": null
+   },
+   "line": "{\"ts\":\"2025-12-04T03:00:00.999Z\",\"level\":\"error\",\"src\":\"app\",\"comp\":\"camera\",\"msg\":\"state\",\"plat\":\"ios\",\"mode\":\"viewer\",\"n\":1}"
+  },
+  {
+   "name": "secrets by key",
+   "event": {
+    "ts_ms": 1764817201001,
+    "level": "info",
+    "src": "app",
+    "comp": "auth",
+    "msg": "login",
+    "context": [],
+    "fields": [
+     [
+      "Password",
+      "hunter2 correct horse"
+     ],
+     [
+      "refresh_token",
+      "eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"
+     ],
+     [
+      "device_token",
+      "abc"
+     ],
+     [
+      "Authorization",
+      "Bearer eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"
+     ],
+     [
+      "api_key",
+      null
+     ],
+     [
+      "client_secret",
+      12345
+     ]
+    ],
+    "err": null
+   },
+   "line": "{\"ts\":\"2025-12-04T03:00:01.001Z\",\"level\":\"info\",\"src\":\"app\",\"comp\":\"auth\",\"msg\":\"login\",\"Password\":\"[redacted]\",\"refresh_token\":\"[redacted…yload.SIGNATURE12345]\",\"device_token\":\"[redacted]\",\"Authorization\":\"Bearer [redacted…yload.SIGNATURE12345]\",\"api_key\":null,\"client_secret\":\"[redacted]\"}"
+  },
+  {
+   "name": "secrets inside free text",
+   "event": {
+    "ts_ms": 1764817201002,
+    "level": "warn",
+    "src": "app",
+    "comp": "http",
+    "msg": "retry with token=eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345",
+    "context": [],
+    "fields": [
+     [
+      "note",
+      "sent Bearer eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"
+     ],
+     [
+      "body",
+      "{\"password\":\"pw1\",\"x\":1}"
+     ]
+    ],
+    "err": "HttpError: authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"
+   },
+   "line": "{\"ts\":\"2025-12-04T03:00:01.002Z\",\"level\":\"warn\",\"src\":\"app\",\"comp\":\"http\",\"msg\":\"retry with token=[redacted…yload.SIGNATURE12345]\",\"note\":\"sent Bearer [redacted…yload.SIGNATURE12345]\",\"body\":\"{\\\"password\\\":\\\"[redacted]\\\",\\\"x\\\":1}\",\"err\":\"HttpError: authorization: Bearer [redacted…yload.SIGNATURE12345]\"}"
+  },
+  {
+   "name": "numbers",
+   "event": {
+    "ts_ms": 1764817201003,
+    "level": "info",
+    "src": "app",
+    "comp": "webrtc",
+    "msg": "stats",
+    "context": [],
+    "fields": [
+     [
+      "kbps",
+      1.0
+     ],
+     [
+      "ratio",
+      0.25
+     ],
+     [
+      "delta",
+      -5
+     ],
+     [
+      "big",
+      9007199254740993
+     ],
+     [
+      "none",
+      null
+     ]
+    ],
+    "err": null
+   },
+   "line": "{\"ts\":\"2025-12-04T03:00:01.003Z\",\"level\":\"info\",\"src\":\"app\",\"comp\":\"webrtc\",\"msg\":\"stats\",\"kbps\":1,\"ratio\":0.25,\"delta\":-5,\"big\":9007199254740993,\"none\":null}"
+  },
+  {
+   "name": "server request line",
+   "event": {
+    "ts_ms": 1764817202500,
+    "level": "warn",
+    "src": "server",
+    "comp": "http",
+    "msg": "request done",
+    "context": [
+     [
+      "role",
+      "api"
+     ],
+     [
+      "node",
+      "api-1"
+     ]
+    ],
+    "fields": [
+     [
+      "req_id",
+      "8f2c1a"
+     ],
+     [
+      "method",
+      "POST"
+     ],
+     [
+      "route",
+      "/v1/sessions"
+     ],
+     [
+      "status",
+      503
+     ],
+     [
+      "dur_ms",
+      12
+     ],
+     [
+      "uid",
+      42
+     ]
+    ],
+    "err": null
+   },
+   "line": "{\"ts\":\"2025-12-04T03:00:02.500Z\",\"level\":\"warn\",\"src\":\"server\",\"comp\":\"http\",\"msg\":\"request done\",\"role\":\"api\",\"node\":\"api-1\",\"req_id\":\"8f2c1a\",\"method\":\"POST\",\"route\":\"/v1/sessions\",\"status\":503,\"dur_ms\":12,\"uid\":42}"
+  }
+ ]
+}

@@ -22,6 +22,28 @@ class LogTest {
         assertTrue(text.contains("[redacted]"))
     }
 
+    @Test fun fileLinesAreOneJsonObjectWithContextFieldsAndFixedKeyOrder() = runTest {
+        val fs = FakeFileSystem()
+        val sink = RotatingFileSink(dir, fs = fs, now = { 1764817200120 })
+        AppLog.install(sink); AppLog.setContext("plat" to "android", "ver" to "1.0")
+        AppLog.putContext("mode", "viewer"); AppLog.putContext("ver", "1.1"); AppLog.putContext("plat", null)
+        AppLog.i("webrtc", "session ended", "sid" to "s1", "dur_s" to 310)
+        AppLog.w("mqtt", "connect failed", RuntimeException("down"))
+        sink.flush(); AppLog.install(); AppLog.setContext()
+        assertEquals(
+            """{"ts":"2025-12-04T03:00:00.120Z","level":"info","src":"app","comp":"webrtc","msg":"session ended","ver":"1.1","mode":"viewer","sid":"s1","dur_s":310}""" + "\n" +
+            """{"ts":"2025-12-04T03:00:00.120Z","level":"warn","src":"app","comp":"mqtt","msg":"connect failed","ver":"1.1","mode":"viewer","err":"RuntimeException: down"}""" + "\n",
+            sink.readAll())
+    }
+
+    @Test fun oldStyleSinksStillGetReadableText() {
+        val seen = mutableListOf<String>()
+        AppLog.install(object : LogSink { override fun write(level: LogLevel, tag: String, message: String, error: Throwable?) { seen += "$tag|$message" } })
+        AppLog.i("auth", "login", "uid" to 7, "token" to "x".repeat(45))
+        AppLog.install()
+        assertEquals(listOf("auth|login uid=7 token=[redacted…${"x".repeat(20)}]"), seen)
+    }
+
     @Test fun longTokensKeepTwentyTrailingCharsForTracingButPasswordsNeverDo() {
         val token = "eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"   // 43 ký tự
         val out = Redactor.redact("""refresh_token=$token password=hunter2-correct-horse Authorization: Bearer $token""")

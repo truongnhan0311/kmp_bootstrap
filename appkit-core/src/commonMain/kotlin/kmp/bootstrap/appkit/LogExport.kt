@@ -1,8 +1,10 @@
 package kmp.bootstrap.appkit
 
 import kotlinx.datetime.Instant
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 
 /*
  * Gom log của AppLog (file của RotatingFileSink) thành gói gửi cho người hỗ trợ / máy chủ khi được yêu cầu:
@@ -10,7 +12,8 @@ import kotlinx.serialization.json.put
  *     val bundle = LogExport.bundle(fileSink.readAll(), LogExport.Options(minLevel = LogLevel.Info, sinceMillis = now - 30.minutes))
  *     // bundle.gzip: NDJSON nén gzip, bundle.sha256: hex, bundle.lines: số dòng → tải lên bằng LogUploader (appkit-network)
  *
- * Mỗi dòng NDJSON: {"ts":<ms>,"lvl":"info","comp":"<tag>","msg":"…"}, theo thứ tự thời gian.
+ * Mỗi dòng NDJSON đúng chuẩn dòng log (docs/logging.md, [LogLine]): {"ts":"2026-…Z","level":"info","src":"app","comp":…,"msg":…,…},
+ * theo thứ tự thời gian. Dòng dạng cũ (`<ts> I/tag: msg`, file còn trên máy từ bản trước) được đổi sang dạng mới.
  * Che thêm trước khi gửi (log trên đĩa đã qua Redactor): email → [email], IPv4 → giữ /24 (203.0.113.x), IPv6 → giữ /48.
  * Quá [Options.maxBytes] (trước khi nén) thì bỏ dòng CŨ, giữ dòng mới nhất, và báo [LogBundle.truncated].
  */
@@ -41,15 +44,21 @@ object LogExport {
     fun ndjson(logText: String, options: Options = Options()): List<String> {
         data class Row(val ts: Long, val line: String)
         val rows = logText.lineSequence().mapNotNull { raw ->
-            val m = lineRe.matchEntire(raw.trimEnd('\r')) ?: return@mapNotNull null
-            val ts = runCatching { Instant.parse(m.groupValues[1]).toEpochMilliseconds() }.getOrNull() ?: return@mapNotNull null
-            val level = LogLevel.entries.first { it.label == m.groupValues[2] }
+            val line = raw.trimEnd('\r')
+            val (ts, level, out) = if (line.startsWith("{")) {
+                val o = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return@mapNotNull null
+                val ts = (o["ts"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() } ?: return@mapNotNull null
+                val level = LogLevel.entries.firstOrNull { it.wire == (o["level"] as? JsonPrimitive)?.contentOrNull } ?: return@mapNotNull null
+                Triple(ts, level, line)
+            } else {
+                val m = lineRe.matchEntire(line) ?: return@mapNotNull null
+                val ts = runCatching { Instant.parse(m.groupValues[1]).toEpochMilliseconds() }.getOrNull() ?: return@mapNotNull null
+                val level = LogLevel.entries.first { it.label == m.groupValues[2] }
+                Triple(ts, level, LogLine.encode(LogEvent(ts, level, "app", m.groupValues[3], m.groupValues[4]), redact = { it }))
+            }
             if (level.ordinal < options.minLevel.ordinal) return@mapNotNull null
             if (options.sinceMillis != null && ts < options.sinceMillis) return@mapNotNull null
-            val json = buildJsonObject {
-                put("ts", ts); put("lvl", level.name.lowercase()); put("comp", m.groupValues[3]); put("msg", scrub(m.groupValues[4]))
-            }
-            Row(ts, json.toString())
+            Row(ts, scrub(out))
         }.toList()
         return rows.sortedBy { it.ts }.map { it.line }   // ổn định: cùng ms giữ thứ tự gặp
     }

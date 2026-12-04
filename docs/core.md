@@ -113,17 +113,22 @@ profiles.remove("user-1")                                     // xoá tay; clear
 ```
 <!-- /snippet -->
 
-## AppLog — log xoay vòng, che bí mật
+## AppLog — log JSON chuẩn, xoay vòng, che bí mật
 
+Mỗi dòng trong file là MỘT đối tượng JSON theo chuẩn chung của kit (**[logging.md](logging.md)**: khoá `ts level src comp msg`,
+trường chung, trường sự kiện, `err`). Server Go của app ghi đúng dạng này để log hai bên gộp và lọc chung được.
 File tự xoay vòng theo dung lượng và xoá theo tuổi (mặc định 15 ngày). Mật khẩu che hẳn; token/khoá giữ 20 ký tự cuối để tra
-(giá trị ngắn hơn 16 ký tự che hẳn). Ghi qua một hàng đợi nên không chặn luồng gọi. Dòng log luôn tiếng Anh.
+(giá trị ngắn hơn 40 ký tự che hẳn). Ghi qua một hàng đợi nên không chặn luồng gọi. `msg` luôn là câu tiếng Anh cố định.
 
 <!-- snippet: core-log -->
 ```kotlin
 val file = RotatingFileSink(platformLogDir("my-app"), maxBytes = 1_000_000, keepFiles = 5)   // xoay vòng, giữ 15 ngày
 AppLog.install(ConsoleSink(), file)
-AppLog.i("auth", "signed in")                                  // dòng log luôn tiếng Anh, dễ grep
-AppLog.w("sync", "slow response")
+AppLog.setContext("plat" to "android", "ver" to "1.2.0")       // trường chung của mọi dòng (một lần lúc khởi động)
+AppLog.putContext("mode", "viewer")                            // đổi một trường chung khi trạng thái app đổi
+AppLog.i("auth", "signed in", "uid" to 42)                     // msg tiếng Anh CỐ ĐỊNH, biến để thành trường
+AppLog.w("sync", "slow response", "dur_ms" to 5200)
+// file: {"ts":"…Z","level":"info","src":"app","comp":"auth","msg":"signed in","plat":"android","ver":"1.2.0","mode":"viewer","uid":42}
 val safe = Redactor.redact("password=hunter2 token=eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345")
 // → password=[redacted] token=[redacted…yload.SIGNATURE12345]   (mật khẩu che hẳn, token giữ 20 ký tự cuối để tra)
 ```
