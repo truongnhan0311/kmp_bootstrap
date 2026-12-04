@@ -120,4 +120,21 @@ class CoreExamples {
         // endregion
         assertEquals(true, "một lần" in seen && "ab" in seen && "a" !in seen && seen.count { it == "lặp" } >= 2)
     }
+
+    @Test fun eventBatcher() = runBlocking {
+        val server = mutableListOf<List<String>>()
+        var online = false
+        // region: core-event-batcher
+        val events = EventBatcher<String>(maxBatch = 50, maxQueued = 500) { batch ->
+            if (!online) return@EventBatcher false        // false (hoặc ném lỗi) = giữ lô, lần sau gửi lại
+            server += batch; true                          // thật: POST lô lên server, true khi 2xx
+        }
+        events.add("app_open"); events.add("view_start")   // không chặn, gọi từ đâu cũng được
+        events.flush()                                     // mất mạng: còn 2 sự kiện chờ
+        online = true
+        events.flush()                                     // gửi [app_open, view_start]
+        // App: val job = events.start(scope, 60.seconds)  // tự gửi mỗi 60 giây và ngay khi đủ một lô; về nền thì gọi flush()
+        // endregion
+        assertEquals(listOf(listOf("app_open", "view_start")), server); assertEquals(0, events.pending)
+    }
 }

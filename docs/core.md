@@ -134,6 +134,26 @@ val safe = Redactor.redact("password=hunter2 token=eyJhbGciOiJIUzI1NiJ9.payload.
 ```
 <!-- /snippet -->
 
+## EventBatcher — gom sự kiện gửi theo lô
+
+Số đo, sự kiện sản phẩm: `add` chỉ xếp hàng (an toàn mọi luồng, cả iOS), `flush` gửi từng lô ≤ `maxBatch`. Gửi hỏng (trả `false` hay ném lỗi)
+thì giữ lô để lần sau gửi lại; hàng đầy `maxQueued` thì bỏ sự kiện **cũ nhất** và đếm `dropped`. Hai lần flush không chạy chồng nhau;
+sự kiện thêm trong lúc đang gửi không bị mất. Hàng chỉ ở trong bộ nhớ: cần giữ qua lần tắt app thì `drain()` rồi tự lưu.
+
+<!-- snippet: core-event-batcher -->
+```kotlin
+val events = EventBatcher<String>(maxBatch = 50, maxQueued = 500) { batch ->
+    if (!online) return@EventBatcher false        // false (hoặc ném lỗi) = giữ lô, lần sau gửi lại
+    server += batch; true                          // thật: POST lô lên server, true khi 2xx
+}
+events.add("app_open"); events.add("view_start")   // không chặn, gọi từ đâu cũng được
+events.flush()                                     // mất mạng: còn 2 sự kiện chờ
+online = true
+events.flush()                                     // gửi [app_open, view_start]
+// App: val job = events.start(scope, 60.seconds)  // tự gửi mỗi 60 giây và ngay khi đủ một lô; về nền thì gọi flush()
+```
+<!-- /snippet -->
+
 ## AppTimers — hẹn giờ trong tiến trình
 
 Chạy khi app **đang mở**. Cần chạy khi app đã tắt (nhắc giờ) thì dùng [appkit-reminder](reminder.md). `every` không bao giờ chồng lấn

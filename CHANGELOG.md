@@ -3,6 +3,7 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- `appkit-core`: **`EventBatcher<T>`** gom sự kiện gửi theo lô (lô ≤ 50, hàng ≤ 500 bỏ cũ nhất, gửi hỏng thì giữ lại, `start` tự gửi mỗi 60 giây và khi đủ lô). Tách từ Recam (sự kiện sản phẩm về server).
 - **Chuẩn log chung (`docs/logging.md`)**: file log nay là JSON một dòng một sự kiện, khoá `ts level src comp msg` + trường chung (`AppLog.setContext`/`putContext`) + trường sự kiện (`AppLog.i(comp, msg, "k" to v)`) + `err`; `ts` luôn đủ mili-giây; che bí mật theo tên khoá. `LogLine.encode` là hàm thuần; vector khoá `docs/log-vectors.json` để server (Go…) kiểm cùng định dạng. `LogExport` đọc cả dòng cũ và mới, gói gửi đi nay dùng đúng dạng dòng mới (`level` thay `lvl`, `ts` là chuỗi). `LogSink` thêm `write(LogEvent)` (mặc định gọi hàm cũ với `msg k=v`), sink cũ không phải sửa. **Phá nhẹ:** ai đọc gói log cũ theo `lvl`/`ts` số phải đổi.
 - **`Redactor` giữ 20 ký tự cuối** của token/khoá (trước là 5) để tra log dễ hơn; giá trị dưới 40 ký tự vẫn che hẳn (phần bị che luôn ≥ 20 ký tự). Mật khẩu vẫn che hẳn.
 - **`RtcPeer.setVideoQuality(width, height, fps)`** (Android, iOS): camera đổi độ phân giải/khung hình lúc đang chạy (chế độ tiết kiệm pin). Android: hàm có sẵn nay là `override`. **App iOS chép lại lớp Swift** ở `docs/webrtc.md` (giao diện Swift có hàm mới).
