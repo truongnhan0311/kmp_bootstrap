@@ -35,6 +35,8 @@ interface SwiftRtcPeer {
     fun setRotation(degrees: Int)
     /** Camera: phóng to (AVCaptureDevice.videoZoomFactor, kẹp theo máy); trả mức đã áp dụng. */
     fun setZoom(level: Double): Double
+    /** Camera: chụp lại với định dạng gần [width]×[height] nhất, [fps] khung/giây. */
+    fun setVideoQuality(width: Int, height: Int, fps: Int)
     /** Người xem: gắn/tháo micro vào đường tiếng gửi đi (talkback). */
     fun setTalk(on: Boolean)
     /** Camera: phát tiếng bên kia gửi sang ra loa. */
@@ -103,6 +105,7 @@ class IosRtcPeer(ice: List<IceServer>, sendCamera: Boolean) : RtcPeer {
     override fun send(text: String): Boolean = swift.send(text)
     override fun setRotation(degrees: Int) = swift.setRotation(normalizeRotation(degrees))
     override fun setZoom(factor: Float): Float = swift.setZoom(factor.coerceIn(1f, MAX_ZOOM).toDouble()).toFloat()
+    override fun setVideoQuality(width: Int, height: Int, fps: Int) = swift.setVideoQuality(width, height, fps)
     override fun setTalk(on: Boolean) = swift.setTalk(on)
     override fun setPlayback(on: Boolean) = swift.setPlayback(on)
 

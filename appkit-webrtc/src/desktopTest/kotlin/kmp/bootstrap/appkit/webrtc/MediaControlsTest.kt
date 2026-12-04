@@ -24,6 +24,6 @@ class MediaControlsTest {
         }
         assertFalse(p.send("x"))
         assertEquals(1f, p.setZoom(3f))
-        p.setRotation(90); p.setTalk(true); p.setPlayback(true)
+        p.setRotation(90); p.setTalk(true); p.setPlayback(true); p.setVideoQuality(640, 480, 15)
     }
 }

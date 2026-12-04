@@ -178,7 +178,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     fun switchCamera() { capturer?.switchCamera(null) }
 
     /** Hạ/nâng chất lượng gửi (bậc T1–T3 của PROTOCOL) mà không cần đàm phán lại. */
-    fun setVideoQuality(width: Int, height: Int, fps: Int) { capturer?.changeCaptureFormat(width, height, fps) }
+    override fun setVideoQuality(width: Int, height: Int, fps: Int) { capturer?.changeCaptureFormat(width, height, fps) }
 
     override fun setRotation(degrees: Int) { rotation = normalizeRotation(degrees) }
 

@@ -94,6 +94,7 @@ call.hangup()                                                           // báo 
 | `messages` / `send(text)` | cả hai | Tin văn bản trên DataChannel `ctrl` (người xem tạo kênh, camera nhận). `send` trả `false` khi kênh chưa mở: thử lại sau khi `Connected`. |
 | `setRotation(deg)` | camera | Cộng 0/90/180/270 độ vào nhãn xoay của khung (RTP video-orientation): không tốn mã hoá, bên nhận và xem trước vẽ theo. |
 | `setZoom(x)` | camera | Phóng to 1–`MAX_ZOOM` (4×). Android cắt giữa khung trên GPU; iOS dùng `videoZoomFactor` của máy. Trả mức đã áp dụng. |
+| `setVideoQuality(w, h, fps)` | camera | Chụp lại với định dạng gần nhất (ví dụ 640×480@15 tiết kiệm pin, 1280×720@30 bình thường). Bộ mã hoá theo khung mới, không đàm phán lại. Android `changeCaptureFormat`; iOS dừng rồi chụp lại. |
 | `setTalk(on)` | người xem | Gắn/tháo micro vào đường tiếng gửi đi. Offer của người xem luôn có tiếng `sendrecv` nhưng chưa gắn micro, nên không cần đàm phán lại và micro chỉ mở khi đang nói. Xin quyền micro trước. |
 | `setPlayback(on)` | camera | Phát tiếng người xem nói ra loa ngoài (mặc định tắt: app chỉ bật khi người có quyền bấm nói). |
 
@@ -168,6 +169,7 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     private var talkTx: RTCRtpTransceiver?
     private var talkTrack: RTCAudioTrack?
     private var useFront = false
+    private var want = (width: Int32(1280), height: Int32(720), fps: 30)   // setVideoQuality
     private lazy var view: RTCMTLVideoView = { let v = RTCMTLVideoView(); v.videoContentMode = .scaleAspectFit; v.backgroundColor = .black; return v }()
 
     init(iceJson: String, sendCamera: Bool, listener: SwiftRtcListener) {
@@ -211,11 +213,12 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         guard let cap = capturer,
               let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == (useFront ? .front : .back) })
                 ?? RTCCameraVideoCapturer.captureDevices().first else { return }
+        let w = want.width
         let format = RTCCameraVideoCapturer.supportedFormats(for: device)
-            .min(by: { abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - 1280) < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - 1280) })
+            .min(by: { abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - w) < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - w) })
         guard let fmt = format else { return }
         self.device = device
-        cap.startCapture(with: device, format: fmt, fps: 30) { [weak self] _ in
+        cap.startCapture(with: device, format: fmt, fps: want.fps) { [weak self] _ in
             guard let self = self else { return }
             DispatchQueue.main.async { _ = self.applyZoom(self.zoom) }
         }
@@ -259,6 +262,13 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         return dc.sendData(RTCDataBuffer(data: Data(text.utf8), isBinary: false))
     }
     func setRotation(degrees: Int32) { adjust?.rotation = Int(degrees) }
+    func setVideoQuality(width: Int32, height: Int32, fps: Int32) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.want = (width, height, Int(fps))
+            self.capturer?.stopCapture { [weak self] in DispatchQueue.main.async { self?.startCapture() } }
+        }
+    }
     func setZoom(level: Double) -> Double {
         if Thread.isMainThread { return Double(applyZoom(CGFloat(level))) }
         return DispatchQueue.main.sync { Double(applyZoom(CGFloat(level))) }

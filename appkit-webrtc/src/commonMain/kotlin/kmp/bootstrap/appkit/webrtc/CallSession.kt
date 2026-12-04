@@ -73,6 +73,12 @@ interface RtcPeer {
     fun setZoom(factor: Float): Float = 1f
 
     /**
+     * Bên gửi camera: đổi độ phân giải và số khung/giây lúc đang chạy (máy chọn định dạng gần nhất, ví dụ 640×480@15 để
+     * tiết kiệm pin, 1280×720@30 bình thường). Bộ mã hoá tự theo khung mới nên không cần đàm phán lại.
+     */
+    fun setVideoQuality(width: Int, height: Int, fps: Int) {}
+
+    /**
      * Bên nhận (người xem): nói sang bên kia (talkback, bấm giữ để nói). Micro chỉ mở khi [on] = true: offer luôn có
      * đường tiếng gửi đi nhưng chưa gắn micro, nên không cần đàm phán lại. Cần quyền micro trước.
      */
