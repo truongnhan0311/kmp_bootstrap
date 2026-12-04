@@ -80,3 +80,10 @@ fun decodeJpeg(base64: String?): ByteArray? {
     val b = try { kotlin.io.encoding.Base64.Default.decode(base64) } catch (e: IllegalArgumentException) { return null }
     return b.takeIf { it.size > 2 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
 }
+
+/** Ảnh độ sáng base64 từ Swift → byte; null nếu sai base64 hoặc không đúng [width]×[height] byte (bỏ khung, không đoán). */
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+fun decodeLuma(base64: String, width: Int, height: Int): ByteArray? {
+    val b = try { kotlin.io.encoding.Base64.Default.decode(base64) } catch (e: IllegalArgumentException) { return null }
+    return b.takeIf { width > 0 && height > 0 && it.size == width * height }
+}

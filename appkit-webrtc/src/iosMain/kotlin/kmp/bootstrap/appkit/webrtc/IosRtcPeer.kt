@@ -47,6 +47,18 @@ interface SwiftRtcPeer {
      * null nếu không phải camera hoặc không có khung trong 3 giây.
      */
     fun snapshot(maxSide: Int, quality: Int, done: (jpegBase64: String?) -> Unit)
+    /**
+     * Camera: gọi [sink] mỗi [intervalMs] với ảnh độ sáng [width]×[height] (kênh Y, 1 byte mỗi điểm) dạng base64;
+     * `sink = null` để thôi. Chạy trên luồng camera.
+     */
+    fun setLumaTap(width: Int, height: Int, intervalMs: Long, sink: ((lumaBase64: String) -> Unit)?)
+    /**
+     * Camera: ghi MP4 H.264 không tiếng vào [path] tối đa [maxMs]; [done] gọi một lần, `error` null = file dùng được.
+     * (Callback nhận chuỗi chứ không Boolean: tham số Boolean của lambda xuất sang Swift thành KotlinBoolean.) false nếu
+     * không bắt đầu được.
+     */
+    fun startRecording(path: String, maxMs: Long, done: (error: String?) -> Unit): Boolean
+    fun stopRecording()
 }
 
 /** Swift báo sự kiện về Kotlin. */
@@ -117,6 +129,11 @@ class IosRtcPeer(ice: List<IceServer>, sendCamera: Boolean) : RtcPeer {
     override suspend fun snapshotJpeg(maxSide: Int, quality: Int): ByteArray? = withTimeoutOrNull(SNAPSHOT_WAIT_MS) {
         suspendCancellableCoroutine { c -> swift.snapshot(maxSide, quality) { b64 -> if (c.isActive) c.resume(decodeJpeg(b64)) } }
     }
+    override fun setLumaTap(width: Int, height: Int, intervalMs: Long, sink: ((ByteArray) -> Unit)?) =
+        swift.setLumaTap(width, height, intervalMs, sink?.let { s -> { b64: String -> decodeLuma(b64, width, height)?.let(s) } })
+    override fun startRecording(path: String, maxMs: Long, onDone: (Boolean) -> Unit): Boolean =
+        swift.startRecording(path, maxMs) { error -> onDone(error == null) }
+    override fun stopRecording() = swift.stopRecording()
 
     private suspend fun sdp(type: SdpType, call: ((String?, String?) -> Unit) -> Unit): SessionDescription = suspendCancellableCoroutine { c ->
         call { sdp, error -> if (c.isActive) { if (sdp != null) c.resume(SessionDescription(type, sdp)) else c.resumeWithException(IllegalStateException(error ?: "sdp")) } }

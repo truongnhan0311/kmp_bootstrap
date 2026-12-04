@@ -75,4 +75,14 @@ class FramesTest {
         assertNull(decodeJpeg("iVBORw=="))     // PNG, không phải JPEG
         assertNull(decodeJpeg("/9g="))         // chỉ 2 byte
     }
+
+    @Test fun decodeLumaNeedsExactSize() {
+        // "AAEC/w==" = 00 01 02 FF (viết tay).
+        assertContentEquals(byteArrayOf(0, 1, 2, -1), decodeLuma("AAEC/w==", 2, 2))
+        assertNull(decodeLuma("AAEC/w==", 3, 2))   // thiếu byte
+        assertNull(decodeLuma("AAEC/w==", 1, 2))   // thừa byte
+        assertNull(decodeLuma("AAEC/w==", 0, 4))
+        assertNull(decodeLuma("AAEC/w==", -2, -2))  // tích = 4 nhưng cạnh âm
+        assertNull(decodeLuma("not base64!", 2, 2))
+    }
 }

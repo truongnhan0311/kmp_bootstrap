@@ -117,16 +117,16 @@ cam.setVideoQuality(640, 480, 24)                                   // hạ bậ
 - Phía camera (bên trả answer) thêm track bằng `addTrack`, không bằng `addTransceiver`: khi áp offer, chuẩn JSEP chỉ ghép m-line vào transceiver
   sinh từ `addTrack`; dùng `addTransceiver` thì answer có m-line `inactive` và hình không đi.
 - Username TURN REST có dấu `:` nên đưa vào `setUsername`/`setPassword`, không ghép vào URL.
-- **Một camera cho cả app** (`SharedCamera`, đếm tham chiếu trong `AndroidRtc`): mọi peer `SendCamera` dùng chung capturer và
+- **Một camera cho cả app** (Android: `SharedCamera`, đếm tham chiếu trong `AndroidRtc`; iOS: `SharedCamera` trong mẫu Swift): mọi peer `SendCamera` dùng chung capturer và
   VideoTrack. Android chỉ cho một nơi mở camera; mở lần hai thì lần đầu bị cướp. Xoay/phóng/chất lượng là của camera, peer nào đặt
   cũng áp cho mọi người xem.
 
 ### Ảnh, ghi hình, số đo (mặc định không làm gì trên peer giả / nền tảng chưa có)
 
 ```kotlin
-cam.setLumaTap(64, 48, 200) { y -> detector.feed(y) }   // ảnh độ sáng nhỏ 5 lần/giây, chạy trên luồng camera
+cam.setLumaTap(64, 48, 200) { y -> detector.feed(y) }   // ảnh độ sáng nhỏ 5 lần/giây, chạy trên luồng camera (Android, iOS)
 val jpeg = cam.snapshotJpeg(maxSide = 1280)             // khung kế tiếp, đã xoay; null nếu không có trong 3 giây (Android, iOS)
-cam.startRecording("$dir/ev1.mp4", 15_000) { ok -> }    // MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s
+cam.startRecording("$dir/ev1.mp4", 15_000) { ok -> }    // MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s (Android, iOS)
 val s = viewer.stats()                                  // PeerStats(width, height, fps, kbps, rttMs, path = direct|relay)
 ```
 
@@ -141,6 +141,7 @@ giao diện `SwiftRtcFactory`/`SwiftRtcPeer`; app chép lớp Swift dưới đâ
 ```swift
 import UIKit
 import CoreImage
+import AVFoundation
 import WebRTC
 import ComposeApp   // framework Kotlin của app
 
@@ -158,33 +159,235 @@ final class WebRtcFactory: NSObject, SwiftRtcFactory {
     }
 }
 
-/// Đứng giữa camera và nguồn video: cộng thêm góc xoay vào nhãn của mỗi khung (bên nhận vẽ theo, không tốn mã hoá),
-/// và trao một khung cho người chờ chụp ảnh (`grab`, chạy trên luồng camera).
-final class FrameAdjust: NSObject, RTCVideoCapturerDelegate {
-    private let source: RTCVideoSource
+/// Một camera cho cả app (như `SharedCamera` của Android): mọi peer gửi camera dùng chung capturer và nguồn video, nên phát hiện
+/// chuyển động chạy song song với người xem. Xoay/phóng/chất lượng là của camera, peer nào đặt cũng áp cho mọi người xem.
+/// Mỗi khung: cộng góc xoay vào nhãn (bên nhận vẽ theo, không tốn mã hoá), trao cho người chờ chụp, bộ lấy độ sáng, bộ ghi clip.
+final class SharedCamera: NSObject, RTCVideoCapturerDelegate {
+    static let shared = SharedCamera()
+    let source: RTCVideoSource = WebRtcFactory.factory.videoSource()
+    private lazy var cap = RTCCameraVideoCapturer(delegate: self)   // tên khác hàm delegate `capturer(_:didCapture:)`
     private let lock = NSLock()
+    private var users = 0
+    private var device: AVCaptureDevice?
+    private var zoom: CGFloat = 1
+    private var useFront = false
+    private var want = (width: Int32(1280), height: Int32(720), fps: 30)
     private var waiting: [(RTCVideoFrame) -> Void] = []
+    private var luma: LumaTap?
+    private var recorder: ClipRecorder?
     var rotation = 0
-    init(source: RTCVideoSource) { self.source = source }
-    /// Gọi [take] với khung kế tiếp (nhãn xoay đã cộng).
+
+    var running: Bool { lock.lock(); defer { lock.unlock() }; return users > 0 }
+
+    func acquire() {
+        lock.lock(); users += 1; let first = users == 1; lock.unlock()
+        if first { start() }
+    }
+    /// Peer cuối cùng trả thì tắt camera, thôi lấy độ sáng và kết thúc clip đang ghi.
+    func release() {
+        lock.lock(); users = max(0, users - 1); let last = users == 0
+        let rec = last ? recorder : nil
+        if last { luma = nil }
+        lock.unlock()
+        guard last else { return }
+        rec?.stop()
+        cap.stopCapture()
+    }
+
+    private func start() {
+        guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == (useFront ? .front : .back) })
+                ?? RTCCameraVideoCapturer.captureDevices().first else { return }
+        let w = want.width
+        let format = RTCCameraVideoCapturer.supportedFormats(for: device)
+            .min(by: { abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - w) < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - w) })
+        guard let fmt = format else { return }
+        self.device = device
+        cap.startCapture(with: device, format: fmt, fps: want.fps) { [weak self] _ in
+            guard let self = self else { return }
+            DispatchQueue.main.async { _ = self.applyZoom(self.zoom) }
+        }
+    }
+    private func restart() { cap.stopCapture { [weak self] in DispatchQueue.main.async { if self?.running == true { self?.start() } } } }
+
+    func switchCamera() { useFront.toggle(); restart() }
+    func setVideoQuality(width: Int32, height: Int32, fps: Int32) {
+        DispatchQueue.main.async { self.want = (width, height, Int(fps)); if self.running { self.restart() } }
+    }
+    func applyZoom(_ factor: CGFloat) -> CGFloat {
+        zoom = factor
+        guard let d = device, (try? d.lockForConfiguration()) != nil else { return factor }
+        let z = max(1, min(factor, d.activeFormat.videoMaxZoomFactor))
+        d.videoZoomFactor = z
+        d.unlockForConfiguration()
+        return z
+    }
+
+    /// Gọi [take] với khung kế tiếp (nhãn xoay đã cộng), trên luồng camera.
     func grab(_ take: @escaping (RTCVideoFrame) -> Void) { lock.lock(); waiting.append(take); lock.unlock() }
+    /// Đặt (hoặc thôi, `tap` = nil) bộ lấy độ sáng; [owner] = peer đặt, để peer đóng chỉ gỡ bộ của chính nó.
+    func setLuma(_ tap: LumaTap?) { lock.lock(); luma = tap; lock.unlock() }
+    func clearLuma(owner: AnyObject) { lock.lock(); if luma?.owner === owner { luma = nil }; lock.unlock() }
+    func startRecording(path: String, maxMs: Int64, done: @escaping (String?) -> Void) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard users > 0, recorder == nil else { return false }
+        let rec = ClipRecorder(path: path, maxMs: maxMs) { [weak self] me, err in
+            if let self = self { self.lock.lock(); if self.recorder === me { self.recorder = nil }; self.lock.unlock() }
+            done(err)
+        }
+        recorder = rec
+        return true
+    }
+    func stopRecording() { lock.lock(); let r = recorder; lock.unlock(); r?.stop() }
+
     func capturer(_ capturer: RTCVideoCapturer, didCapture frame: RTCVideoFrame) {
         var out = frame
         if rotation != 0 {
             let r = RTCVideoRotation(rawValue: (frame.rotation.rawValue + rotation) % 360) ?? frame.rotation
             out = RTCVideoFrame(buffer: frame.buffer, rotation: r, timeStampNs: frame.timeStampNs)
         }
-        lock.lock(); let takers = waiting; waiting.removeAll(); lock.unlock()
+        lock.lock(); let takers = waiting; waiting.removeAll(); let tap = luma; let rec = recorder; lock.unlock()
         takers.forEach { $0(out) }
+        tap?.offer(out)
+        rec?.offer(out)
         source.capturer(capturer, didCapture: out)
+    }
+}
+
+/// Ảnh độ sáng nhỏ cho phát hiện chuyển động: trung bình từng ô của mặt phẳng Y (camera ra NV12), mỗi [intervalNs].
+final class LumaTap {
+    let owner: AnyObject
+    private let width: Int, height: Int, intervalNs: Int64
+    private let sink: (String) -> Void
+    private var last = Int64.min
+    init(owner: AnyObject, width: Int, height: Int, intervalMs: Int64, sink: @escaping (String) -> Void) {
+        self.owner = owner; self.width = width; self.height = height; self.intervalNs = intervalMs * 1_000_000; self.sink = sink
+    }
+    func offer(_ f: RTCVideoFrame) {
+        if last != Int64.min && f.timeStampNs - last < intervalNs - 2_000_000 { return }   // chừa 2 ms cho khung đến hơi sớm
+        last = f.timeStampNs
+        guard let buf = f.buffer as? RTCCVPixelBuffer, let y = lumaOf(buf.pixelBuffer, width, height) else { return }
+        sink(y.base64EncodedString())
+    }
+}
+
+func lumaOf(_ pb: CVPixelBuffer, _ w: Int, _ h: Int) -> Data? {
+    guard CVPixelBufferIsPlanar(pb), w > 0, h > 0 else { return nil }
+    CVPixelBufferLockBaseAddress(pb, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+    guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return nil }
+    let sw = CVPixelBufferGetWidthOfPlane(pb, 0), sh = CVPixelBufferGetHeightOfPlane(pb, 0)
+    let stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+    guard sw >= w, sh >= h else { return nil }
+    let src = base.assumingMemoryBound(to: UInt8.self)
+    var out = [UInt8](repeating: 0, count: w * h)
+    for dy in 0..<h {
+        let y0 = dy * sh / h, y1 = max(y0 + 1, (dy + 1) * sh / h)
+        for dx in 0..<w {
+            let x0 = dx * sw / w, x1 = max(x0 + 1, (dx + 1) * sw / w)
+            var sum = 0
+            for yy in y0..<y1 { let row = src + yy * stride; for xx in x0..<x1 { sum += Int(row[xx]) } }
+            out[dy * w + dx] = UInt8(sum / ((y1 - y0) * (x1 - x0)))
+        }
+    }
+    return Data(out)
+}
+
+/// Clip sự kiện: MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s, cạnh dài ≤ 1280, góc xoay ghi vào track (không xoay điểm ảnh).
+/// Ghi ra file tạm rồi đổi tên thành [path] khi xong. `end(_, nil)` = file dùng được.
+final class ClipRecorder {
+    private let dest: URL, tmp: URL
+    private let maxNs: Int64
+    private let end: (ClipRecorder, String?) -> Void
+    private let q = DispatchQueue(label: "recam.clip")
+    private var writer: AVAssetWriter?
+    private var input: AVAssetWriterInput?
+    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
+    private var start = Int64(0), last = Int64.min, lastPts = Int64(0), frames = 0, finished = false
+
+    /// [end] gọi đúng một lần, kèm chính bộ ghi (để chủ của nó biết bộ nào vừa xong).
+    init(path: String, maxMs: Int64, end: @escaping (ClipRecorder, String?) -> Void) {
+        dest = URL(fileURLWithPath: path)
+        tmp = URL(fileURLWithPath: path + ".tmp.mp4")   // AVAssetWriter cần đuôi .mp4
+        maxNs = maxMs * 1_000_000
+        self.end = end
+        q.asyncAfter(deadline: .now() + .milliseconds(Int(maxMs) + 3000)) { self.finish(self.frames > 0 ? nil : "no frames") }  // camera ngừng giữa chừng
+    }
+
+    /// Luồng camera: chọn khung theo nhịp 15/giây, việc ghi đẩy sang hàng đợi riêng.
+    func offer(_ f: RTCVideoFrame) {
+        if last != Int64.min && f.timeStampNs - last < 66_000_000 - 2_000_000 { return }
+        last = f.timeStampNs
+        guard let buf = f.buffer as? RTCCVPixelBuffer else { return }
+        let pb = buf.pixelBuffer, ts = f.timeStampNs, rot = f.rotation
+        q.async { self.append(pb, ts, rot) }
+    }
+    func stop() { q.async { self.finish(self.frames > 0 ? nil : "no frames") } }
+
+    private func append(_ pb: CVPixelBuffer, _ ts: Int64, _ rot: RTCVideoRotation) {
+        if finished { return }
+        if writer == nil {
+            guard open(pb, rot) else { finish("writer failed"); return }
+            start = ts
+        }
+        let pts = ts - start
+        if pts >= maxNs { finish(nil); return }
+        guard let inp = input, let ad = adaptor, inp.isReadyForMoreMediaData else { return }
+        if ad.append(pb, withPresentationTime: CMTime(value: pts, timescale: 1_000_000_000)) { frames += 1; lastPts = pts }
+    }
+
+    private func open(_ pb: CVPixelBuffer, _ rot: RTCVideoRotation) -> Bool {
+        let sw = CVPixelBufferGetWidth(pb), sh = CVPixelBufferGetHeight(pb)
+        let k = min(1.0, 1280.0 / Double(max(sw, sh)))
+        let w = max(2, Int(Double(sw) * k) / 2 * 2), h = max(2, Int(Double(sh) * k) / 2 * 2)
+        try? FileManager.default.removeItem(at: tmp)
+        guard let wr = try? AVAssetWriter(outputURL: tmp, fileType: .mp4) else { return false }
+        let settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+            AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 1_200_000, AVVideoExpectedSourceFrameRateKey: 15,
+                                              AVVideoMaxKeyFrameIntervalKey: 30],
+        ]
+        let inp = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        inp.expectsMediaDataInRealTime = true
+        inp.transform = CGAffineTransform(rotationAngle: CGFloat(rot.rawValue) * .pi / 180)
+        guard wr.canAdd(inp) else { return false }
+        wr.add(inp)
+        let ad = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: inp, sourcePixelBufferAttributes: nil)
+        guard wr.startWriting() else { return false }
+        wr.startSession(atSourceTime: .zero)
+        writer = wr; input = inp; adaptor = ad
+        return true
+    }
+
+    private func done(_ error: String?) { end(self, error) }
+
+    /// Chạy trên [q]; chỉ lần gọi đầu có tác dụng.
+    private func finish(_ error: String?) {
+        if finished { return }
+        finished = true
+        guard let wr = writer, error == nil, frames > 0 else {
+            writer?.cancelWriting(); try? FileManager.default.removeItem(at: tmp)
+            done(error ?? "no frames"); return
+        }
+        input?.markAsFinished()
+        wr.endSession(atSourceTime: CMTime(value: lastPts, timescale: 1_000_000_000))
+        wr.finishWriting { [self] in
+            guard wr.status == .completed else { try? FileManager.default.removeItem(at: tmp); done(wr.error?.localizedDescription ?? "write failed"); return }
+            do {
+                try? FileManager.default.removeItem(at: dest)
+                try FileManager.default.moveItem(at: tmp, to: dest)
+                done(nil)
+            } catch { done(error.localizedDescription) }
+        }
     }
 }
 
 /// Khung camera → JPEG đã xoay thẳng, cạnh dài tối đa [maxSide]. nil nếu khung không phải CVPixelBuffer.
 func jpegOf(_ frame: RTCVideoFrame, maxSide: Int, quality: Int) -> Data? {
     guard let buf = frame.buffer as? RTCCVPixelBuffer else { return nil }
-    let turn: [RTCVideoRotation: CGImagePropertyOrientation] = [._0: .up, ._90: .right, ._180: .down, ._270: .left]
-    var img = CIImage(cvPixelBuffer: buf.pixelBuffer).oriented(turn[frame.rotation] ?? .up)
+    let turn: CGImagePropertyOrientation
+    switch frame.rotation.rawValue { case 90: turn = .right; case 180: turn = .down; case 270: turn = .left; default: turn = .up }
+    var img = CIImage(cvPixelBuffer: buf.pixelBuffer).oriented(turn)
     let side = max(img.extent.width, img.extent.height)
     if side > CGFloat(maxSide), maxSide > 0 {
         let k = CGFloat(maxSide) / side
@@ -198,10 +401,7 @@ private let jpegContext = CIContext()
 final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private let listener: SwiftRtcListener
     private var pc: RTCPeerConnection!
-    private var capturer: RTCCameraVideoCapturer?
-    private var adjust: FrameAdjust?
-    private var device: AVCaptureDevice?
-    private var zoom: CGFloat = 1
+    private var camera: SharedCamera?   // peer gửi camera: giữ một lượt dùng camera chung tới close()
     private var localTrack: RTCVideoTrack?
     private var remoteTrack: RTCVideoTrack?
     private var remoteAudio: RTCAudioTrack?
@@ -209,8 +409,6 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     private var ctrl: RTCDataChannel?
     private var talkTx: RTCRtpTransceiver?
     private var talkTrack: RTCAudioTrack?
-    private var useFront = false
-    private var want = (width: Int32(1280), height: Int32(720), fps: 30)   // setVideoQuality
     private lazy var view: RTCMTLVideoView = { let v = RTCMTLVideoView(); v.videoContentMode = .scaleAspectFit; v.backgroundColor = .black; return v }()
 
     init(iceJson: String, sendCamera: Bool, listener: SwiftRtcListener) {
@@ -228,15 +426,13 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         }
         pc = f.peerConnection(with: config, constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: self)
         if sendCamera {
-            let source = f.videoSource()
-            let adj = FrameAdjust(source: source)
-            adjust = adj
-            capturer = RTCCameraVideoCapturer(delegate: adj)
-            let track = f.videoTrack(with: source, trackId: "video0")
+            let cam = SharedCamera.shared
+            camera = cam
+            cam.acquire()
+            let track = f.videoTrack(with: cam.source, trackId: "video0")
             localTrack = track
             pc.add(track, streamIds: ["cam"])          // addTrack: bên trả answer (xem phần Android)
             pc.add(f.audioTrack(with: f.audioSource(with: nil), trackId: "audio0"), streamIds: ["cam"])
-            startCapture()
             track.add(view)
         } else {
             let recv = RTCRtpTransceiverInit(); recv.direction = .recvOnly
@@ -248,30 +444,6 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
             ctrl = pc.dataChannel(forLabel: "ctrl", configuration: dc)
             ctrl?.delegate = self
         }
-    }
-
-    private func startCapture() {
-        guard let cap = capturer,
-              let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == (useFront ? .front : .back) })
-                ?? RTCCameraVideoCapturer.captureDevices().first else { return }
-        let w = want.width
-        let format = RTCCameraVideoCapturer.supportedFormats(for: device)
-            .min(by: { abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - w) < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - w) })
-        guard let fmt = format else { return }
-        self.device = device
-        cap.startCapture(with: device, format: fmt, fps: want.fps) { [weak self] _ in
-            guard let self = self else { return }
-            DispatchQueue.main.async { _ = self.applyZoom(self.zoom) }
-        }
-    }
-
-    private func applyZoom(_ factor: CGFloat) -> CGFloat {
-        zoom = factor
-        guard let d = device, (try? d.lockForConfiguration()) != nil else { return factor }
-        let z = max(1, min(factor, d.activeFormat.videoMaxZoomFactor))
-        d.videoZoomFactor = z
-        d.unlockForConfiguration()
-        return z
     }
 
     private func sdpType(_ t: String) -> RTCSdpType { t == "offer" ? .offer : .answer }
@@ -295,24 +467,27 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         pc.add(RTCIceCandidate(sdp: candidate, sdpMLineIndex: sdpMLineIndex, sdpMid: sdpMid)) { done($0?.localizedDescription) }
     }
     func videoView() -> UIView? { view }
-    func switchCamera() { useFront.toggle(); capturer?.stopCapture { [weak self] in self?.startCapture() } }
-    func close() { capturer?.stopCapture(); ctrl?.close(); pc.close() }
+    func switchCamera() { camera?.switchCamera() }
+    func close() {
+        ctrl?.close(); pc.close()
+        if let cam = camera {   // SAU pc.close; peer cuối cùng tắt camera
+            camera = nil
+            localTrack?.remove(view)
+            cam.clearLuma(owner: self)
+            cam.release()
+        }
+    }
 
     func send(text: String) -> Bool {
         guard let dc = ctrl, dc.readyState == .open else { return false }
         return dc.sendData(RTCDataBuffer(data: Data(text.utf8), isBinary: false))
     }
-    func setRotation(degrees: Int32) { adjust?.rotation = Int(degrees) }
-    func setVideoQuality(width: Int32, height: Int32, fps: Int32) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            self.want = (width, height, Int(fps))
-            self.capturer?.stopCapture { [weak self] in DispatchQueue.main.async { self?.startCapture() } }
-        }
-    }
+    func setRotation(degrees: Int32) { camera?.rotation = Int(degrees) }
+    func setVideoQuality(width: Int32, height: Int32, fps: Int32) { camera?.setVideoQuality(width: width, height: height, fps: fps) }
     func setZoom(level: Double) -> Double {
-        if Thread.isMainThread { return Double(applyZoom(CGFloat(level))) }
-        return DispatchQueue.main.sync { Double(applyZoom(CGFloat(level))) }
+        guard let cam = camera else { return level }
+        if Thread.isMainThread { return Double(cam.applyZoom(CGFloat(level))) }
+        return DispatchQueue.main.sync { Double(cam.applyZoom(CGFloat(level))) }
     }
     func setTalk(on: Bool) {
         guard let tx = talkTx else { return }
@@ -327,20 +502,34 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     func setPlayback(on: Bool) { playback = on; remoteAudio?.isEnabled = on }
     /// Camera: JPEG (base64) của khung kế tiếp, đã xoay; nil nếu không phải camera hoặc không có khung trong 3 giây.
     func snapshot(maxSide: Int32, quality: Int32, done: @escaping (String?) -> Void) {
-        guard let adj = adjust, capturer != nil else { done(nil); return }
+        guard let cam = camera, cam.running else { done(nil); return }
         let lock = NSLock()
         var sent = false
         let once: (String?) -> Void = { v in
             lock.lock(); let first = !sent; sent = true; lock.unlock()
             if first { done(v) }
         }
-        adj.grab { frame in
+        cam.grab { frame in
             DispatchQueue.global(qos: .userInitiated).async {
                 once(jpegOf(frame, maxSide: Int(maxSide), quality: Int(quality))?.base64EncodedString())
             }
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 3) { once(nil) }
     }
+    /// Camera: ảnh độ sáng nhỏ (base64) cho phát hiện chuyển động; `sink` = nil để thôi.
+    func setLumaTap(width: Int32, height: Int32, intervalMs: Int64, sink: ((String) -> Void)?) {
+        guard let cam = camera else { return }
+        if let sink = sink {
+            cam.setLuma(LumaTap(owner: self, width: Int(width), height: Int(height), intervalMs: intervalMs, sink: sink))
+        } else {
+            cam.clearLuma(owner: self)
+        }
+    }
+    /// Camera: ghi clip sự kiện; `done(nil)` = file dùng được. false nếu không phải camera, camera chưa chạy hay đang ghi.
+    func startRecording(path: String, maxMs: Int64, done: @escaping (String?) -> Void) -> Bool {
+        camera?.startRecording(path: path, maxMs: maxMs, done: done) ?? false
+    }
+    func stopRecording() { camera?.stopRecording() }
 
     // RTCDataChannelDelegate
     func dataChannelDidChangeState(_ dc: RTCDataChannel) {}
