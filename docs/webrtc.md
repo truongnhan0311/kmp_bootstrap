@@ -125,7 +125,7 @@ cam.setVideoQuality(640, 480, 24)                                   // hạ bậ
 
 ```kotlin
 cam.setLumaTap(64, 48, 200) { y -> detector.feed(y) }   // ảnh độ sáng nhỏ 5 lần/giây, chạy trên luồng camera
-val jpeg = cam.snapshotJpeg(maxSide = 1280)             // khung kế tiếp, đã xoay; null nếu không có trong 3 giây
+val jpeg = cam.snapshotJpeg(maxSide = 1280)             // khung kế tiếp, đã xoay; null nếu không có trong 3 giây (Android, iOS)
 cam.startRecording("$dir/ev1.mp4", 15_000) { ok -> }    // MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s
 val s = viewer.stats()                                  // PeerStats(width, height, fps, kbps, rttMs, path = direct|relay)
 ```
@@ -139,6 +139,8 @@ giao diện `SwiftRtcFactory`/`SwiftRtcPeer`; app chép lớp Swift dưới đâ
 `IosRtc.shared.factory = WebRtcFactory()` (tên lớp Swift không được trùng tên protocol Kotlin). Framework Kotlin phải `export("kmp.bootstrap:appkit-webrtc")` để Swift thấy protocol. Info.plist cần `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`.
 
 ```swift
+import UIKit
+import CoreImage
 import WebRTC
 import ComposeApp   // framework Kotlin của app
 
@@ -156,17 +158,42 @@ final class WebRtcFactory: NSObject, SwiftRtcFactory {
     }
 }
 
-/// Đứng giữa camera và nguồn video: cộng thêm góc xoay vào nhãn của mỗi khung (bên nhận vẽ theo, không tốn mã hoá).
+/// Đứng giữa camera và nguồn video: cộng thêm góc xoay vào nhãn của mỗi khung (bên nhận vẽ theo, không tốn mã hoá),
+/// và trao một khung cho người chờ chụp ảnh (`grab`, chạy trên luồng camera).
 final class FrameAdjust: NSObject, RTCVideoCapturerDelegate {
     private let source: RTCVideoSource
+    private let lock = NSLock()
+    private var waiting: [(RTCVideoFrame) -> Void] = []
     var rotation = 0
     init(source: RTCVideoSource) { self.source = source }
+    /// Gọi [take] với khung kế tiếp (nhãn xoay đã cộng).
+    func grab(_ take: @escaping (RTCVideoFrame) -> Void) { lock.lock(); waiting.append(take); lock.unlock() }
     func capturer(_ capturer: RTCVideoCapturer, didCapture frame: RTCVideoFrame) {
-        guard rotation != 0 else { source.capturer(capturer, didCapture: frame); return }
-        let r = RTCVideoRotation(rawValue: (frame.rotation.rawValue + rotation) % 360) ?? frame.rotation
-        source.capturer(capturer, didCapture: RTCVideoFrame(buffer: frame.buffer, rotation: r, timeStampNs: frame.timeStampNs))
+        var out = frame
+        if rotation != 0 {
+            let r = RTCVideoRotation(rawValue: (frame.rotation.rawValue + rotation) % 360) ?? frame.rotation
+            out = RTCVideoFrame(buffer: frame.buffer, rotation: r, timeStampNs: frame.timeStampNs)
+        }
+        lock.lock(); let takers = waiting; waiting.removeAll(); lock.unlock()
+        takers.forEach { $0(out) }
+        source.capturer(capturer, didCapture: out)
     }
 }
+
+/// Khung camera → JPEG đã xoay thẳng, cạnh dài tối đa [maxSide]. nil nếu khung không phải CVPixelBuffer.
+func jpegOf(_ frame: RTCVideoFrame, maxSide: Int, quality: Int) -> Data? {
+    guard let buf = frame.buffer as? RTCCVPixelBuffer else { return nil }
+    let turn: [RTCVideoRotation: CGImagePropertyOrientation] = [._0: .up, ._90: .right, ._180: .down, ._270: .left]
+    var img = CIImage(cvPixelBuffer: buf.pixelBuffer).oriented(turn[frame.rotation] ?? .up)
+    let side = max(img.extent.width, img.extent.height)
+    if side > CGFloat(maxSide), maxSide > 0 {
+        let k = CGFloat(maxSide) / side
+        img = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
+    }
+    guard let cg = jpegContext.createCGImage(img, from: img.extent.integral) else { return nil }
+    return UIImage(cgImage: cg).jpegData(compressionQuality: CGFloat(max(1, min(quality, 100))) / 100)
+}
+private let jpegContext = CIContext()
 
 final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private let listener: SwiftRtcListener
@@ -298,6 +325,22 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         }
     }
     func setPlayback(on: Bool) { playback = on; remoteAudio?.isEnabled = on }
+    /// Camera: JPEG (base64) của khung kế tiếp, đã xoay; nil nếu không phải camera hoặc không có khung trong 3 giây.
+    func snapshot(maxSide: Int32, quality: Int32, done: @escaping (String?) -> Void) {
+        guard let adj = adjust, capturer != nil else { done(nil); return }
+        let lock = NSLock()
+        var sent = false
+        let once: (String?) -> Void = { v in
+            lock.lock(); let first = !sent; sent = true; lock.unlock()
+            if first { done(v) }
+        }
+        adj.grab { frame in
+            DispatchQueue.global(qos: .userInitiated).async {
+                once(jpegOf(frame, maxSide: Int(maxSide), quality: Int(quality))?.base64EncodedString())
+            }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3) { once(nil) }
+    }
 
     // RTCDataChannelDelegate
     func dataChannelDidChangeState(_ dc: RTCDataChannel) {}
@@ -317,8 +360,8 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     }
     func peerConnection(_ pc: RTCPeerConnection, didStartReceivingOn t: RTCRtpTransceiver) {
         if let track = t.receiver.track as? RTCVideoTrack { DispatchQueue.main.async { self.remoteTrack = track; track.add(self.view) } }
-        // Tiếng bên kia gửi sang: phía camera chỉ phát khi setPlayback(true) (người xem luôn nghe camera).
-        if let audio = t.receiver.track as? RTCAudioTrack, capturer != nil { remoteAudio = audio; audio.isEnabled = playback }
+        // Tiếng bên kia gửi sang: chỉ phát khi setPlayback(true), cả hai phía (người xem bật bằng nút loa; mặc định tắt).
+        if let audio = t.receiver.track as? RTCAudioTrack { remoteAudio = audio; audio.isEnabled = playback }
     }
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCSignalingState) {}
     func peerConnection(_ pc: RTCPeerConnection, didAdd s: RTCMediaStream) {}

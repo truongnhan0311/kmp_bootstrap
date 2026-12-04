@@ -65,4 +65,14 @@ class FramesTest {
         assertFalse(peer.startRecording("/tmp/x.mp4", 1000) { error("never called") })
         peer.setLumaTap(64, 48, 200) { error("never called") }
     }
+
+    @Test fun decodeJpegAcceptsOnlyJpegBase64() {
+        // FF D8 FF E0 = đầu tệp JPEG; base64 viết bằng tay để không dùng chính hàm cần kiểm.
+        assertContentEquals(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()), decodeJpeg("/9j/4A=="))
+        assertNull(decodeJpeg(null))
+        assertNull(decodeJpeg(""))
+        assertNull(decodeJpeg("not base64!"))
+        assertNull(decodeJpeg("iVBORw=="))     // PNG, không phải JPEG
+        assertNull(decodeJpeg("/9g="))         // chỉ 2 byte
+    }
 }

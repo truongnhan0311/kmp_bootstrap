@@ -69,3 +69,14 @@ class FramePacer(private val intervalMs: Long) {
     }
     fun reset() { last = Long.MIN_VALUE }
 }
+
+/** Thời gian tối đa chờ ảnh chụp từ nền tảng (Swift tự bỏ sau 3 giây; phần dư cho mã hoá JPEG). */
+const val SNAPSHOT_WAIT_MS = 5_000L
+
+/** Ảnh base64 từ Swift → byte JPEG; null nếu rỗng, sai base64 hoặc không mở đầu bằng dấu JPEG (FF D8). */
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+fun decodeJpeg(base64: String?): ByteArray? {
+    if (base64.isNullOrEmpty()) return null
+    val b = try { kotlin.io.encoding.Base64.Default.decode(base64) } catch (e: IllegalArgumentException) { return null }
+    return b.takeIf { it.size > 2 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
+}

@@ -3,6 +3,7 @@ package kmp.bootstrap.appkit.webrtc
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.UIKit.UIView
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -41,6 +42,11 @@ interface SwiftRtcPeer {
     fun setTalk(on: Boolean)
     /** Camera: phát tiếng bên kia gửi sang ra loa. */
     fun setPlayback(on: Boolean)
+    /**
+     * Camera: JPEG của khung kế tiếp, đã xoay thẳng, cạnh dài tối đa [maxSide], dạng base64 (chuỗi cho Swift dễ cài);
+     * null nếu không phải camera hoặc không có khung trong 3 giây.
+     */
+    fun snapshot(maxSide: Int, quality: Int, done: (jpegBase64: String?) -> Unit)
 }
 
 /** Swift báo sự kiện về Kotlin. */
@@ -108,6 +114,9 @@ class IosRtcPeer(ice: List<IceServer>, sendCamera: Boolean) : RtcPeer {
     override fun setVideoQuality(width: Int, height: Int, fps: Int) = swift.setVideoQuality(width, height, fps)
     override fun setTalk(on: Boolean) = swift.setTalk(on)
     override fun setPlayback(on: Boolean) = swift.setPlayback(on)
+    override suspend fun snapshotJpeg(maxSide: Int, quality: Int): ByteArray? = withTimeoutOrNull(SNAPSHOT_WAIT_MS) {
+        suspendCancellableCoroutine { c -> swift.snapshot(maxSide, quality) { b64 -> if (c.isActive) c.resume(decodeJpeg(b64)) } }
+    }
 
     private suspend fun sdp(type: SdpType, call: ((String?, String?) -> Unit) -> Unit): SessionDescription = suspendCancellableCoroutine { c ->
         call { sdp, error -> if (c.isActive) { if (sdp != null) c.resume(SessionDescription(type, sdp)) else c.resumeWithException(IllegalStateException(error ?: "sdp")) } }
