@@ -517,7 +517,7 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         DispatchQueue.global().asyncAfter(deadline: .now() + 3) { once(nil) }
     }
     /// Camera: ảnh độ sáng nhỏ (base64) cho phát hiện chuyển động; `sink` = nil để thôi.
-    func setLumaTap(width: Int32, height: Int32, intervalMs: Int64, sink: ((String) -> Void)?) {
+    func setLumaTap(width: Int32, height: Int32, intervalMs: Int64, onLuma sink: ((String) -> Void)?) {
         guard let cam = camera else { return }
         if let sink = sink {
             cam.setLuma(LumaTap(owner: self, width: Int(width), height: Int(height), intervalMs: intervalMs, sink: sink))

@@ -48,10 +48,11 @@ interface SwiftRtcPeer {
      */
     fun snapshot(maxSide: Int, quality: Int, done: (jpegBase64: String?) -> Unit)
     /**
-     * Camera: gọi [sink] mỗi [intervalMs] với ảnh độ sáng [width]×[height] (kênh Y, 1 byte mỗi điểm) dạng base64;
-     * `sink = null` để thôi. Chạy trên luồng camera.
+     * Camera: gọi [onLuma] mỗi [intervalMs] với ảnh độ sáng [width]×[height] (kênh Y, 1 byte mỗi điểm) dạng base64;
+     * `onLuma = null` để thôi. Chạy trên luồng camera. Tên khác `sink` của [RtcPeer.setLumaTap]: trùng tên mà khác kiểu
+     * thì Kotlin/Native đổi nhãn ObjC thành `sink_` và lớp Swift viết `sink:` không khớp.
      */
-    fun setLumaTap(width: Int, height: Int, intervalMs: Long, sink: ((lumaBase64: String) -> Unit)?)
+    fun setLumaTap(width: Int, height: Int, intervalMs: Long, onLuma: ((lumaBase64: String) -> Unit)?)
     /**
      * Camera: ghi MP4 H.264 không tiếng vào [path] tối đa [maxMs]; [done] gọi một lần, `error` null = file dùng được.
      * (Callback nhận chuỗi chứ không Boolean: tham số Boolean của lambda xuất sang Swift thành KotlinBoolean.) false nếu
