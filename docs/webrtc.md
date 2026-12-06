@@ -127,7 +127,8 @@ cam.setVideoQuality(640, 480, 24)                                   // hạ bậ
 cam.setLumaTap(64, 48, 200) { y -> detector.feed(y) }   // ảnh độ sáng nhỏ 5 lần/giây, chạy trên luồng camera (Android, iOS)
 val jpeg = cam.snapshotJpeg(maxSide = 1280)             // khung kế tiếp, đã xoay; null nếu không có trong 3 giây (Android, iOS)
 cam.startRecording("$dir/ev1.mp4", 15_000) { ok -> }    // MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s (Android, iOS)
-val s = viewer.stats()                                  // PeerStats(width, height, fps, kbps, rttMs, path = direct|relay)
+val s = viewer.stats()                                  // PeerStats: hình nhận (width, height, fps, kbps, framesDecoded/Dropped, freezes,
+                                                        // lossPct, jitterMs, codec), rttMs, path = direct|relay; bên camera: s.sent (SendStats)
 ```
 
 Phép tính dùng chung (`Frames.kt`, có test JVM): `fitSize`, `scaleLuma`, `i420ToNv21`, `FramePacer`.
@@ -530,6 +531,19 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         camera?.startRecording(path: path, maxMs: maxMs, done: done) ?? false
     }
     func stopRecording() { camera?.stopRecording() }
+    /// Báo cáo số đo (getStats) dạng JSON cho Kotlin (StatsMeter.parseJson): [{"id","type","ts","values":{…}}].
+    func readStats(done: @escaping (String?) -> Void) {
+        pc.statistics { report in
+            var out: [[String: Any]] = []
+            for (id, s) in report.statistics {
+                var values: [String: Any] = [:]
+                for (k, v) in s.values where v is NSNumber || v is NSString { values[k] = v }
+                out.append(["id": id, "type": s.type, "ts": s.timestamp_us, "values": values])
+            }
+            let data = try? JSONSerialization.data(withJSONObject: out)
+            done(data.flatMap { String(data: $0, encoding: .utf8) })
+        }
+    }
 
     // RTCDataChannelDelegate
     func dataChannelDidChangeState(_ dc: RTCDataChannel) {}

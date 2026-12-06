@@ -60,6 +60,11 @@ interface SwiftRtcPeer {
      */
     fun startRecording(path: String, maxMs: Long, done: (error: String?) -> Unit): Boolean
     fun stopRecording()
+    /**
+     * Báo cáo `RTCPeerConnection.statistics` dạng JSON `[{"id","type","ts","values":{…}}]` (ts = timestamp_us), gọi [done]
+     * đúng một lần (null nếu lỗi). Tên khác `stats` của [RtcPeer]: xem [setLumaTap].
+     */
+    fun readStats(done: (json: String?) -> Unit)
 }
 
 /** Swift báo sự kiện về Kotlin. */
@@ -135,6 +140,10 @@ class IosRtcPeer(ice: List<IceServer>, sendCamera: Boolean) : RtcPeer {
     override fun startRecording(path: String, maxMs: Long, onDone: (Boolean) -> Unit): Boolean =
         swift.startRecording(path, maxMs) { error -> onDone(error == null) }
     override fun stopRecording() = swift.stopRecording()
+    private val meter = StatsMeter()
+    override suspend fun stats(): PeerStats? = withTimeoutOrNull(STATS_WAIT_MS) {
+        suspendCancellableCoroutine<String?> { c -> swift.readStats { json -> if (c.isActive) c.resume(json) } }
+    }?.let { json -> meter.read(StatsMeter.parseJson(json)) }
 
     private suspend fun sdp(type: SdpType, call: ((String?, String?) -> Unit) -> Unit): SessionDescription = suspendCancellableCoroutine { c ->
         call { sdp, error -> if (c.isActive) { if (sdp != null) c.resume(SessionDescription(type, sdp)) else c.resumeWithException(IllegalStateException(error ?: "sdp")) } }

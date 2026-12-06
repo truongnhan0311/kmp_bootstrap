@@ -129,8 +129,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     @Volatile private var playback = false
     @Volatile private var closed = false
     @Volatile private var ownsTap = false
-    private var lastBytes = -1L
-    private var lastAt = 0L
+    private val meter = StatsMeter()
 
     private val pc: PeerConnection
 
@@ -204,25 +203,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     override suspend fun stats(): PeerStats? {
         if (closed) return null
         val report = suspendCancellableCoroutine<org.webrtc.RTCStatsReport> { cont -> pc.getStats { if (cont.isActive) cont.resume(it) } }
-        val all = report.statsMap.values
-        fun num(m: Map<String, Any>, k: String) = (m[k] as? Number)
-        val video = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" } ?: return null
-        val pair = all.firstOrNull { it.type == "candidate-pair" && it.members["state"] == "succeeded" && it.members["nominated"] == true }
-        val local = pair?.let { p -> report.statsMap[p.members["localCandidateId"] as? String] }
-        val remote = pair?.let { p -> report.statsMap[p.members["remoteCandidateId"] as? String] }
-        val relay = local?.members?.get("candidateType") == "relay" || remote?.members?.get("candidateType") == "relay"
-        val bytes = num(video.members, "bytesReceived")?.toLong() ?: 0L
-        val now = video.timestampUs.toLong() / 1000
-        val kbps = if (lastBytes >= 0 && now > lastAt) ((bytes - lastBytes) * 8 / (now - lastAt)).toInt() else 0
-        lastBytes = bytes; lastAt = now
-        return PeerStats(
-            width = num(video.members, "frameWidth")?.toInt() ?: 0,
-            height = num(video.members, "frameHeight")?.toInt() ?: 0,
-            fps = num(video.members, "framesPerSecond")?.toDouble() ?: 0.0,
-            kbps = kbps,
-            rttMs = pair?.let { num(it.members, "currentRoundTripTime")?.toDouble() }?.let { (it * 1000).toInt() },
-            path = if (pair == null) "" else if (relay) "relay" else "direct",
-        )
+        return meter.read(report.statsMap.values.map { StatEntry(it.id, it.type, it.timestampUs / 1000, it.members) })
     }
 
     override fun setTalk(on: Boolean) {
