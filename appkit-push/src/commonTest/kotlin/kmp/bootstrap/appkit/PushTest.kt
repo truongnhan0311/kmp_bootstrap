@@ -47,6 +47,20 @@ class PushTest {
         assertEquals(3, calls.seen.size, "token FCM đổi thì đăng ký lại")
     }
 
+    @Test fun aNewBuildRegistersAgainOnce() = runTest {
+        val calls = Calls(); val prefs = MemoryKeyValueStore()
+        var build = "99"
+        val engine = MockEngine { req -> calls.seen += Triple(req.method, req.url.encodedPath, req.body.toByteArray().decodeToString()); respond("{}", HttpStatusCode.OK) }
+        val client = AuthedClient("https://x.test", MemoryTokenStore("a", "r"), PlainJsonContract(Endpoints.taper()), "app", engine, refreshMarginSeconds = 0)
+        val m = PushManager(client, prefs, DevicesPushContract(Endpoints.taper()), appVersion = "1.0", tokenSource = PushTokenSource { "fcm1" },
+            device = device, buildNumber = { build })
+        m.registerIfNeeded("u1"); m.registerIfNeeded("u1")
+        assertEquals(1, calls.seen.size)
+        build = "104"   // cài bản mới: cùng token, cùng người, cùng appVersion
+        m.registerIfNeeded("u1"); m.registerIfNeeded("u1")
+        assertEquals(2, calls.seen.size, "bản build mới đăng ký lại đúng một lần")
+    }
+
     @Test fun permissionIsRequestedBeforeFirstRegistrationOnly() = runTest {
         var asked = 0
         PushPermission.requester = object : PushPermissionRequester { override fun request() { asked++ } }
