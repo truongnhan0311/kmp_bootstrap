@@ -61,7 +61,7 @@ class MemoryCacheStore(private val maxEntries: Int = 200) : CacheStore {
 }
 
 /** Mỗi mục một file JSON trong [dir] (xem [platformCacheDir]); còn sau khi mở lại app. File hỏng bị bỏ qua, không làm app đổ. */
-class FileCacheStore(private val dir: Path, private val fs: FileSystem = FileSystem.SYSTEM, private val maxEntries: Int = 500) : CacheStore {
+class FileCacheStore(private val dir: Path, private val fs: FileSystem = platformFileSystem, private val maxEntries: Int = 500) : CacheStore {
     private val lock = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
     init { fs.createDirectories(dir) }

@@ -10,7 +10,7 @@ plugins {
 // -PdesktopOnly=true: chỉ dựng JVM (CI, sandbox không có Android SDK/Xcode). Mặc định dựng Android + iOS + desktop.
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
 group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-ui` bằng module này
-version = "0.1.0"
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {
@@ -24,7 +24,7 @@ if (desktopOnly) {
 kotlin {
     jvm("desktop") { compilerOptions.jvmTarget.set(JvmTarget.JVM_17) }
     if (!desktopOnly) {
-        androidTarget { compilerOptions.jvmTarget.set(JvmTarget.JVM_17) }
+        androidTarget { compilerOptions.jvmTarget.set(JvmTarget.JVM_17); publishLibraryVariants("release") }
         iosX64(); iosArm64(); iosSimulatorArm64()
     }
 
