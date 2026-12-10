@@ -1,0 +1,40 @@
+# Phát hành kit dạng nhị phân: đẩy tag v<phiên bản> (vd. git tag v0.2.0 && git push origin v0.2.0).
+# Máy macOS (cần cho klib iOS; repo public nên miễn phí) dựng mọi module cho Android, iOS, desktop, đăng vào kho Maven
+# build/kit-repo, nén thành kit-repo.zip và đính vào GitHub Release của tag. App dùng lại: tải zip, giải nén, khai báo
+# `maven { url = uri(".kit-repo") }` và dùng toạ độ kmp.bootstrap:appkit-*:<phiên bản> (Recam: app/tools/fetch-kit.sh).
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: kit-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts') }}
+          restore-keys: kit-${{ runner.os }}-
+      - name: Dựng và đăng vào build/kit-repo
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ver="${GITHUB_REF_NAME#v}"
+          # appkit-reminder chưa có phần cài cho iOS (platformReminderBackend): chưa phát hành tới khi có.
+          tasks=""
+          for m in core network platform iot mqtt webrtc ui push; do tasks="$tasks :appkit-$m:publishAllPublicationsToDistRepository"; done
+          ./gradlew $tasks -PkitVersion="$ver" -Dorg.gradle.jvmargs="-Xmx5g -Dfile.encoding=UTF-8"
+          (cd build/kit-repo && zip -qr ../kit-repo.zip .)
+          echo "$(find build/kit-repo -name '*.module' | wc -l) bản build, $(du -h build/kit-repo.zip | cut -f1)"
+      - name: GitHub Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "kit-repo.zip: kho Maven của mọi module (Android, iOS, desktop)."
+          gh release upload "$GITHUB_REF_NAME" build/kit-repo.zip --clobber
