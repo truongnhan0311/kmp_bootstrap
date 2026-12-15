@@ -35,6 +35,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(compose.components.resources)   // font nhúng (composeResources/font), xem Fonts.kt
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         if (!desktopOnly) {
@@ -42,6 +43,13 @@ kotlin {
         }
         val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs) } }
     }
+}
+
+// Font nhúng: lớp Res ở gói riêng của kit (không trùng Res của app), public để app dùng được font của kit nếu cần.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "kmp.bootstrap.appkit.ui.res"
+    generateResClass = always
 }
 
 if (!desktopOnly) apply(from = "android.gradle.kts")

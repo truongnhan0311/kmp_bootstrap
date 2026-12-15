@@ -4,6 +4,11 @@ Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API �
 
 ## Chưa phát hành
 
+## 0.2.1 (2026-12-15): font nhúng mặc định
+- **`appkit-ui`: font nhúng là mặc định của `AppTheme`** (`kitTypography()`: Inter + JetBrains Mono, cắt còn Latin + tiếng Việt, ~830 KB, OFL). Áp cho cả kiểu chữ Material nên `Text` không truyền style cũng dùng. Lý do: trên iPhone, chữ vẽ bằng font hệ thống từng nạp lỗi (Taper) và từng mất hết chữ cho tới khi tắt hẳn app (Recam). **Đổi chữ ký nhẹ:** tham số `typography` của `AppTheme` nay là `AppTypography?` (mặc định `null` = font nhúng); app truyền `AppTypography()` cũ thì vẫn dùng font hệ thống như trước.
+- `KitFonts.check(reason)` + log `ui` `text check` / `text check failed` / `font file unreadable` (xem docs/ui.md) để biết vì sao khi chữ còn mất. App nên gọi `KitFonts.check("resume")` khi trở lại từ nền.
+- `appkit-ui` dùng Compose Resources (lớp `kmp.bootstrap.appkit.ui.res.Res`, public). Bản nhị phân có `kotlin_resources` cho iOS; app iOS cần plugin Compose (bước `embedAndSignAppleFrameworkForXcode` chép font vào gói app).
+
 ## 0.2.0 (2026-12-10): bản nhị phân đầu tiên
 - **Phát hành dạng nhị phân trên GitHub Release**: đẩy tag `v<phiên bản>`, workflow `.github/workflows/release.yml` (máy macOS) dựng mọi module cho Android, iOS, desktop, đăng vào kho Maven `build/kit-repo` (`./gradlew publishAllPublicationsToDistRepository -PkitVersion=…`) và đính `kit-repo.zip` vào Release. App tải zip, giải nén, khai báo `maven { url = uri(".kit-repo") }` và dùng toạ độ `kmp.bootstrap:appkit-*:<phiên bản>`; có mã nguồn kit cạnh app thì `includeBuild` vẫn thay toạ độ đó. `appkit-reminder` chưa phát hành (chưa có phần cài cho iOS).
 - `appkit-core`: **`platformFileSystem`** (okio `FileSystem.SYSTEM` của từng nền). Mã `commonMain` dùng biến này thay `FileSystem.SYSTEM` (okio không khai báo nó ở phần chung, nên dựng kit thành thư viện hỏng ở bước metadata). `RotatingFileSink` và `FileCacheStore` đã đổi; app không phải sửa gì.

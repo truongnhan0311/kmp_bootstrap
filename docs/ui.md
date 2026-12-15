@@ -159,6 +159,16 @@ fun AppFrame(dark: AppColors, light: AppColors) {
 
 Quy ước chữ (đổi được qua `AppTypography`): `sans` cho giao diện, `mono` cho **mọi con số**, `serif` cho câu do người/AI viết.
 
+**Font nhúng là mặc định** (`kitTypography()`, file `Fonts.kt`): Inter cho giao diện và câu văn, JetBrains Mono cho số; đã cắt còn
+Latin + tiếng Việt (~830 KB, OFL, `appkit-ui/FONT-LICENSES.txt`). `AppTheme` áp cho cả `AppTypography` lẫn kiểu chữ Material, nên
+`Text("…")` không truyền style cũng dùng font nhúng. **Đừng quay về font hệ thống trên iOS**: chữ vẽ bằng font hệ thống từng nạp lỗi
+(Taper) và từng mất hết chữ cho tới khi tắt hẳn app (Recam, 12/2026). Muốn font riêng: truyền `typography = AppTypography(sans = …)`.
+
+Log (comp `ui`): `text check` lúc mở app và mỗi lần app gọi `KitFonts.check("resume")` (gọi khi app trở lại từ nền), ghi độ rộng câu
+mẫu đo bằng font nhúng và font hệ thống (`embedded_w`, `system_w`, `same_as_system`); `text check failed` khi đo ra 0 hoặc ném lỗi;
+`font file unreadable` khi file font không có trong gói app. Màn hình mất chữ mà `text check` vẫn ổn: lỗi ở khâu vẽ (GPU), không phải font.
+App iOS: font nằm ở `Recam.app/compose-resources/…`, do bước `embedAndSignAppleFrameworkForXcode` chép (cả khi dùng kit nhị phân).
+
 <!-- snippet: ui-components -->
 ```kotlin
 @Composable
