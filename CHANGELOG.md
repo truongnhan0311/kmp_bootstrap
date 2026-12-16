@@ -3,6 +3,7 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- `appkit-iot`: **`LanAuth`**, thẻ LAN để app và thiết bị nói chuyện thẳng trong mạng nhà khi không có cloud (kiểu đường LAN của Tuya, dùng `localkey`): khoá thẻ `HMAC(localkey, "lan-v1|devid|uid|role|exp")`, bắt tay hai chiều bằng nonce (`proof`), khoá kết nối và mã từng khung (`frameMac`, có hướng và số thứ tự). Vector khớp server Go của Recam (`recam.LanKey`).
 
 ## 0.2.1 (2026-12-15): font nhúng mặc định
 - **`appkit-ui`: font nhúng là mặc định của `AppTheme`** (`kitTypography()`: Inter + JetBrains Mono, cắt còn Latin + tiếng Việt, ~830 KB, OFL). Áp cho cả kiểu chữ Material nên `Text` không truyền style cũng dùng. Lý do: trên iPhone, chữ vẽ bằng font hệ thống từng nạp lỗi (Taper) và từng mất hết chữ cho tới khi tắt hẳn app (Recam). **Đổi chữ ký nhẹ:** tham số `typography` của `AppTheme` nay là `AppTypography?` (mặc định `null` = font nhúng); app truyền `AppTypography()` cũ thì vẫn dùng font hệ thống như trước.
