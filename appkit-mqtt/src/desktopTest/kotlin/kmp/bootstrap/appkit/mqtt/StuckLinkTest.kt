@@ -1,0 +1,63 @@
+package kmp.bootstrap.appkit.mqtt
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Kết nối chết nửa vời (Recam, iPhone camera 2026-12-15): Wi-Fi chập, gói không đi mà mạng không báo lỗi, nên LỆNH GỬI treo
+ * (publish của app đang giữ khoá ghi) và lệnh đọc chờ mãi. Trước đây bộ đếm keepalive cũng phải lấy khoá ghi để gửi PINGREQ nên
+ * kẹt theo: client đứng ở Connected 7,5 giờ, không báo gì, không nối lại. Phải: phát hiện broker im lặng, đóng, nối lại.
+ */
+class StuckLinkTest {
+    /** Lần nối đầu: CONNECT đi được, sau đó mọi lệnh gửi treo tới khi kết nối bị đóng; broker không gửi gì nữa. Lần sau: bình thường. */
+    private class Link(private val stuck: Boolean) : MqttTransport {
+        private val closed = CompletableDeferred<Unit>()
+        private var acked = false
+        private var sends = 0
+        override suspend fun send(bytes: ByteArray) {
+            if (stuck && sends++ >= 1) { closed.await(); throw java.io.IOException("closed") }
+        }
+        override suspend fun receive(): ByteArray {
+            if (!acked) { acked = true; return MqttCodec.encode(MqttPacket.ConnAck(false, 0)) }
+            closed.await(); throw java.io.IOException("closed")
+        }
+        override suspend fun close() { closed.complete(Unit) }
+    }
+
+    @Test fun aStuckSendDoesNotHideADeadLink() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val connects = AtomicInteger()
+        val c = MqttClient(
+            MqttOptions("cam", keepAlive = 1.seconds, backoffMin = 50.milliseconds, backoffMax = 100.milliseconds, connectTimeout = 2.seconds),
+            { Link(stuck = connects.getAndIncrement() == 0) }, scope,
+        )
+        try {
+            withTimeout(10.seconds) {
+                c.start()
+                c.awaitConnected()
+                // The app publishes (a camera's report) just as the link dies: the send never returns and holds the write lock.
+                scope.launch { runCatching { c.publish("cam/out", "report", qos = 0) } }
+                val w = c.state.first { it is MqttState.Waiting } as MqttState.Waiting
+                assertEquals(MqttError.Kind.Timeout, w.lastError.kind, "reported as a silent broker: ${w.lastError}")
+                c.awaitConnected()
+                assertTrue(connects.get() >= 2, "connected again on a new link")
+            }
+        } finally {
+            runCatching { c.stop() }
+            scope.cancel()
+        }
+    }
+}

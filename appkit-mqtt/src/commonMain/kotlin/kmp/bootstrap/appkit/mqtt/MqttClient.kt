@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -116,7 +117,8 @@ class MqttClient(
         stopped = true
         val (t, half) = lock.withLock { transport to opening }
         if (t != null) {
-            runCatching { writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.Disconnect)) } }
+            // Có hạn: kết nối chết nửa vời thì một lệnh gửi khác có thể đang giữ khoá ghi mãi (stop() từng treo theo).
+            runCatching { withTimeoutOrNull(1.seconds) { writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.Disconnect)) } } }
             t.close()   // lệnh đọc đang chặn (TCP) chỉ thoát khi kết nối đóng; huỷ coroutine thôi là không đủ
         }
         half?.close()   // đang chờ CONNACK: đóng luôn, khỏi chờ hết connectTimeout
@@ -262,18 +264,26 @@ class MqttClient(
             var lastOut = clock.markNow()
             var silent = false   // pinger đóng kết nối vì broker im lặng → báo Timeout, không phải lỗi mạng của lệnh đọc
             try { coroutineScope {
-                val pinger = launch {
-                    val step = (options.keepAlive / 4).coerceAtLeast(100.milliseconds)
+                val step = (options.keepAlive / 4).coerceAtLeast(100.milliseconds)
+                // Canh im lặng RIÊNG, không bao giờ lấy khoá ghi: kết nối chết nửa vời làm lệnh gửi treo (publish của app đang giữ
+                // khoá, hay chính PINGREQ), nếu việc canh nằm chung vòng với việc gửi thì nó kẹt theo và client đứng ở Connected
+                // mãi (camera iPhone của Recam mất kết nối âm thầm 7,5 giờ). Đóng kết nối là cách duy nhất gỡ lệnh gửi/đọc đang treo.
+                val watchdog = launch {
                     while (true) {
                         delay(step)
                         if (lastIn.elapsedNow() > options.keepAlive * 1.5) {
                             silent = true
-                            t.close()   // để lệnh đọc đang chặn thoát ra
+                            t.close()
                             throw MqttError(MqttError.Kind.Timeout, "broker silent for ${options.keepAlive * 1.5}")
                         }
+                    }
+                }
+                val pinger = launch {
+                    while (true) {
+                        delay(step)
                         if (lastOut.elapsedNow() >= options.keepAlive) {
-                            writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.PingReq)) }
                             lastOut = clock.markNow()
+                            writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.PingReq)) }
                         }
                     }
                 }
@@ -284,7 +294,7 @@ class MqttClient(
                         handle(t, p)
                     }
                 } finally {
-                    pinger.cancel()
+                    pinger.cancel(); watchdog.cancel()
                 }
             } } catch (e: Throwable) {
                 if (silent && e !is CancellationException) throw MqttError(MqttError.Kind.Timeout, "broker silent for ${options.keepAlive * 1.5}")

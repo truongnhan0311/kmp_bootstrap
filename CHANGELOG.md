@@ -3,6 +3,7 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- **Sửa `appkit-mqtt`: kết nối chết nửa vời không còn bị giấu.** Lệnh gửi treo (mạng chập mà không báo lỗi; publish của app đang giữ khoá ghi) làm bộ đếm keepalive kẹt theo, vì việc kiểm "broker im lặng" nằm chung vòng với việc gửi PINGREQ: client đứng ở `Connected` mãi, không nối lại (camera iPhone của Recam mất kết nối âm thầm 7,5 giờ). Nay việc canh im lặng là coroutine riêng, không lấy khoá ghi, đóng kết nối khi quá 1,5 × keepAlive. `stop()` gửi DISCONNECT có hạn 1 giây (trước đây cũng treo theo). Test `StuckLinkTest`.
 - `appkit-iot`: **`LanAuth`**, thẻ LAN để app và thiết bị nói chuyện thẳng trong mạng nhà khi không có cloud (kiểu đường LAN của Tuya, dùng `localkey`): khoá thẻ `HMAC(localkey, "lan-v1|devid|uid|role|exp")`, bắt tay hai chiều bằng nonce (`proof`), khoá kết nối và mã từng khung (`frameMac`, có hướng và số thứ tự). Vector khớp server Go của Recam (`recam.LanKey`).
 
 ## 0.2.1 (2026-12-15): font nhúng mặc định
