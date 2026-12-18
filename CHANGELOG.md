@@ -3,6 +3,19 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- **`appkit-ui`: bộ component kiểu shadcn/ui** (bảng tra đầy đủ ở `docs/ui.md`, mục "Bộ component kiểu shadcn"). Thêm mới:
+  hàng và nút (`SettingsGroup`/`SettingsRow`, `AppIconButton`, `ButtonGroup`, `Toggle`, `Kbd`, `StatusPill`, `AvatarGroup`, `CardHeader`/`CardFooter`,
+  `VerticalDivider`/`TextDivider`, `H1`–`H4`, `Lead`, `Blockquote`, `BulletList`, `InlineCode`); form (`rememberFormState`/`FieldState`, `FormField`,
+  `InputGroup`, `Textarea`, `AppSwitch`/`SwitchField`, `AppCheckbox`, `RadioGroup`, `AppSlider`/`AppRangeSlider`, `Select`, `Combobox`, `CodeInput`,
+  `Calendar`, `DatePicker`); lớp phủ (`AppDialog`, `ConfirmDialog`, `Sheet`, `Popover`, `AppMenu`/`MoreMenu`, `ContextMenuArea`, `Tooltip`, `toast()` + `Toaster()`);
+  hiển thị (`Accordion`, `Collapsible`, `Tabs`, `Progress`, `CircularProgress`, `Skeleton`, `AspectRatio`, `Carousel`, `SimpleTable`, `DataTable`, `SearchList`,
+  `LoadMoreEffect`/`LoadMoreFooter`); điện thoại và bố cục (`PullToRefresh`, `SwipeActions`, `SearchBar`, `Fab`, `Stepper`, `StepDots`, `ImageViewer`,
+  `Adaptive`, `TwoPane`, `NavRail`, `AdaptiveNav`). Trang trưng bày `ComponentGallery(today)` để xem tất cả trên máy.
+- Có sẵn mà thêm tham số (mặc định giữ hành vi cũ): `AppField(error = …)` (viền đỏ + câu lỗi) và `AppField(label, field)` nối với form;
+  `AppAlert(title, tone, icon)`; `Badge(text, BadgeVariant)`. Icon mới: `ChevronDown/Up/Left`, `MoreHorizontal`, `Minus`, `Info`, `AlertTriangle`, `Trash`, `Refresh`, `Menu`.
+- `appkit-core`: `Msg` thêm chữ của component (`UiCancel`, `UiSearch`, `UiToday`, tên thứ/tháng, `UiMonthYear`…), đủ en/vi/zh/es.
+- Test: `ComponentLogicTest` (lọc mã, chọn khoảng ngày, lưới tháng, form, hàng đợi toast, sắp xếp/lọc bảng, tìm không dấu, tải thêm, vuốt, cỡ màn,
+  vị trí khung nổi) và `GalleryScreenshotTest` (ảnh từng mục, sáng + tối, khổ điện thoại và khổ rộng). **Chưa kiểm trên máy thật:** cử chỉ, bàn phím ảo, `Sheet` trên iOS.
 
 ## 0.2.2 (2026-12-16): LanAuth, sửa MQTT kết nối chết nửa vời
 - **Sửa `appkit-mqtt`: kết nối chết nửa vời không còn bị giấu.** Lệnh gửi treo (mạng chập mà không báo lỗi; publish của app đang giữ khoá ghi) làm bộ đếm keepalive kẹt theo, vì việc kiểm "broker im lặng" nằm chung vòng với việc gửi PINGREQ: client đứng ở `Connected` mãi, không nối lại (camera iPhone của Recam mất kết nối âm thầm 7,5 giờ). Nay việc canh im lặng là coroutine riêng, không lấy khoá ghi, đóng kết nối khi quá 1,5 × keepAlive. `stop()` gửi DISCONNECT có hạn 1 giây (trước đây cũng treo theo). Test `StuckLinkTest`.

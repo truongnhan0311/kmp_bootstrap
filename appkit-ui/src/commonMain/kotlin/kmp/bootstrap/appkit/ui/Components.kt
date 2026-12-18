@@ -135,6 +135,8 @@ fun AppField(
     password: Boolean = false,
     numeric: Boolean = false,
     singleLine: Boolean = true,
+    /** Lỗi của ô (viền đỏ + câu lỗi thay cho [hint]); dùng với [FormState] qua `AppField(label, field)`. */
+    error: String? = null,
 ) {
     val c = A.colors
     val style = if (numeric) A.type.numeric else A.type.body
@@ -162,21 +164,28 @@ fun AppField(
             }),
             shape = RoundedCornerShape(10.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = c.ring, unfocusedBorderColor = c.input, focusedTextColor = c.foreground, unfocusedTextColor = c.foreground,
+                focusedBorderColor = if (error != null) c.destructive else c.ring, unfocusedBorderColor = if (error != null) c.destructive else c.input, focusedTextColor = c.foreground, unfocusedTextColor = c.foreground,
                 cursorColor = c.ring, focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
             ),
         )
-        if (hint != null) Muted(hint)
+        if (error != null) Txt(error, A.type.small, c.destructive) else if (hint != null) Muted(hint)
     }
 }
 
-/** shadcn Alert. `destructive = true` cho lỗi, ngược lại là thông báo màu chính. */
+/**
+ * shadcn Alert. `destructive = true` cho lỗi, ngược lại là thông báo màu chính.
+ * [tone] chọn ý nghĩa khác (thành công, cảnh báo…); [title] thêm dòng tiêu đề đậm; [icon] đặt icon bên trái.
+ */
 @Composable
-fun AppAlert(message: String, modifier: Modifier = Modifier, destructive: Boolean = false) {
-    val tone = if (destructive) A.colors.destructive else A.colors.primary
+fun AppAlert(message: String, modifier: Modifier = Modifier, destructive: Boolean = false, title: String? = null, tone: Tone? = null, icon: SvgIcon? = null) {
+    val color = if (tone != null) toneColor(tone) else if (destructive) A.colors.destructive else A.colors.primary
     val shape = RoundedCornerShape(10.dp)
-    Row(modifier.fillMaxWidth().clip(shape).background(tone.copy(alpha = 0.12f)).border(BorderStroke(1.dp, tone.copy(alpha = 0.6f)), shape).padding(12.dp)) {
-        Txt(message, A.type.body, tone)
+    Row(modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.12f)).border(BorderStroke(1.dp, color.copy(alpha = 0.6f)), shape).padding(12.dp)) {
+        if (icon != null) { AppIcon(icon, size = 18.dp, color = color); Box(Modifier.size(10.dp)) }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (title != null) Txt(title, A.type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color)
+            Txt(message, A.type.body, color)
+        }
     }
 }
 

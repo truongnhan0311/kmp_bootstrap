@@ -185,7 +185,252 @@ fun LoginScreen() {
 ```
 <!-- /snippet -->
 
-**Chưa kiểm:** module biên dịch được (kể cả `StarterHome` và các block) nhưng chưa chạy lúc runtime / chưa chụp màn hình ở môi trường dựng (`androidx.collection` chỉ có trên Google Maven, bị chặn). `HomeScreenshotTest` có sẵn: chạy ở máy có Google Maven sẽ ra `build/screenshots/home-dark.png` và `home-light.png`.
+**Ảnh chụp:** ở máy có Google Maven, `./gradlew :appkit-ui:desktopTest` chụp trang mẫu (`HomeScreenshotTest`) và từng mục của trang trưng bày (`GalleryScreenshotTest`, sáng + tối) vào `appkit-ui/build/screenshots/`. Môi trường chỉ có Maven Central thì chỉ biên dịch được (`compileTestKotlinDesktop`).
+
+## Bộ component kiểu shadcn
+
+Tên và cách dùng theo [shadcn/ui](https://ui.shadcn.com); trùng tên Material thì thêm tiền tố `App`. Mọi màu lấy từ token theme, mọi chữ mặc định
+(Huỷ, Đóng, Tìm kiếm, tên thứ/tháng…) đi qua `Language` nên đủ en/vi/zh/es. **Xem tất cả trên máy:** gọi `ComponentGallery(today)` (mục cuối).
+
+| shadcn | Kit | | shadcn | Kit |
+|---|---|---|---|---|
+| Accordion | `Accordion` | | Input | `AppField`, `InputGroup` |
+| Alert | `AppAlert` (`tone`, `title`, `icon`) | | Input Group | `InputGroup` |
+| Alert Dialog | `ConfirmDialog` | | Input OTP | `CodeInput` |
+| Aspect Ratio | `AspectRatio` | | Item | `SettingsRow`, `SettingsGroup` |
+| Avatar | `Avatar`, `AvatarGroup` | | Kbd | `Kbd` |
+| Badge | `Badge(text, BadgeVariant)`, `StatusPill` | | Label / Field / Form | `FormField`, `rememberFormState()` |
+| Button | `AppButton`, `AppIconButton` | | Pagination | `LoadMoreEffect`, `LoadMoreFooter` |
+| Button Group | `ButtonGroup` | | Popover / Hover Card | `Popover` |
+| Calendar | `Calendar` | | Progress | `Progress`, `CircularProgress` |
+| Card | `AppCard` + `CardHeader`/`CardFooter` | | Radio Group | `RadioGroup` |
+| Carousel | `Carousel` | | Resizable | `TwoPane` |
+| Chart | `BarChart`, `LineChart` | | Select | `Select` |
+| Checkbox | `AppCheckbox` (null = một phần) | | Separator | `Divider`, `VerticalDivider`, `TextDivider` |
+| Collapsible | `Collapsible` | | Sheet / Drawer | `Sheet` |
+| Combobox | `Combobox` | | Sidebar | `NavRail`, `AdaptiveNav` |
+| Command | `SearchList` | | Skeleton | `Skeleton`, `SkeletonList` |
+| Context Menu | `ContextMenuArea` | | Slider | `AppSlider`, `AppRangeSlider` |
+| Data Table | `DataTable` | | Sonner / Toast | `toast()` + `Toaster()` |
+| Date Picker | `DatePicker` | | Switch | `AppSwitch`, `SwitchField` |
+| Dialog | `AppDialog` | | Table | `SimpleTable` |
+| Dropdown Menu | `AppMenu`, `MoreMenu` | | Tabs / Toggle Group | `Tabs`, `Segmented` |
+| Empty | `EmptyState` | | Textarea | `Textarea` |
+| Spinner | `Spinner` | | Toggle | `Toggle` |
+| Typography | `H1`–`H4`, `Lead`, `Blockquote`, `BulletList`, `InlineCode` | | Tooltip | `Tooltip` |
+
+Thêm cho điện thoại (shadcn không có): `PullToRefresh`, `SwipeActions`, `SearchBar`, `Fab`, `Stepper`, `StepDots`, `ImageViewer`,
+`Adaptive`/`windowWidthOf` (ngưỡng 600/840dp). Không làm: Breadcrumb, Menubar, Navigation Menu (điều hướng web; app dùng `TabBar`/`NavHost`).
+
+### Hàng, nút, nhãn, thẻ
+
+<!-- snippet: ui-rows -->
+```kotlin
+@Composable
+fun CameraSettings(name: String, onRename: () -> Unit, onRemove: () -> Unit) {
+    var motion by remember { mutableStateOf(true) }
+    SettingsGroup("Camera", footer = "Tắt phát hiện chuyển động thì không có thông báo.") {
+        row("Tên", value = name, icon = AppIcons.Home, onClick = onRename)          // có onClick → tự có mũi tên
+        switch("Phát hiện chuyển động", motion, { motion = it }, icon = AppIcons.Bell)  // bấm cả hàng cũng đổi
+        row("Gỡ camera", icon = AppIcons.Trash, destructive = true, chevron = false, onClick = onRemove)
+    }
+    Inline {
+        StatusPill("Trực tuyến", Tone.Success)                                       // chấm màu + chữ
+        Badge("Plan", BadgeVariant.Secondary)
+        AppIconButton(AppIcons.Settings, "Cài đặt camera", onClick = {})             // nút chỉ có icon: luôn có nhãn trợ năng
+    }
+    AppCard {
+        CardHeader("Gói Plan", "Xem tối đa 4 người cùng lúc.", action = { Badge("Đang dùng", BadgeVariant.Outline) })
+        CardFooter { AppButton("Gia hạn", onClick = {}, size = ButtonSize.Sm) }
+    }
+}
+```
+<!-- /snippet -->
+
+### Form và kiểm hợp lệ
+
+`rememberFormState()` thay cho react-hook-form + zod: lỗi của ô chỉ hiện sau khi người dùng đã gõ hoặc đã bấm gửi; `submit` chỉ gọi khi mọi ô hợp lệ.
+
+<!-- snippet: ui-forms -->
+```kotlin
+@Composable
+fun RenameForm(onSave: (String, String) -> Unit) {
+    val form = rememberFormState()
+    val name = form.field("name", required = true)                                   // trống → "Bắt buộc" (theo ngôn ngữ)
+    val email = form.field("email") { if (it.isNotEmpty() && "@" !in it) "Email không hợp lệ" else null }
+    Stack(gap = 4) {
+        AppField("Tên camera", name)                                                 // lỗi chỉ hiện sau khi gõ hoặc bấm Lưu
+        AppField("Email nhận thông báo", email, placeholder = "ban@vidu.com")
+        AppButton("Lưu", onClick = { form.submit { v -> onSave(v.getValue("name"), v.getValue("email")) } }, fullWidth = true)
+    }
+}
+
+@Composable
+fun MoreInputs() {
+    var price by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    InputGroup(price, { price = it }, prefix = "₫", suffix = "/tháng", numeric = true, placeholder = "0")
+    Textarea("Ghi chú", note, { note = it }, maxLength = 200)                       // tự đếm ký tự, gõ quá thì cắt
+    CodeInput(code, { code = it }, length = 6, onComplete = { /* gửi mã */ }, label = "Mã ghép đôi")   // dán "12 34-56" vẫn được
+}
+```
+<!-- /snippet -->
+
+### Chọn, lịch
+
+<!-- snippet: ui-pickers -->
+```kotlin
+@Composable
+fun AlertOptions(today: LocalDate) {
+    var on by remember { mutableStateOf(true) }
+    var quality by remember { mutableStateOf("auto") }
+    var level by remember { mutableFloatStateOf(0.6f) }
+    var lang by remember { mutableStateOf<String?>("vi") }
+    var day by remember { mutableStateOf<LocalDate?>(null) }
+    SwitchField("Thông báo", on, { on = it }, description = "Khi có chuyển động")
+    AppCheckbox(true, {}, "Lưu clip")                                                // null = "chọn một phần"
+    RadioGroup(listOf(Option("auto", "Tự động"), Option("hd", "Luôn HD")), quality, { quality = it })
+    AppSlider(level, { level = it }, label = "Độ nhạy", valueText = "${(level * 100).toInt()}%")
+    Select(listOf(Option("vi", "Tiếng Việt"), Option("en", "English")), lang, { lang = it })   // danh sách ngắn
+    Combobox(listOf("Asia/Ho_Chi_Minh", "Asia/Tokyo").map { Option(it, it) }, null, {}, title = "Múi giờ")   // danh sách dài, có tìm
+    DatePicker(day, { day = it }, today = today, max = today)                       // bấm mở lịch trong sheet
+    Calendar(today, selected = day, onSelect = { day = it }, marked = setOf(today))  // chấm = ngày có sự kiện
+}
+```
+<!-- /snippet -->
+
+### Hộp thoại, menu, thông báo nổi
+
+`toast(…)` gọi được ở mọi nơi (cả ngoài Composable, ví dụ trong ViewModel); phải có MỘT `Toaster()` ở gốc app thì mới hiện.
+Tooltip hiện khi rê chuột (desktop) hoặc nhấn giữ (điện thoại): đừng đặt thông tin quan trọng chỉ trong tooltip.
+
+<!-- snippet: ui-overlays -->
+```kotlin
+@Composable
+fun RemoveCameraButton(onRemove: () -> Unit) {
+    var ask by remember { mutableStateOf(false) }
+    AppButton("Gỡ camera", onClick = { ask = true }, variant = ButtonVariant.Destructive)
+    ConfirmDialog(ask, "Gỡ camera?", "Camera sẽ không còn trong danh sách.", confirmLabel = "Gỡ", destructive = true,
+        onConfirm = { onRemove(); toast("Đã gỡ camera", Tone.Success, actionLabel = "Hoàn tác", onAction = {}) },
+        onDismiss = { ask = false })
+}
+
+@Composable
+fun CameraRowMenu() {
+    MoreMenu(listOf(                                                                 // nút "⋯" mở menu
+        MenuItem("Đổi tên", onClick = {}, icon = AppIcons.Settings),
+        MenuSeparator,
+        MenuItem("Gỡ", onClick = {}, icon = AppIcons.Trash, destructive = true),
+    ))
+    Tooltip("Thông báo khi có chuyển động") { AppIconButton(AppIcons.Bell, "Thông báo", onClick = {}) }
+}
+
+@Composable
+fun AppRoot(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        content()
+        Toaster()                                                                    // MỘT lần ở gốc app; toast("…") gọi từ đâu cũng được
+    }
+}
+```
+<!-- /snippet -->
+
+### Hiển thị
+
+<!-- snippet: ui-display -->
+```kotlin
+@Composable
+fun HelpScreen(loading: Boolean, uploaded: Float?) {
+    var tab by remember { mutableStateOf("faq") }
+    Tabs(listOf("faq" to "Câu hỏi", "contact" to "Liên hệ"), tab, { tab = it }) { key ->
+        if (key == "faq") Accordion(listOf(
+            AccordionItem("Camera không lên hình?") { Txt("Kiểm tra Wi-Fi của máy camera.") },
+            AccordionItem("Đổi gói thế nào?") { Txt("Vào Tài khoản → Gói.") },
+        )) else Txt("support@vidu.com")
+    }
+    if (loading) SkeletonList(rows = 3) else Progress(uploaded, label = "Đang gửi log")   // null = chưa biết bao lâu
+    AspectRatio(16f / 9f) { /* video */ }
+    Carousel(pageCount = 3) { page -> H3("Bước ${page + 1}") }
+}
+```
+<!-- /snippet -->
+
+### Bảng, tìm, tải thêm
+
+Tìm (`SearchList`, ô lọc của `DataTable`, `searchFilter`) không phân biệt hoa thường và dấu tiếng Việt, mọi từ trong câu tìm đều phải có.
+
+<!-- snippet: ui-data -->
+```kotlin
+data class CamRow(val name: String, val events: Int)
+
+@Composable
+fun CameraTable(cams: List<CamRow>, onOpen: (CamRow) -> Unit) {
+    DataTable(cams, listOf(                                                          // ô lọc + bấm tiêu đề để sắp xếp
+        TableColumn("Camera", sortKey = { it.name }) { it.name },
+        TableColumn("Sự kiện", numeric = true, sortKey = { it.events }) { "${it.events}" },
+    ), onRowClick = onOpen)
+    SearchList(cams, label = { it.name }, onSelect = onOpen)                         // gõ "phong khach" ra "Phòng khách"
+}
+
+@Composable
+fun EventFeed(events: List<String>, loading: Boolean, hasMore: Boolean, loadMore: () -> Unit) {
+    val state = rememberLazyListState()
+    LoadMoreEffect(state, loading, hasMore, onLoadMore = loadMore)                   // cuộn gần cuối → tải trang kế (không gọi trùng)
+    LazyColumn(state = state) {
+        items(events) { SettingsRow(it) }
+        item { LoadMoreFooter(loading, hasMore, loadMore) }
+    }
+}
+```
+<!-- /snippet -->
+
+### Điện thoại và bố cục theo cỡ màn
+
+<!-- snippet: ui-mobile -->
+```kotlin
+@Composable
+fun CamerasScreen(cams: List<CamRow>, refreshing: Boolean, onRefresh: () -> Unit, onDelete: (CamRow) -> Unit) {
+    var tab by remember { mutableStateOf("home") }
+    var query by remember { mutableStateOf("") }
+    val tabs = listOf(TabItem("home", "Trang chủ", AppIcons.Home), TabItem("me", "Tài khoản", AppIcons.User))
+    AdaptiveNav(tabs, tab, onSelect = { tab = it }) {                                // điện thoại: tab dưới · màn rộng: thanh bên
+        Box(Modifier.fillMaxSize()) {
+            PullToRefresh(refreshing, onRefresh) {
+                LazyColumn {
+                    item { SearchBar(query, { query = it }) }
+                    items(searchFilter(cams, query) { it.name }) { cam ->
+                        SwipeActions(end = listOf(SwipeAction("Xoá", AppIcons.Trash, Tone.Danger) { onDelete(cam) })) {
+                            SettingsRow(cam.name, subtitle = "${cam.events} sự kiện", onClick = {})
+                        }
+                    }
+                }
+            }
+            Fab(AppIcons.Plus, "Thêm camera", onClick = {}, Modifier.align(Alignment.BottomEnd).p(4))
+        }
+    }
+}
+
+@Composable
+fun ListDetail(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
+    Adaptive(compact = { list() }, expanded = { TwoPane(first = list, second = detail) })   // như CSS responsive
+}
+```
+<!-- /snippet -->
+
+### Trang trưng bày
+
+<!-- snippet: ui-gallery -->
+```kotlin
+@Composable
+fun DevMenuGallery(today: LocalDate) {
+    ComponentGallery(today)                                                          // mọi component, sáng/tối theo AppTheme
+}
+```
+<!-- /snippet -->
+
+**Chưa kiểm trên máy thật:** cử chỉ (vuốt hàng, kéo làm mới, chụm phóng ảnh, nhấn giữ), bàn phím ảo với `CodeInput`, `Sheet` trên iOS, trợ năng của hệ điều hành.
+Phần logic có test JVM (`ComponentLogicTest`); phần vẽ có ảnh chụp desktop (`GalleryScreenshotTest`).
 
 ## QrImage
 

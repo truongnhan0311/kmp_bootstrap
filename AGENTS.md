@@ -34,7 +34,7 @@ Lần đầu tải thư viện từ Maven Central mất vài phút. Nếu gặp 
 | điều hướng, deep link | `appkit-core` + `appkit-ui` | `docs/navigation.md` |
 | phiên đăng nhập, giao diện/ngôn ngữ được nhớ | `appkit-network` + `appkit-core` | `docs/session.md` |
 | **tạo app mới** | `tools/new-app.mjs` | `docs/new-app.md` |
-| component Material 3 + theme từ CSS | `appkit-ui` | `docs/ui.md` |
+| component kiểu shadcn (nút, form, hộp thoại, bảng, lịch, toast…) + theme từ CSS; xem hết bằng `ComponentGallery()` | `appkit-ui` | `docs/ui.md` |
 
 Mẫu app tối thiểu: `samples/core-only/` (chỉ lấy `appkit-core`; chạy `./gradlew -PdesktopOnly=true run` trong thư mục đó).
 
