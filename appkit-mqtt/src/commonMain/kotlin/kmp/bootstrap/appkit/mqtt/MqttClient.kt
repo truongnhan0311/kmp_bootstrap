@@ -31,6 +31,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+/** Thời gian tối đa chờ một kết nối đóng (xem `shut`). */
+private val CLOSE_LIMIT = 1.seconds
+
 /*
  * Client MQTT 3.1.1 tự giữ kết nối:
  *   - start() rồi để đó: rớt mạng, broker khởi động lại, mật khẩu hết hạn… đều tự nối lại, giãn cách 1s, 2s, 4s… tối đa 30s (±20%).
@@ -94,7 +97,6 @@ class MqttClient(
 
     private val incoming = MutableSharedFlow<MqttMessage>(extraBufferCapacity = 256)
     private val lock = Mutex()                      // giữ các bảng dưới đây
-    private val writeLock = Mutex()                 // một gói ghi xong mới ghi gói khác
     private var transport: MqttTransport? = null   // đã nối xong (sau CONNACK): dùng để gửi
     private var opening: MqttTransport? = null     // đang mở/chờ CONNACK: chỉ để stop() đóng được
     private val subscriptions = LinkedHashMap<String, Sub>()
@@ -118,10 +120,10 @@ class MqttClient(
         val (t, half) = lock.withLock { transport to opening }
         if (t != null) {
             // Có hạn: kết nối chết nửa vời thì một lệnh gửi khác có thể đang giữ khoá ghi mãi (stop() từng treo theo).
-            runCatching { withTimeoutOrNull(1.seconds) { writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.Disconnect)) } } }
-            t.close()   // lệnh đọc đang chặn (TCP) chỉ thoát khi kết nối đóng; huỷ coroutine thôi là không đủ
+            runCatching { withTimeoutOrNull(1.seconds) { t.send(MqttCodec.encode(MqttPacket.Disconnect)) } }
+            t.shut()   // lệnh đọc đang chặn (TCP) chỉ thoát khi kết nối đóng; huỷ coroutine thôi là không đủ
         }
-        half?.close()   // đang chờ CONNACK: đóng luôn, khỏi chờ hết connectTimeout
+        half?.shut()   // đang chờ CONNACK: đóng luôn, khỏi chờ hết connectTimeout
         loop?.cancel(); loop?.join()
         lock.withLock {
             pending.values.forEach { it.done.completeExceptionally(MqttNotConnectedException("client stopped")) }
@@ -146,14 +148,14 @@ class MqttClient(
         if (stopped) throw MqttNotConnectedException("client stopped")
         if (qos == 0) {
             val t = lock.withLock { transport } ?: throw MqttNotConnectedException("not connected")
-            writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.Publish(topic, payload, 0, retain))) }
+            t.send(MqttCodec.encode(MqttPacket.Publish(topic, payload, 0, retain)))
             return
         }
         val (entry, t) = lock.withLock {
             val id = newId()
             Pending(MqttPacket.Publish(topic, payload, 1, retain, false, id), CompletableDeferred()).also { pending[id] = it } to transport
         }
-        if (t != null) runCatching { writeLock.withLock { t.send(MqttCodec.encode(entry.packet)) } }   // lỗi: sẽ gửi lại khi nối lại
+        if (t != null) runCatching { t.send(MqttCodec.encode(entry.packet)) }   // lỗi: sẽ gửi lại khi nối lại
         try {
             entry.done.await()
         } finally {
@@ -188,7 +190,7 @@ class MqttClient(
             subscriptions[filter] = Sub(qos, 1)
             transport?.let { it to newId() }
         } ?: return
-        runCatching { writeLock.withLock { t.first.send(MqttCodec.encode(MqttPacket.Subscribe(t.second, listOf(filter to qos)))) } }
+        runCatching { t.first.send(MqttCodec.encode(MqttPacket.Subscribe(t.second, listOf(filter to qos)))) }
     }
 
     private suspend fun removeListener(filter: String) {
@@ -198,7 +200,7 @@ class MqttClient(
             subscriptions.remove(filter)
             transport?.let { it to newId() }
         } ?: return
-        runCatching { writeLock.withLock { t.first.send(MqttCodec.encode(MqttPacket.Unsubscribe(t.second, listOf(filter)))) } }
+        runCatching { t.first.send(MqttCodec.encode(MqttPacket.Unsubscribe(t.second, listOf(filter)))) }
     }
 
     private suspend fun run() {
@@ -229,7 +231,7 @@ class MqttClient(
     /** Một lần nối: mở, CONNECT, đăng ký lại, gửi lại QoS 1 dở, rồi đọc tới khi hỏng. */
     private suspend fun session(onConnected: () -> Unit) {
         val t = try {
-            withTimeout(options.connectTimeout) { connector.connect() }
+            SerialTransport(withTimeout(options.connectTimeout) { connector.connect() })
         } catch (e: CancellationException) {
             if (stopped) throw e
             throw MqttError(MqttError.Kind.Timeout, "connect timed out")
@@ -251,10 +253,8 @@ class MqttClient(
                 transport = t
                 subscriptions.map { (f, s) -> f to s.qos } to pending.values.map { it.packet.copy(dup = true) }
             }
-            writeLock.withLock {
-                if (subs.isNotEmpty()) t.send(MqttCodec.encode(MqttPacket.Subscribe(lock.withLock { newId() }, subs)))
-                resend.forEach { t.send(MqttCodec.encode(it)) }
-            }
+            if (subs.isNotEmpty()) t.send(MqttCodec.encode(MqttPacket.Subscribe(lock.withLock { newId() }, subs)))
+            resend.forEach { t.send(MqttCodec.encode(it)) }
             onConnected()
             _state.value = MqttState.Connected
             AppLog.i("mqtt", "connected as ${options.clientId}")
@@ -273,7 +273,7 @@ class MqttClient(
                         delay(step)
                         if (lastIn.elapsedNow() > options.keepAlive * 1.5) {
                             silent = true
-                            t.close()
+                            t.shut()
                             throw MqttError(MqttError.Kind.Timeout, "broker silent for ${options.keepAlive * 1.5}")
                         }
                     }
@@ -283,7 +283,7 @@ class MqttClient(
                         delay(step)
                         if (lastOut.elapsedNow() >= options.keepAlive) {
                             lastOut = clock.markNow()
-                            writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.PingReq)) }
+                            t.send(MqttCodec.encode(MqttPacket.PingReq))
                         }
                     }
                 }
@@ -303,15 +303,26 @@ class MqttClient(
         } finally {
             withContext(NonCancellable) {
                 lock.withLock { if (transport === t) transport = null; if (opening === t) opening = null }
-                t.close()
+                t.shut()
             }
         }
+    }
+
+    /**
+     * Đóng có hạn, không bao giờ treo người gọi: close() của WebSocket gửi khung Close qua chính kết nối đã chết và chờ mãi.
+     * Bộ canh im lặng từng kẹt ở đây nên không bao giờ báo lỗi (camera iPhone của Recam đứng ở Connected 18 giờ, 2026-12-17).
+     */
+    private suspend fun MqttTransport.shut() {
+        withContext(NonCancellable) { withTimeoutOrNull(CLOSE_LIMIT) { runCatching { close() } } }
     }
 
     /** Như withTimeout nhưng ĐÓNG kết nối khi hết giờ: lệnh đọc chặn luồng (socket TCP) không huỷ được bằng cách khác. */
     private suspend fun <T> closingAfter(t: MqttTransport, limit: Duration, what: String, block: suspend () -> T): T = coroutineScope {
         var fired = false
-        val watchdog = launch { delay(limit); fired = true; t.close() }
+        val watchdog = launch {
+            delay(limit); fired = true; t.shut()
+            throw MqttError(MqttError.Kind.Timeout, what)   // close() không gỡ được lệnh đọc (WebSocket chết): huỷ cả khối
+        }
         try {
             block()
         } catch (e: Throwable) {
@@ -333,7 +344,7 @@ class MqttClient(
         when (p) {
             is MqttPacket.Publish -> {
                 incoming.emit(MqttMessage(p.topic, p.payload, p.qos, p.retain, p.dup))
-                if (p.qos == 1) writeLock.withLock { t.send(MqttCodec.encode(MqttPacket.PubAck(p.packetId!!))) }
+                if (p.qos == 1) t.send(MqttCodec.encode(MqttPacket.PubAck(p.packetId!!)))
             }
             is MqttPacket.PubAck -> lock.withLock { pending[p.packetId]?.done?.complete(Unit) }
             is MqttPacket.SubAck -> if (p.returnCodes.any { it == 0x80 }) AppLog.w("mqtt", "broker refused a subscription (packet ${p.packetId})")

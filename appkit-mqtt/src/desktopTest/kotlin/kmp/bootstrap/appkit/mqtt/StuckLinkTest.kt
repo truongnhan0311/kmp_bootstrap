@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class StuckLinkTest {
     /** Lần nối đầu: CONNECT đi được, sau đó mọi lệnh gửi treo tới khi kết nối bị đóng; broker không gửi gì nữa. Lần sau: bình thường. */
-    private class Link(private val stuck: Boolean) : MqttTransport {
+    private class Link(private val stuck: Boolean, private val closeHangs: Boolean = false) : MqttTransport {
         private val closed = CompletableDeferred<Unit>()
         private var acked = false
         private var sends = 0
@@ -34,15 +34,27 @@ class StuckLinkTest {
             if (!acked) { acked = true; return MqttCodec.encode(MqttPacket.ConnAck(false, 0)) }
             closed.await(); throw java.io.IOException("closed")
         }
-        override suspend fun close() { closed.complete(Unit) }
+        override suspend fun close() {
+            // WebSocket (iOS, Ktor): close() gửi khung Close qua chính kết nối chết nên treo mãi; đọc/gửi chỉ thoát khi bị huỷ.
+            if (stuck && closeHangs) kotlinx.coroutines.awaitCancellation()
+            closed.complete(Unit)
+        }
     }
 
-    @Test fun aStuckSendDoesNotHideADeadLink() = runBlocking {
+    @Test fun aStuckSendDoesNotHideADeadLink() = deadLinkIsReplaced(closeHangs = false)
+
+    /**
+     * Recam, iPhone camera 2026-12-17: sau bản sửa trên, camera vẫn đứng ở Connected 18 giờ. Bộ canh thấy broker im lặng rồi gọi
+     * close() của WebSocket, và close() treo (gửi khung Close qua kết nối chết): bộ canh kẹt luôn, không bao giờ báo lỗi.
+     */
+    @Test fun aCloseThatHangsDoesNotHideADeadLink() = deadLinkIsReplaced(closeHangs = true)
+
+    private fun deadLinkIsReplaced(closeHangs: Boolean) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val connects = AtomicInteger()
         val c = MqttClient(
             MqttOptions("cam", keepAlive = 1.seconds, backoffMin = 50.milliseconds, backoffMax = 100.milliseconds, connectTimeout = 2.seconds),
-            { Link(stuck = connects.getAndIncrement() == 0) }, scope,
+            { Link(stuck = connects.getAndIncrement() == 0, closeHangs = closeHangs) }, scope,
         )
         try {
             withTimeout(10.seconds) {
@@ -56,8 +68,9 @@ class StuckLinkTest {
                 assertTrue(connects.get() >= 2, "connected again on a new link")
             }
         } finally {
-            runCatching { c.stop() }
+            val stopped = kotlinx.coroutines.withTimeoutOrNull(5.seconds) { runCatching { c.stop() }; true }
             scope.cancel()
+            assertTrue(stopped == true, "stop() returns even when close() hangs")
         }
     }
 }

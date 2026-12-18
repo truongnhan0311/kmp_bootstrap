@@ -17,6 +17,11 @@ Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API �
 - Test: `ComponentLogicTest` (lọc mã, chọn khoảng ngày, lưới tháng, form, hàng đợi toast, sắp xếp/lọc bảng, tìm không dấu, tải thêm, vuốt, cỡ màn,
   vị trí khung nổi) và `GalleryScreenshotTest` (ảnh từng mục, sáng + tối, khổ điện thoại và khổ rộng). **Chưa kiểm trên máy thật:** cử chỉ, bàn phím ảo, `Sheet` trên iOS.
 
+## 0.2.3 (2026-12-18): sửa MQTT kẹt khi đóng kết nối chết
+- **Sửa `appkit-mqtt`: đóng một kết nối chết không còn treo.** Sau bản 0.2.2, camera iPhone của Recam vẫn đứng ở `Connected` 18 giờ: bộ canh thấy broker im lặng rồi gọi `close()`, và `close()` của WebSocket (iOS) gửi khung Close qua chính kết nối chết nên chờ mãi; bộ canh kẹt theo, không bao giờ báo lỗi. Nay mọi lần đóng có hạn 1 giây (`shut`), `WebSocketTransport.close()` huỷ phiên Ktor sau 0,5 giây (gỡ lệnh đọc/gửi đang chờ), và `closingAfter` (chờ CONNACK) tự huỷ khối khi hết giờ.
+- **Khoá ghi riêng cho từng kết nối** (`SerialTransport`) thay cho một khoá chung: lệnh gửi treo trên kết nối cũ đã chết từng giữ khoá chung mãi, nên client nối lại được mà không gửi được gì (kể cả SUBSCRIBE).
+- `StuckLinkTest.aCloseThatHangsDoesNotHideADeadLink`: kết nối có `close()` treo; client phải báo Timeout, nối lại, và `stop()` vẫn trả về.
+
 ## 0.2.2 (2026-12-16): LanAuth, sửa MQTT kết nối chết nửa vời
 - **Sửa `appkit-mqtt`: kết nối chết nửa vời không còn bị giấu.** Lệnh gửi treo (mạng chập mà không báo lỗi; publish của app đang giữ khoá ghi) làm bộ đếm keepalive kẹt theo, vì việc kiểm "broker im lặng" nằm chung vòng với việc gửi PINGREQ: client đứng ở `Connected` mãi, không nối lại (camera iPhone của Recam mất kết nối âm thầm 7,5 giờ). Nay việc canh im lặng là coroutine riêng, không lấy khoá ghi, đóng kết nối khi quá 1,5 × keepAlive. `stop()` gửi DISCONNECT có hạn 1 giây (trước đây cũng treo theo). Test `StuckLinkTest`.
 - `appkit-iot`: **`LanAuth`**, thẻ LAN để app và thiết bị nói chuyện thẳng trong mạng nhà khi không có cloud (kiểu đường LAN của Tuya, dùng `localkey`): khoá thẻ `HMAC(localkey, "lan-v1|devid|uid|role|exp")`, bắt tay hai chiều bằng nonce (`proof`), khoá kết nối và mã từng khung (`frameMac`, có hướng và số thứ tự). Vector khớp server Go của Recam (`recam.LanKey`).
