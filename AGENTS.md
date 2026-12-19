@@ -11,7 +11,9 @@ node --test tools/*.test.mjs                            # bộ sinh theme (cần
 node tools/sync-snippets.mjs --check          # tài liệu khớp với ví dụ đã biên dịch
 ```
 Lần đầu tải thư viện từ Maven Central mất vài phút. Nếu gặp `429 Too Many Requests` khi tải: đợi rồi chạy lại.
-`:appkit-ui` biên dịch được nhưng test runtime của nó không chạy ở môi trường chỉ có Maven Central (thiếu `androidx.collection`) — dùng `compileTestKotlinDesktop` cho module đó.
+`:appkit-ui` và `:appkit-hig` cần Google Maven cho test runtime (thiếu `androidx.collection` trên Maven Central). Có mạng tới `dl.google.com` thì chạy
+`./gradlew -PdesktopOnly=true -I tools/google-maven.init.gradle.kts :appkit-ui:desktopTest :appkit-hig:desktopTest` (ra cả ảnh chụp ở `build/screenshots/`);
+không có thì chỉ `compileTestKotlinDesktop` cho hai module đó.
 
 ## Dùng trong một app
 
@@ -35,6 +37,7 @@ Lần đầu tải thư viện từ Maven Central mất vài phút. Nếu gặp 
 | phiên đăng nhập, giao diện/ngôn ngữ được nhớ | `appkit-network` + `appkit-core` | `docs/session.md` |
 | **tạo app mới** | `tools/new-app.mjs` | `docs/new-app.md` |
 | component Material 3 + theme từ CSS | `appkit-ui` | `docs/ui.md` |
+| **giao diện Apple HIG + Liquid Glass**, tự chọn HIG trên iOS / Material nơi khác | `appkit-hig` | `docs/hig.md` |
 
 Mẫu app tối thiểu: `samples/core-only/` (chỉ lấy `appkit-core`; chạy `./gradlew -PdesktopOnly=true run` trong thư mục đó).
 
@@ -43,11 +46,16 @@ Mẫu app tối thiểu: `samples/core-only/` (chỉ lấy `appkit-core`; chạy
 - **Không đưa đường dẫn API, chữ hiện cho người dùng, hay màu vào code lẻ.** Đường dẫn → `Endpoints`; chữ cho người dùng → `Language`/`Msg` (đủ en/vi/zh/es,
   test bắt thiếu bản dịch); màu → token CSS qua `tools/shadcn-theme.mjs`.
 - **Dòng log và thông báo cho lập trình viên (`require`/`check`) luôn tiếng Anh.** Mật khẩu không bao giờ vào log; token chỉ qua `Redactor`.
-- Phụ thuộc đi một chiều: `core ← network ← push`, `core ← reminder`, `core ← platform`, `core ← iot`, `core ← mqtt`, `core ← webrtc`, `core ← ui` (`ui` KHÔNG biết `network`: tải ảnh qua tham số `fetch`). Đừng để `core` biết gì về mạng.
+- Phụ thuộc đi một chiều: `core ← network ← push`, `core ← reminder`, `core ← platform`, `core ← iot`, `core ← mqtt`, `core ← webrtc`, `core ← ui ← hig` (`ui` KHÔNG biết `network`: tải ảnh qua tham số `fetch`; `ui` KHÔNG biết `hig`). Đừng để `core` biết gì về mạng.
 - Cái gì theo nền tảng thì `expect/actual` (`androidMain`, `iosMain`, `desktopMain`); phần chung viết ở `commonMain` và **phải có test chạy được trên JVM**.
 - Thêm tính năng → thêm test, và thêm ví dụ vào file `*Examples.kt` (đoạn giữa `// region: tên` … `// endregion`) rồi đặt cặp thẻ `snippet` trong `docs/*.md` (cú pháp: đầu file `tools/sync-snippets.mjs`; xem mẫu trong `docs/core.md`),
   chạy `node tools/sync-snippets.mjs`. Tài liệu chép từ code đã chạy nên không bao giờ lệch.
 - Đổi API công khai (tên, tham số, hành vi) → ghi vào `CHANGELOG.md`. Đừng phá API đã có nếu không bắt buộc; thêm tham số có giá trị mặc định thay vì đổi chữ ký.
+- **UI: kiểm bằng ảnh, không chỉ biên dịch.** Đổi component của `appkit-ui`/`appkit-hig` → chạy test ảnh (lệnh ở trên) rồi MỞ ảnh xem.
+  Lỗi bố cục (nút icon bị kéo dài, alert trong suốt khó đọc) chỉ thấy qua ảnh, test logic vẫn xanh.
+- `appkit-hig`: màu Apple chỉ nằm ở `HigColors.kt` (`SystemColors`, `higColors`); accent luôn từ ngoài vào (`AdaptiveTheme` lấy `AppColors.primary`).
+  Kính (`GlassSurface`/`liquidGlass`) phải là anh em của `higBackdropSource`, không lồng bên trong; Popup không có backdrop → dùng vật liệu gần đục.
+  Không bọc lời gọi `@Composable` (kể cả đọc `CompositionLocal.current`) trong `runCatching`/`try` — compiler từ chối.
 - Commit bằng tiếng Việt, đứng tên chủ dự án; không thêm `Co-Authored-By`/`Claude-Session`.
 
 ## Trung thực về những gì đã kiểm
