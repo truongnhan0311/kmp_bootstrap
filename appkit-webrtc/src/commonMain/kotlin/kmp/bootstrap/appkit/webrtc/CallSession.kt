@@ -106,15 +106,25 @@ interface RtcPeer {
 
     fun stopRecording() {}
 
-    /** Bên nhận: số đo của hình nhận được (độ phân giải, khung/giây, tốc độ bit, độ trễ, đường đi). null nếu chưa có. */
+    /** Số đo của kết nối: hình nhận được và (bên camera) hình gửi đi; xem [PeerStats]. null nếu chưa có hình nào. */
     suspend fun stats(): PeerStats? = null
 }
 
 /**
- * Số đo một lúc của hình nhận được. [kbps] tính từ lần gọi [RtcPeer.stats] trước (lần đầu 0). [rttMs]: thời gian khứ hồi của cặp
- * candidate đang dùng. [path]: "direct" (đi thẳng, kể cả LAN), "relay" (qua TURN) hoặc "" nếu chưa biết.
+ * Số đo một lúc của kết nối. Hình NHẬN được: [width]×[height], [fps], [kbps] (tính từ lần gọi [RtcPeer.stats] trước, lần đầu 0),
+ * [framesDecoded], [framesDropped], [freezes] (số lần đứng hình), [packetsLost]/[packetsReceived], [jitterMs], [codec] ("H264", "VP8"…).
+ * Cặp candidate đang dùng: [rttMs] (khứ hồi), [path] "direct" (đi thẳng, kể cả LAN), "relay" (qua TURN) hoặc "" nếu chưa biết.
+ * Hình GỬI đi (bên camera): [sent]. Bên chỉ gửi có các số nhận bằng 0.
  */
-data class PeerStats(val width: Int, val height: Int, val fps: Double, val kbps: Int, val rttMs: Int?, val path: String)
+data class PeerStats(
+    val width: Int, val height: Int, val fps: Double, val kbps: Int, val rttMs: Int?, val path: String,
+    val framesDecoded: Long = 0, val framesDropped: Long = 0, val freezes: Int = 0,
+    val packetsLost: Long = 0, val packetsReceived: Long = 0, val jitterMs: Int? = null, val codec: String = "",
+    val sent: SendStats? = null,
+) {
+    /** Tỉ lệ mất gói (%) từ đầu phiên. */
+    val lossPct: Double get() = if (packetsLost + packetsReceived == 0L) 0.0 else packetsLost * 100.0 / (packetsLost + packetsReceived)
+}
 
 /** Phóng to tối đa mà [RtcPeer.setZoom] nhận: cắt giữa khung quá 4× thì hình vỡ. */
 const val MAX_ZOOM = 4f

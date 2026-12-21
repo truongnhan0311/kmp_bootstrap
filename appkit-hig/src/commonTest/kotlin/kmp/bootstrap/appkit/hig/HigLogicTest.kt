@@ -1,0 +1,159 @@
+package kmp.bootstrap.appkit.hig
+
+import androidx.compose.ui.graphics.Color
+import kmp.bootstrap.appkit.hig.HigLogic.SwipeAnchor
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class HigLogicTest {
+    @Test fun segmentAtSplitsEvenlyAndClamps() {
+        assertEquals(0, HigLogic.segmentAt(0f, 300f, 3))
+        assertEquals(1, HigLogic.segmentAt(150f, 300f, 3))
+        assertEquals(2, HigLogic.segmentAt(299f, 300f, 3))
+        assertEquals(2, HigLogic.segmentAt(500f, 300f, 3))   // ngoài mép phải
+        assertEquals(0, HigLogic.segmentAt(-20f, 300f, 3))   // ngoài mép trái
+        assertEquals(0, HigLogic.segmentAt(10f, 0f, 3))      // chưa đo
+        assertFailsWith<IllegalArgumentException> { HigLogic.segmentAt(0f, 100f, 0) }
+    }
+
+    @Test fun thumbDragClampsAndSettlesToNearest() {
+        assertEquals(1.5f, HigLogic.thumbPosition(1, 50f, 100f, 3))
+        assertEquals(2f, HigLogic.thumbPosition(1, 900f, 100f, 3))
+        assertEquals(0f, HigLogic.thumbPosition(0, -40f, 100f, 3))
+        assertEquals(2, HigLogic.settleSegment(1.6f, 3))
+        assertEquals(1, HigLogic.settleSegment(1.4f, 3))
+    }
+
+    @Test fun stepperAndSliderClamp() {
+        assertEquals(10.0, HigLogic.step(9.5, 1.0, 0.0, 10.0))
+        assertEquals(0.0, HigLogic.step(0.0, -1.0, 0.0, 10.0))
+        assertEquals(50f, HigLogic.sliderValueAt(100f, 200f, 0f..100f))
+        assertEquals(100f, HigLogic.sliderValueAt(400f, 200f, 0f..100f))
+        assertEquals(0f, HigLogic.sliderValueAt(-5f, 200f, 0f..100f))
+        // 3 nấc giữa → 0, 25, 50, 75, 100
+        assertEquals(25f, HigLogic.sliderValueAt(60f, 200f, 0f..100f, steps = 3))
+        assertEquals(0.25f, HigLogic.fraction(25f, 0f..100f))
+        assertEquals(0f, HigLogic.fraction(5f, 5f..5f))
+    }
+
+    @Test fun largeTitleCollapsesAndInlineTitleFadesInSecondHalf() {
+        assertEquals(0f, HigLogic.largeTitleCollapse(0f, 100f))
+        assertEquals(0.5f, HigLogic.largeTitleCollapse(50f, 100f))
+        assertEquals(1f, HigLogic.largeTitleCollapse(400f, 100f))
+        assertEquals(0f, HigLogic.inlineTitleAlpha(0.5f))
+        assertEquals(1f, HigLogic.inlineTitleAlpha(1f))
+        assertEquals(0.5f, HigLogic.inlineTitleAlpha(0.75f))
+    }
+
+    @Test fun swipeSettles() {
+        val w = 400f
+        assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(30f, 0f, w, 150f, 150f))
+        assertEquals(SwipeAnchor.StartOpen, HigLogic.settleSwipe(90f, 0f, w, 150f, 150f))
+        assertEquals(SwipeAnchor.EndOpen, HigLogic.settleSwipe(-90f, 0f, w, 150f, 150f))
+        assertEquals(SwipeAnchor.EndOpen, HigLogic.settleSwipe(-20f, -2000f, w, 150f, 150f))   // vuốt nhanh
+        assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(120f, -2000f, w, 150f, 150f))    // vuốt nhanh ngược
+        assertEquals(SwipeAnchor.FullEnd, HigLogic.settleSwipe(-300f, 0f, w, 150f, 150f))
+        assertEquals(SwipeAnchor.EndOpen, HigLogic.settleSwipe(-300f, 0f, w, 150f, 150f, allowFullSwipe = false))
+        assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(200f, 0f, w, 0f, 150f))          // không có hành động phía đó
+    }
+
+    @Test fun rubberBandSlowsPastLimitButKeepsSign() {
+        assertEquals(50f, HigLogic.rubberBand(50f, 100f))
+        val over = HigLogic.rubberBand(300f, 100f)
+        assertTrue(over in 100f..200f, "$over")
+        assertEquals(-over, HigLogic.rubberBand(-300f, 100f))
+    }
+
+    @Test fun wheelIndex() {
+        assertEquals(2, HigLogic.wheelIndex(70f, 32f, 10))
+        assertEquals(9, HigLogic.wheelIndex(9999f, 32f, 10))
+        assertEquals(0, HigLogic.wheelIndex(10f, 32f, 0))
+    }
+}
+
+class HigColorsTest {
+    @Test fun systemColorsMatchApplePalette() {
+        assertEquals(Color(0, 136, 255), SystemColors.blue.resolve(dark = false))
+        assertEquals(Color(0, 145, 255), SystemColors.blue.resolve(dark = true))
+        assertEquals(Color(30, 110, 244), SystemColors.blue.resolve(dark = false, highContrast = true))
+        assertEquals(13, SystemColors.all.size)
+    }
+
+    @Test fun accentDefaultsToSystemBlueAndCanComeFromApp() {
+        assertEquals(SystemColors.blue.light, higColors(dark = false).accent)
+        val brand = Color(0xFF7C3AED)
+        val c = higColors(dark = true, accent = brand)
+        assertEquals(brand, c.accent)
+        assertEquals(Color.White, c.onAccent)
+    }
+
+    @Test fun labelsReadableOnTheirBackgrounds() {
+        for (dark in listOf(false, true)) {
+            val c = higColors(dark)
+            for (bg in listOf(c.background, c.groupedBackground, c.secondaryGroupedBackground)) {
+                assertTrue(contrastRatio(c.label, bg) >= 15.0, "label dark=$dark")
+                // secondaryLabel của Apple ~ AA cho chữ lớn (≥ 3:1); bật tương phản cao thì đạt AA chữ thường (≥ 4.5:1)
+                assertTrue(contrastRatio(c.secondaryLabel.over(bg), bg) >= 3.0, "secondary dark=$dark")
+                val hc = higColors(dark, highContrast = true)
+                assertTrue(contrastRatio(hc.secondaryLabel.over(bg), bg) >= 4.5, "secondary HC dark=$dark ${contrastRatio(hc.secondaryLabel.over(bg), bg)}")
+            }
+        }
+    }
+
+    @Test fun contrastMathMatchesWcag() {
+        assertEquals(21.0, contrastRatio(Color.Black, Color.White), 0.01)
+        assertEquals(1.0, contrastRatio(Color.Red, Color.Red), 0.0001)
+        assertEquals(Color.Black, readableOn(Color(0xFFFFCC00)))   // vàng → chữ đen
+        assertEquals(Color.White, readableOn(Color(0xFF1C1C1E)))
+    }
+}
+
+class GlassLogicTest {
+    @Test fun contentColorFollowsBackdropWithHysteresis() {
+        assertEquals(Color.Black, glassContentColor(0.9))
+        assertEquals(Color.White, glassContentColor(0.1))
+        // 0.52 nằm trong vùng trễ: giữ nguyên màu trước đó để không nhấp nháy
+        assertEquals(Color.White, glassContentColor(0.52, previousIsDark = false))
+        assertEquals(Color.Black, glassContentColor(0.48, previousIsDark = true))
+    }
+
+    @Test fun averageLuminanceBlendsTransparentPixelsOverFallback() {
+        val white = 0xFFFFFFFF.toInt(); val black = 0xFF000000.toInt(); val clear = 0x00000000
+        assertEquals(0.5, averageLuminance(intArrayOf(white, black), Color.White), 0.001)
+        assertEquals(1.0, averageLuminance(intArrayOf(clear), Color.White), 0.001)
+        assertEquals(1.0, averageLuminance(intArrayOf(), Color.White), 0.001)
+    }
+
+    @Test fun reduceTransparencyMakesGlassOpaque() {
+        assertEquals(1f, glassTint(dark = false, hasBackdrop = true, reduceTransparency = true).alpha)
+        assertTrue(glassTint(dark = false, hasBackdrop = true, reduceTransparency = false).alpha < 0.5f)
+        assertTrue(glassTint(dark = true, hasBackdrop = false, reduceTransparency = false).alpha > 0.8f)
+    }
+}
+
+class AdaptiveTest {
+    @Test fun autoPicksHigOnAppleOnly() {
+        assertEquals(DesignSystem.Hig, resolveDesignSystem(DesignSystem.Auto, apple = true))
+        assertEquals(DesignSystem.Material, resolveDesignSystem(DesignSystem.Auto, apple = false))
+        assertEquals(DesignSystem.Hig, resolveDesignSystem(DesignSystem.Hig, apple = false))
+        assertEquals(DesignSystem.Material, resolveDesignSystem(DesignSystem.Material, apple = true))
+        assertEquals(false, isApplePlatform)   // test chạy trên JVM desktop
+    }
+
+    @Test fun sheetDismissesPastAQuarterOrOnFastFling() {
+        assertTrue(HigLogic.sheetShouldDismiss(101f, 0f, 400f, 800f))
+        assertFalse(HigLogic.sheetShouldDismiss(99f, 0f, 400f, 800f))
+        assertTrue(HigLogic.sheetShouldDismiss(10f, 900f, 400f, 800f))
+    }
+
+    @Test fun materialAlertKeepsEveryButtonAndNeverShowsCancelTwice() {
+        val cancel = "Cancel"
+        assertEquals(listOf(cancel) to null, HigLogic.materialAlertButtons(listOf(cancel)) { it == cancel })
+        assertEquals(listOf("Delete") to cancel, HigLogic.materialAlertButtons(listOf(cancel, "Delete")) { it == cancel })
+        assertEquals(listOf("A", "B", "C") to cancel, HigLogic.materialAlertButtons(listOf("A", cancel, "B", "C")) { it == cancel })
+        assertEquals(listOf("A", "B") to null, HigLogic.materialAlertButtons(listOf("A", "B")) { it == cancel })
+    }
+}

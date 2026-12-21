@@ -1,11 +1,11 @@
-# Điều hướng
+# Navigation
 
-Hai phần, tách nhau để test được: **`Navigator`** (ngăn xếp, ở `appkit-core`, không dính Compose) và **`NavHost`** (nối vào màn hình, ở `appkit-ui`).
-Route của app là một `sealed interface` bất kỳ — mỗi màn một giá trị, tham số đi theo giá trị (`Detail(id)`).
+Two parts, kept apart so they can be tested: **`Navigator`** (the stack, in `appkit-core`, no Compose) and **`NavHost`** (draws screens, in `appkit-ui`).
+App routes are any `sealed interface` — one value per screen, parameters travel in the value (`Detail(id)`).
 
 <!-- snippet: nav-routes -->
 ```kotlin
-sealed interface Route {                                  // route của app: sealed interface, mỗi màn một giá trị
+sealed interface Route {                                  // app routes: a sealed interface, one value per screen
     data object Home : Route
     data object Calendar : Route
     data class Detail(val id: String) : Route
@@ -14,25 +14,25 @@ sealed interface Route {                                  // route của app: se
 ```
 <!-- /snippet -->
 
-## Ngăn xếp
+## The stack
 
-`push` vào màn con (bấm đúp không mở hai lần), `back()` lùi (trả `false` ở gốc để hệ điều hành thoát app), `reset` đổi tab gốc hoặc sau đăng nhập (xoá cả ngăn xếp),
-`replace` thay màn hiện tại, `popTo { … }` lùi về route gần nhất thoả điều kiện. `nav.stack` là `StateFlow` để UI quan sát.
+`push` opens a child screen (a double tap does not open it twice), `back()` goes back (returns `false` at the root so the OS can close the app), `reset` switches the root tab or follows sign-in (clears the stack),
+`replace` swaps the current screen, `popTo { … }` goes back to the nearest matching route. `nav.stack` is a `StateFlow` for the UI.
 
 <!-- snippet: nav-stack -->
 ```kotlin
 val nav = Navigator<Route>(Route.Home)
-nav.push(Route.Detail("42"))        // vào màn con
+nav.push(Route.Detail("42"))        // open a child screen
 nav.push(Route.Calendar)
-nav.back()                          // lùi một màn → Detail("42"); trả false nếu đã ở gốc (để hệ điều hành thoát app)
-nav.reset(Route.Home)               // đổi tab gốc / sau đăng nhập: xoá cả ngăn xếp
-val where = nav.current             // Route hiện tại; nav.stack là StateFlow để UI quan sát
+nav.back()                          // back one screen → Detail("42"); false at the root (let the OS close the app)
+nav.reset(Route.Home)               // switch root tab / after sign-in: clears the whole stack
+val where = nav.current             // current Route; nav.stack is a StateFlow for the UI
 ```
 <!-- /snippet -->
 
-## Nối vào màn hình
+## Drawing screens
 
-`NavHost` vẽ route hiện tại và bắt nút lùi hệ điều hành (Android: lùi ngăn xếp; iOS và desktop: không có nút lùi hệ thống, dùng nút ‹ của `AppHeader(onBack = …)`).
+`NavHost` draws the current route and handles the system back button (Android: pops the stack; iOS and desktop have no system back button, use the ‹ of `AppHeader(onBack = …)`).
 
 <!-- snippet: ui-navhost -->
 ```kotlin
@@ -40,34 +40,34 @@ sealed interface AppRoute { data object Home : AppRoute; data class Detail(val i
 
 @Composable
 fun AppNavigation(nav: Navigator<AppRoute>) {
-    NavHost(nav) { route ->                              // vẽ route hiện tại; nút lùi Android tự lùi ngăn xếp
+    NavHost(nav) { route ->                              // draws the current route; Android back pops the stack
         when (route) {
-            AppRoute.Home -> Page { ListBlock("Buổi tập", items = listOf(ListRow("Đạp sáng", onClick = { nav.push(AppRoute.Detail("1")) }))) }
-            is AppRoute.Detail -> AppScaffold(topBar = { AppHeader("Chi tiết", onBack = { nav.back() }) }) { Page { Txt("Buổi ${route.id}") } }
+            AppRoute.Home -> Page { ListBlock("Workouts", items = listOf(ListRow("Morning ride", onClick = { nav.push(AppRoute.Detail("1")) }))) }
+            is AppRoute.Detail -> AppScaffold(topBar = { AppHeader("Details", onBack = { nav.back() }) }) { Page { Txt("Workout ${route.id}") } }
         }
     }
 }
 ```
 <!-- /snippet -->
 
-## Deep link và link chia sẻ
+## Deep links and share links
 
-Mẫu đường dẫn có tham số `{tên}`, khớp theo từng đoạn. Link web (`https://tên-miền/…`) bỏ tên miền; link scheme riêng (`myapp://s/abc`) coi `s/abc` là đường dẫn.
-Query và `#` bị bỏ qua; không khớp mẫu nào thì `null` (app mở màn mặc định). Một mẫu có thể từ chối (`return null`) để mẫu sau được thử.
+Path patterns take `{name}` parameters and match segment by segment. Web links (`https://host/…`) drop the host; custom-scheme links (`myapp://s/abc`) treat `s/abc` as the path.
+Query and `#` are ignored; no match returns `null` (the app opens its default screen). A pattern may refuse (`return null`) so the next one is tried.
 
 <!-- snippet: nav-deeplinks -->
 ```kotlin
 val links = DeepLinks<Route> {
-    route("/s/{token}") { Route.PublicActivity(it.getValue("token")) }    // {tên} là tham số của đường dẫn
+    route("/s/{token}") { Route.PublicActivity(it.getValue("token")) }    // {name} is a path parameter
     route("/activities/{id}") { Route.Detail(it.getValue("id")) }
 }
-val a = links.resolve("https://app.example.com/s/abc123?utm=x")    // → PublicActivity("abc123"): bỏ scheme, tên miền, query
+val a = links.resolve("https://app.example.com/s/abc123?utm=x")    // → PublicActivity("abc123"): scheme, host and query ignored
 val b = links.resolve("myapp://activities/42")                      // → Detail("42")
-val c = links.resolve("https://app.example.com/unknown")            // → null: không khớp mẫu nào
+val c = links.resolve("https://app.example.com/unknown")            // → null: no pattern matches
 ```
 <!-- /snippet -->
 
-Nối vào hệ điều hành: Android bắt `intent.data` ở `MainActivity`, iOS bắt `onOpenURL`; cả hai chuyển chuỗi link vào `links.resolve(…)` rồi `nav.push/reset`.
-Khai báo scheme/host trong manifest (Android) và `CFBundleURLTypes`/Associated Domains (iOS) là việc của app.
+OS wiring: Android reads `intent.data` in `MainActivity`, iOS uses `onOpenURL`; both pass the link string to `links.resolve(…)` and then `nav.push/reset`.
+Declaring schemes/hosts in the manifest (Android) and `CFBundleURLTypes`/Associated Domains (iOS) is up to the app.
 
-**Đã kiểm (JVM):** ngăn xếp, deep link (kể cả link scheme riêng, đoạn thừa, mẫu từ chối). **Chưa kiểm:** `BackHandler` thật trên Android.
+**Verified (JVM):** the stack, deep links (custom schemes, extra segments, refusing patterns). **Not verified:** the real `BackHandler` on Android.

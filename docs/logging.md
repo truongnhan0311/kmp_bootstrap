@@ -1,80 +1,80 @@
-# logging.md — chuẩn log và số đo chung cho app và server
+# logging.md — one log and metrics standard for apps and servers
 
-Chuẩn này áp dụng cho **mọi app dùng kit** (Kotlin, `appkit-core`) và **server của app đó** (Go hoặc ngôn ngữ khác). Mục tiêu:
-log của app và server gộp được vào một chỗ (Loki/Grafana, `jq`, `grep`), lọc được theo cùng khoá, và số đo theo quy tắc của Prometheus.
+This standard applies to **every app using the kit** (Kotlin, `appkit-core`) and **that app's server** (Go or any other language). Goal:
+app and server logs can be merged in one place (Loki/Grafana, `jq`, `grep`), filtered by the same keys, and metrics follow Prometheus conventions.
 
-## 1. Dòng log
+## 1. Log lines
 
-Một dòng = **một đối tượng JSON** (NDJSON), UTF-8, kết thúc bằng `\n`. Khoá theo đúng thứ tự:
+One line = **one JSON object** (NDJSON), UTF-8, ending in `\n`. Keys in exactly this order:
 
-| # | Khoá | Bắt buộc | Giá trị |
+| # | Key | Required | Value |
 |---|---|---|---|
-| 1 | `ts` | có | Thời điểm UTC, **luôn 3 chữ số mili-giây**: `2026-12-04T03:00:00.120Z` |
-| 2 | `level` | có | `debug`, `info`, `warn`, `error` |
-| 3 | `src` | có | Nguồn: `app` hoặc `server` (tiền tố bắt buộc để tách log hai bên) |
-| 4 | `comp` | có | Thành phần, lấy từ **danh sách cố định của app** (ví dụ `http, auth, mqtt, webrtc, ui`) |
-| 5 | `msg` | có | Câu **tiếng Anh cố định**, không ghép biến: `"session ended"`, không phải `"session s1 ended after 310s"` |
-| 6 | trường chung | | Đặt một lần cho cả tiến trình. App: `plat` (`android/ios/desktop`), `ver`, `mode`… Server: `role`, `node`, `ver` |
-| 7 | trường sự kiện | | Biến của sự kiện này: `sid`, `dur_ms`, `status`… |
-| 8 | `err` | | `"Kiểu: thông điệp"` của lỗi đi kèm, luôn ở cuối |
+| 1 | `ts` | yes | UTC time, **always 3 millisecond digits**: `2026-12-04T03:00:00.120Z` |
+| 2 | `level` | yes | `debug`, `info`, `warn`, `error` |
+| 3 | `src` | yes | Source: `app` or `server` (required to tell the two apart) |
+| 4 | `comp` | yes | Component, from a **fixed list per app** (e.g. `http, auth, mqtt, webrtc, ui`) |
+| 5 | `msg` | yes | A **fixed English phrase** with no variables: `"session ended"`, not `"session s1 ended after 310s"` |
+| 6 | shared fields | | Set once per process. App: `plat` (`android/ios/desktop`), `ver`, `mode`… Server: `role`, `node`, `ver` |
+| 7 | event fields | | Variables of this event: `sid`, `dur_ms`, `status`… |
+| 8 | `err` | | `"Type: message"` of the attached error, always last |
 
 ```json
 {"ts":"2025-12-04T03:00:00.120Z","level":"info","src":"app","comp":"webrtc","msg":"session ended","plat":"android","ver":"0.4.0","mode":"viewer","sid":"s_7f3a","dur_s":310,"relay":true,"reason":"user_ended"}
 {"ts":"2025-12-04T03:00:02.500Z","level":"warn","src":"server","comp":"http","msg":"request done","role":"api","node":"api-1","req_id":"8f2c1a","method":"POST","route":"/v1/sessions","status":503,"dur_ms":12,"uid":42}
 ```
 
-**Tên khoá:** `snake_case`, đơn vị ở đuôi (`dur_ms`, `size_bytes`, `dur_s`). Khoá dành riêng `ts level src comp msg err`
-không bị trường khác ghi đè (trường trùng tên bị bỏ). Trường sự kiện trùng tên với trường chung thì trường sự kiện thắng.
-Khoá trùng trong cùng danh sách: giữ cái đầu.
+**Key names:** `snake_case`, unit as a suffix (`dur_ms`, `size_bytes`, `dur_s`). The reserved keys `ts level src comp msg err`
+cannot be overwritten by other fields (a field with that name is dropped). An event field with the same name as a shared field wins.
+Duplicate keys in one list: the first one is kept.
 
-**Giá trị:** chuỗi, số nguyên, `true/false`, `null`. Số thực nguyên vẹn in như số nguyên (`1.0` → `1`); dùng số nguyên (ms, kbps,
-phần nghìn) để mọi ngôn ngữ in giống nhau. Kiểu khác in thành chuỗi.
+**Values:** strings, integers, `true/false`, `null`. Whole floats print as integers (`1.0` → `1`); prefer integers (ms, kbps,
+per-mille) so every language prints the same. Other types print as strings.
 
-**Thoát chuỗi:** chỉ `"` → `\"`, `\` → `\\`, `\n \r \t \b \f`, ký tự điều khiển khác → `\u00xx` (chữ thường). Không thoát `< > &`,
-không thoát chữ có dấu hay emoji (giữ UTF-8). Chú ý: `encoding/json` của Go mặc định thoát `<>&`, nên server tự viết bộ mã hoá.
+**String escaping:** only `"` → `\"`, `\` → `\\`, `\n \r \t \b \f`, other control characters → `\u00xx` (lowercase). Do not escape `< > &`,
+accented letters or emoji (keep UTF-8). Note: Go's `encoding/json` escapes `<>&` by default, so the server writes its own encoder.
 
-## 2. Che bí mật
+## 2. Masking secrets
 
-1. Theo **tên khoá** (không phân biệt hoa thường): chứa `password`/`passwd` → `"[redacted]"`; chứa `token`, `secret`, `api_key`,
-   `authorization` → giữ **20 ký tự cuối** nếu giá trị dài ≥ 40 (`"[redacted…<20 ký tự>]"`), ngắn hơn thì `"[redacted]"`;
-   giá trị bắt đầu bằng `Bearer ` giữ chữ `Bearer ` rồi che phần sau. Giá trị `null` giữ `null` (trừ mật khẩu).
-2. Mọi chuỗi còn lại (cả `msg`, `err`) qua bộ lọc văn bản tự do (`Redactor.redact`): `password=…`, `token=…`, `secret=…`,
-   `api_key=…`, `Authorization: …`, `Bearer …`. Biểu thức chính quy ở `appkit-core/…/Log.kt` (`Redactor`); bên khác chép y hệt.
-3. Log gửi đi (`LogExport`) che thêm email và đuôi địa chỉ IP.
-4. Không bao giờ ghi hình, tiếng, nội dung file người dùng vào log.
+1. By **key name** (case-insensitive): containing `password`/`passwd` → `"[redacted]"`; containing `token`, `secret`, `api_key`,
+   `authorization` → keep the **last 20 characters** if the value is ≥ 40 long (`"[redacted…<20 chars>]"`), otherwise `"[redacted]"`;
+   values starting with `Bearer ` keep the word `Bearer ` and mask the rest. `null` stays `null` (except passwords).
+2. Every other string (including `msg`, `err`) goes through the free-text filter (`Redactor.redact`): `password=…`, `token=…`, `secret=…`,
+   `api_key=…`, `Authorization: …`, `Bearer …`. The regular expressions are in `appkit-core/…/Log.kt` (`Redactor`); other implementations copy them exactly.
+3. Uploaded logs (`LogExport`) also mask emails and the tail of IP addresses.
+4. Never log user images, audio or file contents.
 
-## 3. Vector khoá
+## 3. Test vectors
 
-`docs/log-vectors.json`: mỗi mục có `event` (đầu vào) và `line` (dòng phải ra, **đúng từng byte**). Dòng mong đợi được sinh bằng một
-bản cài đặt tham chiếu độc lập. Kit kiểm bằng `LogVectorsTest`; server **chép file này** vào test của mình và kiểm y như vậy.
-Đổi chuẩn = sửa vector trước, rồi sửa cả hai bên.
+`docs/log-vectors.json`: each entry has an `event` (input) and a `line` (the exact expected output, **byte for byte**). Expected lines were produced by an
+independent reference implementation. The kit checks them in `LogVectorsTest`; servers **copy this file** into their tests and check it the same way.
+Changing the standard = change the vectors first, then both sides.
 
-## 4. Mức log
+## 4. Log levels
 
-| Mức | Khi nào |
+| Level | When |
 |---|---|
-| `error` | Hỏng việc người dùng đang làm, cần sửa code (không vào xem được, ghi file hỏng) |
-| `warn` | Hỏng nhưng tự hồi phục / thử lại được (mất MQTT, request 5xx, relay chậm) |
-| `info` | Mốc vòng đời: đăng nhập, phiên bắt đầu/kết thúc, đổi chế độ, đổi chất lượng |
-| `debug` | Chi tiết để gỡ lỗi; bản phát hành có thể tắt (`AppLog.minLevel`) |
+| `error` | Breaks what the user is doing and needs a code fix (cannot watch, file write failed) |
+| `warn` | Broken but recovers / can retry (MQTT lost, a 5xx response, a slow relay) |
+| `info` | Lifecycle milestones: sign-in, session start/end, mode change, quality change |
+| `debug` | Debugging detail; release builds may turn it off (`AppLog.minLevel`) |
 
-## 5. Số đo (Prometheus)
+## 5. Metrics (Prometheus)
 
-- Tên: `<app>_<src>_<tên>_<đơn vị>`, `snake_case`, ví dụ `recam_server_http_requests_total`, `recam_app_session_setup_seconds`.
-  `src` là `server` (server tự đo) hoặc `app` (server tính từ báo cáo app gửi về; app không bị Prometheus quét).
-- Đơn vị gốc ở đuôi: `_seconds`, `_bytes`, `_ratio`; counter luôn `_total`. Không dùng ms trong tên số đo.
-- Nhãn chỉ có **ít giá trị** (nền tảng, phiên bản, vai, đường dẫn mẫu `/v1/cameras/{id}`, mã trạng thái, kết quả).
-  **Không bao giờ** dùng mã người dùng, thiết bị, phiên, request làm nhãn: các mã đó chỉ nằm trong dòng log.
-- Đẩy log vào Loki chỉ gắn nhãn `{src, role, level}`; mọi thứ khác lọc trong nội dung JSON.
+- Names: `<app>_<src>_<name>_<unit>`, `snake_case`, e.g. `recam_server_http_requests_total`, `recam_app_session_setup_seconds`.
+  `src` is `server` (measured by the server) or `app` (computed by the server from app reports; apps are not scraped).
+- Base units as a suffix: `_seconds`, `_bytes`, `_ratio`; counters always end in `_total`. No ms in metric names.
+- Labels only take **few values** (platform, version, role, route template `/v1/cameras/{id}`, status code, result).
+  **Never** use user, device, session or request ids as labels: those belong only in log lines.
+- Logs pushed to Loki carry only the labels `{src, role, level}`; filter everything else inside the JSON.
 
-## 6. Dùng trong app (Kotlin)
+## 6. Use it in an app (Kotlin)
 
 ```kotlin
-AppLog.install(ConsoleSink(), RotatingFileSink(platformLogDir("my-app")))   // AppKit.start(...) đã làm sẵn
+AppLog.install(ConsoleSink(), RotatingFileSink(platformLogDir("my-app")))   // AppKit.start(...) already does this
 AppLog.setContext("plat" to "android", "ver" to BuildConfig.VERSION)
 AppLog.putContext("mode", "viewer")
 AppLog.i("webrtc", "session ended", "sid" to sid, "dur_s" to 310)
 AppLog.w("mqtt", "connect failed", "attempt" to 3, error = e)
 ```
 
-Sink tự viết theo kiểu cũ (`write(level, tag, message, error)`) vẫn chạy: nhận `msg k=v …` dạng chữ.
+Custom sinks written the old way (`write(level, tag, message, error)`) still work: they receive `msg k=v …` as text.

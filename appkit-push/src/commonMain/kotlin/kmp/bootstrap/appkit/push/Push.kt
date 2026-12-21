@@ -115,6 +115,11 @@ class PushManager(
     private val appVersion: String,
     private val tokenSource: PushTokenSource = platformPushTokenSource(),
     private val device: () -> DeviceInfo = ::platformDeviceInfo,
+    /**
+     * Số build của bản cài (Android versionCode, iOS CFBundleVersion). Nằm trong dấu so sánh: cài bản mới thì đăng ký lại MỘT lần,
+     * để server biết máy đang chạy bản nào. Không có nó, `appVersion` cố định (vd "0.1.0") làm bản mới không gửi lại gì (lỗi thật ở Recam).
+     */
+    private val buildNumber: () -> String = { "" },
 ) {
     private val deviceId = DeviceId(prefs)
 
@@ -122,7 +127,7 @@ class PushManager(
     suspend fun registerIfNeeded(userKey: String = ""): Boolean {
         if (prefs.get(KEY_REGISTERED) == null) PushPermission.ensure()   // lần đầu: xin quyền (không hỏi lại khi đã đăng ký)
         val token = PushTokens.token.value ?: tokenSource.token()?.also { PushTokens.set(it) } ?: return false
-        val fingerprint = "$userKey|$token|$appVersion"
+        val fingerprint = "$userKey|$token|$appVersion|${buildNumber()}"
         if (prefs.get(KEY_REGISTERED) == fingerprint) return true
         val call = contract.register(PushRegistration(deviceId.get(), token, device(), appVersion))
         val ok = send(call)

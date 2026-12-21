@@ -1,21 +1,21 @@
-# appkit-webrtc — nối cuộc gọi WebRTC (phần chung)
+# appkit-webrtc — WebRTC call setup (the shared half)
 
-Phần **không phụ thuộc thư viện WebRTC** của một cuộc gọi: máy chủ STUN/TURN có hạn, xử lý SDP, và các bước offer/answer/candidate
-với hết giờ và ICE restart. Chạy trên mọi nền tảng, kiểm hết trên JVM. Thư viện WebRTC thật của Android/iOS gắn vào qua interface `RtcPeer`.
+The part of a call that **does not depend on a WebRTC library**: expiring STUN/TURN servers, SDP handling, and the offer/answer/candidate steps
+with timeouts and ICE restart. Runs on every platform, fully tested on the JVM. The real Android/iOS WebRTC library plugs in through the `RtcPeer` interface.
 
 ```kotlin
 commonMain.dependencies { implementation("kmp.bootstrap:appkit-webrtc") }
 ```
 
-## Máy chủ ICE có hạn
+## Expiring ICE servers
 
-TURN REST (`username = "<hết hạn>:<định danh>"`, `credential = base64(HMAC-SHA1(secret, username))`): hạn đọc được từ username.
-`IceConfigSource` chỉ gọi server khi chưa có hoặc còn dưới 1 giờ; nhiều nơi gọi cùng lúc chỉ xin một lần.
-Username có dấu `:` nên **luôn** đưa thành trường riêng; URL có `user:pass@` bị từ chối.
+TURN REST (`username = "<expiry>:<id>"`, `credential = base64(HMAC-SHA1(secret, username))`): the expiry is read from the username.
+`IceConfigSource` calls the server only when there is nothing yet or less than 1 hour left; concurrent callers share one request.
+The username contains `:`, so **always** pass it as a separate field; URLs with `user:pass@` are refused.
 
 <!-- snippet: webrtc-ice -->
 ```kotlin
-// Thông tin TURN do server cấp (TURN REST): hạn nằm trong username, đưa cho thư viện thành TRƯỜNG RIÊNG.
+// TURN credentials from the server (TURN REST): the expiry is in the username; pass them to the library as SEPARATE fields.
 val source = IceConfigSource(fetch = {
     IceConfig.of(
         listOf(IceServer(listOf("stun:stun.example.com:3478"))),
@@ -23,7 +23,7 @@ val source = IceConfigSource(fetch = {
             username = "4102444800:session-1", credential = "base64-hmac")),
     )
 })
-val ice = source.get()               // chỉ gọi server khi chưa có hoặc còn dưới 1 giờ
+val ice = source.get()               // calls the server only when missing or under 1 hour left
 ```
 <!-- /snippet -->
 
@@ -31,124 +31,125 @@ val ice = source.get()               // chỉ gọi server khi chưa có hoặc 
 
 <!-- snippet: webrtc-sdp -->
 ```kotlin
-require(Sdp.hasDtlsFingerprint(offerSdp))                                   // thiếu DTLS → từ chối
-var sdp = Sdp.preferCodec(offerSdp, "H264") { "profile-level-id=42e01f" in it }   // chip mã hoá của điện thoại
-sdp = Sdp.limitBitrate(sdp, kbps = 1200)                                    // theo gói hoặc sức máy camera
-println(Sdp.redact(sdp))                                                    // ghi log: không IP, không ufrag/pwd
+require(Sdp.hasDtlsFingerprint(offerSdp))                                   // no DTLS → refuse
+var sdp = Sdp.preferCodec(offerSdp, "H264") { "profile-level-id=42e01f" in it }   // the phone's hardware encoder
+sdp = Sdp.limitBitrate(sdp, kbps = 1200)                                    // by plan or camera device capacity
+println(Sdp.redact(sdp))                                                    // for logs: no IPs, no ufrag/pwd
 ```
 <!-- /snippet -->
 
-| Hàm | Làm gì |
+| Function | What it does |
 |---|---|
-| `hasDtlsFingerprint` | có `a=fingerprint:` không rỗng (DTLS-SRTP) |
-| `preferCodec(sdp, "H264") { fmtp }` | đưa codec (kèm gói RTX của nó) lên đầu phần `m=video`; chỉ sắp lại, không xoá codec nào |
-| `limitBitrate(sdp, kbps)` | `b=AS` + `b=TIAS` sau dòng `c=`, thay giá trị cũ |
-| `redact(sdp)` | bản để ghi log: giữ `m=`, codec, hướng media, loại candidate; bỏ IP, cổng, ufrag/pwd, dấu vân tay |
-| `IceCandidateInfo.parse` | giao thức, địa chỉ, cổng, loại (`host`/`srflx`/`relay`) của một candidate |
+| `hasDtlsFingerprint` | a non-empty `a=fingerprint:` is present (DTLS-SRTP) |
+| `preferCodec(sdp, "H264") { fmtp }` | moves the codec (with its RTX payload) to the front of `m=video`; only reorders, never removes codecs |
+| `limitBitrate(sdp, kbps)` | `b=AS` + `b=TIAS` after the `c=` line, replacing old values |
+| `redact(sdp)` | a copy for logs: keeps `m=`, codecs, media direction, candidate types; drops IPs, ports, ufrag/pwd, fingerprints |
+| `IceCandidateInfo.parse` | protocol, address, port, type (`host`/`srflx`/`relay`) of a candidate |
 
-## Nối cuộc gọi
+## Connecting a call
 
 <!-- snippet: webrtc-call -->
 ```kotlin
 val call = CallSession(
     CallRole.Caller, viewerPeer, signaling, scope,
-    timeouts = CallTimeouts(answer = 10.seconds, ice = 20.seconds),     // mặc định đã đúng như vậy
-    beforeIceRestart = { source.invalidate(); source.get() },           // đổi mạng giữa chừng: xin TURN mới rồi mới restart
+    timeouts = CallTimeouts(answer = 10.seconds, ice = 20.seconds),     // these are the defaults
+    beforeIceRestart = { source.invalidate(); source.get() },           // network changed mid-call: fetch new TURN first, then restart
 )
 call.start()
 when (val s = call.state.first { it == CallState.Connected || it is CallState.Ended }) {
-    CallState.Connected -> println("nối sau ${call.setupTime}")
-    is CallState.Ended -> println("thất bại: ${s.reason.code}")         // no_answer, timeout, no_path, insecure_sdp…
+    CallState.Connected -> println("connected after ${call.setupTime}")
+    is CallState.Ended -> println("failed: ${s.reason.code}")         // no_answer, timeout, no_path, insecure_sdp…
     else -> Unit
 }
-call.hangup()                                                           // báo bên kia, đóng peer
+call.hangup()                                                           // tells the other side, closes the peer
 ```
 <!-- /snippet -->
 
-| Tình huống | `CallSession` làm |
+| Situation | What `CallSession` does |
 |---|---|
-| Bên gọi (`Caller`) | tạo offer → gửi → chờ answer **10 giây** (`no_answer`) → chờ ICE **20 giây** (`timeout`) |
-| Bên nhận (`Callee`) | chờ offer 10 giây (`no_offer`) → kiểm DTLS → trả answer; offer mới giữa chừng (ICE restart) thì trả answer mới |
-| Candidate của mình | gửi ngay khi có (trickle), nhưng chỉ **sau** offer/answer của mình |
-| Candidate của bên kia đến trước SDP | giữ lại, đưa vào peer sau khi có SDP (thư viện thật ném lỗi nếu đưa sớm) |
-| Candidate của lần nối trước (sau ICE restart) | bỏ qua, không làm rơi cuộc gọi |
-| SDP thiếu DTLS fingerprint | không đưa vào peer, gửi `Bye("insecure_sdp")`, kết thúc `insecure_sdp` |
-| `Disconnected` (chập chờn) | chờ 3 giây cho tự lành |
-| Không lành, hoặc `Failed` (đổi Wi-Fi ↔ 4G) | bên gọi chạy `beforeIceRestart` (xin TURN mới) rồi ICE restart, tối đa 2 lần, hết thì `no_path` |
-| `hangup()` / `Bye` từ bên kia | báo bên kia, đóng peer; trạng thái `Ended(LocalHangup / RemoteHangup)` |
+| Caller (`Caller`) | creates the offer → sends it → waits **10 seconds** for the answer (`no_answer`) → waits **20 seconds** for ICE (`timeout`) |
+| Callee (`Callee`) | waits 10 seconds for the offer (`no_offer`) → checks DTLS → answers; a new offer mid-call (ICE restart) gets a new answer |
+| Own candidates | sent as soon as they exist (trickle), but only **after** our own offer/answer |
+| Remote candidates arriving before the SDP | kept and added after the SDP (real libraries throw if added early) |
+| Candidates from the previous attempt (after ICE restart) | ignored, never dropping the call |
+| SDP without a DTLS fingerprint | not applied, sends `Bye("insecure_sdp")`, ends with `insecure_sdp` |
+| `Disconnected` (flaky) | waits 3 seconds for it to heal |
+| Not healed, or `Failed` (Wi-Fi ↔ 4G switch) | the caller runs `beforeIceRestart` (fresh TURN) then an ICE restart, at most twice, then `no_path` |
+| `hangup()` / `Bye` from the other side | tells the other side, closes the peer; state `Ended(LocalHangup / RemoteHangup)` |
 
-`CallEnd.code` khớp trường `error` của báo cáo phiên (`no_answer`, `timeout`, `no_path`, `closed`, `other`…). `setupTime` là thời gian đến lần nối đầu.
+`CallEnd.code` matches the `error` field of session reports (`no_answer`, `timeout`, `no_path`, `closed`, `other`…). `setupTime` is the time to the first connection. The peer is closed before `Ended` is set.
 
-## Cài `RtcPeer` cho một nền tảng
+## Implementing `RtcPeer` for a platform
 
-`events` phải là luồng **nóng không phát lại**, phát mọi candidate (kể cả candidate rỗng = hết) và mọi đổi trạng thái kết nối.
-`CallSession` đăng ký nghe trước khi gọi `createOffer`, nên candidate phát ngay trong `setLocalDescription` không bị mất.
-`addIceCandidate` được phép ném lỗi như thư viện thật.
+`events` must be a **hot flow without replay** that emits every candidate (including the empty end-of-candidates one) and every connection-state change.
+`CallSession` subscribes before calling `createOffer`, so candidates emitted inside `setLocalDescription` are not lost.
+`addIceCandidate` may throw like real libraries do.
 
-## Kênh lệnh, xoay, phóng to, talkback
+## Control channel, rotation, zoom, talkback
 
-`RtcPeer` có thêm các hàm tuỳ chọn (mặc định không làm gì, nên peer giả vẫn dùng được):
+`RtcPeer` also has optional functions (they do nothing by default, so fake peers keep working):
 
-| Hàm | Bên | Làm gì |
+| Function | Side | What it does |
 |---|---|---|
-| `messages` / `send(text)` | cả hai | Tin văn bản trên DataChannel `ctrl` (người xem tạo kênh, camera nhận). `send` trả `false` khi kênh chưa mở: thử lại sau khi `Connected`. |
-| `setRotation(deg)` | camera | Cộng 0/90/180/270 độ vào nhãn xoay của khung (RTP video-orientation): không tốn mã hoá, bên nhận và xem trước vẽ theo. |
-| `setZoom(x)` | camera | Phóng to 1–`MAX_ZOOM` (4×). Android cắt giữa khung trên GPU; iOS dùng `videoZoomFactor` của máy. Trả mức đã áp dụng. |
-| `setVideoQuality(w, h, fps)` | camera | Chụp lại với định dạng gần nhất (ví dụ 640×480@15 tiết kiệm pin, 1280×720@30 bình thường). Bộ mã hoá theo khung mới, không đàm phán lại. Android `changeCaptureFormat`; iOS dừng rồi chụp lại. |
-| `setTalk(on)` | người xem | Gắn/tháo micro vào đường tiếng gửi đi. Offer của người xem luôn có tiếng `sendrecv` nhưng chưa gắn micro, nên không cần đàm phán lại và micro chỉ mở khi đang nói. Xin quyền micro trước. |
-| `setPlayback(on)` | camera | Phát tiếng người xem nói ra loa ngoài (mặc định tắt: app chỉ bật khi người có quyền bấm nói). |
+| `messages` / `send(text)` | both | Text messages on the `ctrl` DataChannel (the viewer creates it, the camera accepts it). `send` returns `false` while the channel is not open: retry after `Connected`. |
+| `setRotation(deg)` | camera | Adds 0/90/180/270 degrees to the frame rotation tag (RTP video-orientation): no re-encoding, receivers and the preview draw accordingly. |
+| `setZoom(x)` | camera | Zoom 1–`MAX_ZOOM` (4×). Android crops the frame center on the GPU; iOS uses the device `videoZoomFactor`. Returns the applied level. |
+| `setVideoQuality(w, h, fps)` | camera | Captures again with the closest format (e.g. 640×480@15 battery saver, 1280×720@30 normal). The encoder follows the new frames, no renegotiation. Android `changeCaptureFormat`; iOS stops and restarts capture. |
+| `setTalk(on)` | viewer | Attaches/detaches the microphone to the outgoing audio track. Viewer offers always have `sendrecv` audio with no microphone attached, so no renegotiation is needed and the microphone opens only while talking. Ask for microphone permission first. |
+| `setPlayback(on)` | both | Plays incoming audio on the speaker (off by default; on the camera the app turns it on only while an authorized viewer talks). |
 
-Khuôn tin trên `ctrl` (lệnh nào, ai được gửi) là việc của app.
+The message format on `ctrl` (which commands, who may send them) is up to the app.
 
-## Peer thật: Android
+## Real peer: Android
 
-`AndroidRtcPeer` trên libwebrtc của Google (`io.getstream:stream-webrtc-android`, API `org.webrtc`), có sẵn khi khai `appkit-webrtc`.
-
-```kotlin
-val rtc = AndroidRtc.get(context)                                   // một lần: EGL + PeerConnectionFactory
-val cam = AndroidRtcPeer(rtc, ice.servers, PeerMedia.SendCamera())  // điện thoại làm camera: camera sau 1280×720@30 + micro
-val viewer = AndroidRtcPeer(rtc, ice.servers, PeerMedia.Receive())  // người xem: chỉ nhận, có DataChannel "ctrl"
-val renderer = rtc.newRenderer(context)                             // View để vẽ (AndroidView trong Compose)
-viewer.remoteVideo.collect { it?.addSink(renderer) }                // cam.localVideo?.addSink(…) để xem trước
-cam.setVideoQuality(640, 480, 24)                                   // hạ bậc khi nóng/mạng yếu, không cần đàm phán lại
-```
-
-- Cần quyền `CAMERA` (và `RECORD_AUDIO` nếu có tiếng) **trước** khi dựng `SendCamera`.
-- Phía camera (bên trả answer) thêm track bằng `addTrack`, không bằng `addTransceiver`: khi áp offer, chuẩn JSEP chỉ ghép m-line vào transceiver
-  sinh từ `addTrack`; dùng `addTransceiver` thì answer có m-line `inactive` và hình không đi.
-- Username TURN REST có dấu `:` nên đưa vào `setUsername`/`setPassword`, không ghép vào URL.
-- **Một camera cho cả app** (Android: `SharedCamera`, đếm tham chiếu trong `AndroidRtc`; iOS: `SharedCamera` trong mẫu Swift): mọi peer `SendCamera` dùng chung capturer và
-  VideoTrack. Android chỉ cho một nơi mở camera; mở lần hai thì lần đầu bị cướp. Xoay/phóng/chất lượng là của camera, peer nào đặt
-  cũng áp cho mọi người xem.
-
-### Ảnh, ghi hình, số đo (mặc định không làm gì trên peer giả / nền tảng chưa có)
+`AndroidRtcPeer` on Google's libwebrtc (`io.getstream:stream-webrtc-android`, `org.webrtc` API), available when you depend on `appkit-webrtc`.
 
 ```kotlin
-cam.setLumaTap(64, 48, 200) { y -> detector.feed(y) }   // ảnh độ sáng nhỏ 5 lần/giây, chạy trên luồng camera (Android, iOS)
-val jpeg = cam.snapshotJpeg(maxSide = 1280)             // khung kế tiếp, đã xoay; null nếu không có trong 3 giây (Android, iOS)
-cam.startRecording("$dir/ev1.mp4", 15_000) { ok -> }    // MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s (Android, iOS)
-val s = viewer.stats()                                  // PeerStats(width, height, fps, kbps, rttMs, path = direct|relay)
+val rtc = AndroidRtc.get(context)                                   // once: EGL + PeerConnectionFactory
+val cam = AndroidRtcPeer(rtc, ice.servers, PeerMedia.SendCamera())  // phone as a camera: back camera 1280×720@30 + microphone
+val viewer = AndroidRtcPeer(rtc, ice.servers, PeerMedia.Receive())  // viewer: receive only, with the "ctrl" DataChannel
+val renderer = rtc.newRenderer(context)                             // a View to draw into (AndroidView in Compose)
+viewer.remoteVideo.collect { it?.addSink(renderer) }                // cam.localVideo?.addSink(…) for a preview
+cam.setVideoQuality(640, 480, 24)                                   // step down when hot / on a weak network, no renegotiation
 ```
 
-Phép tính dùng chung (`Frames.kt`, có test JVM): `fitSize`, `scaleLuma`, `i420ToNv21`, `FramePacer`.
+- `CAMERA` (and `RECORD_AUDIO` for audio) permission is required **before** building `SendCamera`.
+- The camera side (the answerer) adds tracks with `addTrack`, not `addTransceiver`: when applying an offer, JSEP only matches m-lines to transceivers
+  created by `addTrack`; with `addTransceiver` the answer has an `inactive` m-line and no video flows.
+- The TURN REST username contains `:`, so use `setUsername`/`setPassword`, never the URL.
+- **One camera for the whole app** (Android: `SharedCamera`, reference counted in `AndroidRtc`; iOS: `SharedCamera` in the Swift sample): every `SendCamera` peer shares the capturer and
+  VideoTrack. Android lets only one place open the camera; opening it twice steals it from the first. Rotation/zoom/quality belong to the camera: whichever peer sets them
+  applies them to every viewer.
 
-## Peer thật: iOS
+### Snapshots, recording, stats (no-ops on fake peers / platforms without support)
 
-libwebrtc dùng từ Swift (gói [`WebRTC`](https://github.com/stasel/WebRTC) qua Swift Package Manager). Kotlin có `IosRtcPeer` bọc hai
-giao diện `SwiftRtcFactory`/`SwiftRtcPeer`; app chép lớp Swift dưới đây vào `iosApp` và gán lúc khởi động
-`IosRtc.shared.factory = WebRtcFactory()` (tên lớp Swift không được trùng tên protocol Kotlin). Framework Kotlin phải `export("kmp.bootstrap:appkit-webrtc")` để Swift thấy protocol. Info.plist cần `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`.
+```kotlin
+cam.setLumaTap(64, 48, 200) { y -> detector.feed(y) }   // small luma image 5 times a second, on the camera thread (Android, iOS)
+val jpeg = cam.snapshotJpeg(maxSide = 1280)             // next frame, rotated; null if none within 3 seconds (Android, iOS)
+cam.startRecording("$dir/ev1.mp4", 15_000) { ok -> }    // silent H.264 MP4, 15 fps, ~1.2 Mbit/s (Android, iOS)
+val s = viewer.stats()                                  // PeerStats: received video (width, height, fps, kbps, framesDecoded/Dropped, freezes,
+                                                        // lossPct, jitterMs, codec), rttMs, path = direct|relay; camera side: s.sent (SendStats)
+```
+
+Shared math (`Frames.kt`, JVM-tested): `fitSize`, `scaleLuma`, `i420ToNv21`, `FramePacer`.
+
+## Real peer: iOS
+
+libwebrtc is used from Swift (the [`WebRTC`](https://github.com/stasel/WebRTC) package via Swift Package Manager). Kotlin has `IosRtcPeer` wrapping two
+interfaces, `SwiftRtcFactory`/`SwiftRtcPeer`; the app copies the Swift classes below into `iosApp` and sets at startup
+`IosRtc.shared.factory = WebRtcFactory()` (Swift class names must not clash with the Kotlin protocol names). The Kotlin framework must `export("kmp.bootstrap:appkit-webrtc")` so Swift sees the protocols. Info.plist needs `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`.
 
 ```swift
 import UIKit
 import CoreImage
 import AVFoundation
 import WebRTC
-import ComposeApp   // framework Kotlin của app
+import ComposeApp   // the app's Kotlin framework
 
 final class WebRtcFactory: NSObject, SwiftRtcFactory {
     static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
-        // Tiếng ra loa ngoài (chế độ voiceChat mặc định ra loa thoại sát tai).
+        // Audio to the loudspeaker (voiceChat mode defaults to the earpiece).
         let audio = RTCAudioSessionConfiguration.webRTC()
         audio.categoryOptions = [.defaultToSpeaker, .allowBluetooth]
         RTCAudioSessionConfiguration.setWebRTC(audio)
@@ -159,13 +160,13 @@ final class WebRtcFactory: NSObject, SwiftRtcFactory {
     }
 }
 
-/// Một camera cho cả app (như `SharedCamera` của Android): mọi peer gửi camera dùng chung capturer và nguồn video, nên phát hiện
-/// chuyển động chạy song song với người xem. Xoay/phóng/chất lượng là của camera, peer nào đặt cũng áp cho mọi người xem.
-/// Mỗi khung: cộng góc xoay vào nhãn (bên nhận vẽ theo, không tốn mã hoá), trao cho người chờ chụp, bộ lấy độ sáng, bộ ghi clip.
+/// One camera for the whole app (like Android's `SharedCamera`): every sending peer shares the capturer and video source, so motion
+/// detection runs alongside viewers. Rotation/zoom/quality belong to the camera; whichever peer sets them applies them to every viewer.
+/// Each frame: adds the rotation to its tag (receivers draw accordingly, no re-encoding), then feeds snapshot waiters, the luma tap and the clip recorder.
 final class SharedCamera: NSObject, RTCVideoCapturerDelegate {
     static let shared = SharedCamera()
     let source: RTCVideoSource = WebRtcFactory.factory.videoSource()
-    private lazy var cap = RTCCameraVideoCapturer(delegate: self)   // tên khác hàm delegate `capturer(_:didCapture:)`
+    private lazy var cap = RTCCameraVideoCapturer(delegate: self)   // named differently from the delegate method `capturer(_:didCapture:)`
     private let lock = NSLock()
     private var users = 0
     private var device: AVCaptureDevice?
@@ -183,7 +184,7 @@ final class SharedCamera: NSObject, RTCVideoCapturerDelegate {
         lock.lock(); users += 1; let first = users == 1; lock.unlock()
         if first { start() }
     }
-    /// Peer cuối cùng trả thì tắt camera, thôi lấy độ sáng và kết thúc clip đang ghi.
+    /// When the last peer releases it: camera off, luma tap removed, any recording finished.
     func release() {
         lock.lock(); users = max(0, users - 1); let last = users == 0
         let rec = last ? recorder : nil
@@ -222,9 +223,9 @@ final class SharedCamera: NSObject, RTCVideoCapturerDelegate {
         return z
     }
 
-    /// Gọi [take] với khung kế tiếp (nhãn xoay đã cộng), trên luồng camera.
+    /// Calls [take] with the next frame (rotation tag applied), on the camera thread.
     func grab(_ take: @escaping (RTCVideoFrame) -> Void) { lock.lock(); waiting.append(take); lock.unlock() }
-    /// Đặt (hoặc thôi, `tap` = nil) bộ lấy độ sáng; [owner] = peer đặt, để peer đóng chỉ gỡ bộ của chính nó.
+    /// Sets (or clears, `tap` = nil) the luma tap; [owner] = the peer that set it, so a closing peer only removes its own.
     func setLuma(_ tap: LumaTap?) { lock.lock(); luma = tap; lock.unlock() }
     func clearLuma(owner: AnyObject) { lock.lock(); if luma?.owner === owner { luma = nil }; lock.unlock() }
     func startRecording(path: String, maxMs: Int64, done: @escaping (String?) -> Void) -> Bool {
@@ -253,7 +254,7 @@ final class SharedCamera: NSObject, RTCVideoCapturerDelegate {
     }
 }
 
-/// Ảnh độ sáng nhỏ cho phát hiện chuyển động: trung bình từng ô của mặt phẳng Y (camera ra NV12), mỗi [intervalNs].
+/// Small luma image for motion detection: block averages of the Y plane (the camera outputs NV12), every [intervalNs].
 final class LumaTap {
     let owner: AnyObject
     private let width: Int, height: Int, intervalNs: Int64
@@ -263,7 +264,7 @@ final class LumaTap {
         self.owner = owner; self.width = width; self.height = height; self.intervalNs = intervalMs * 1_000_000; self.sink = sink
     }
     func offer(_ f: RTCVideoFrame) {
-        if last != Int64.min && f.timeStampNs - last < intervalNs - 2_000_000 { return }   // chừa 2 ms cho khung đến hơi sớm
+        if last != Int64.min && f.timeStampNs - last < intervalNs - 2_000_000 { return }   // 2 ms slack for frames arriving slightly early
         last = f.timeStampNs
         guard let buf = f.buffer as? RTCCVPixelBuffer, let y = lumaOf(buf.pixelBuffer, width, height) else { return }
         sink(y.base64EncodedString())
@@ -292,8 +293,8 @@ func lumaOf(_ pb: CVPixelBuffer, _ w: Int, _ h: Int) -> Data? {
     return Data(out)
 }
 
-/// Clip sự kiện: MP4 H.264 không tiếng, 15 khung/giây, ~1,2 Mbit/s, cạnh dài ≤ 1280, góc xoay ghi vào track (không xoay điểm ảnh).
-/// Ghi ra file tạm rồi đổi tên thành [path] khi xong. `end(_, nil)` = file dùng được.
+/// Event clip: silent H.264 MP4, 15 fps, ~1.2 Mbit/s, long side ≤ 1280, rotation stored in the track (pixels are not rotated).
+/// Written to a temp file and renamed to [path] when done. `end(_, nil)` = the file is usable.
 final class ClipRecorder {
     private let dest: URL, tmp: URL
     private let maxNs: Int64
@@ -304,16 +305,16 @@ final class ClipRecorder {
     private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var start = Int64(0), last = Int64.min, lastPts = Int64(0), frames = 0, finished = false
 
-    /// [end] gọi đúng một lần, kèm chính bộ ghi (để chủ của nó biết bộ nào vừa xong).
+    /// [end] is called exactly once, with the recorder itself (so its owner knows which one finished).
     init(path: String, maxMs: Int64, end: @escaping (ClipRecorder, String?) -> Void) {
         dest = URL(fileURLWithPath: path)
-        tmp = URL(fileURLWithPath: path + ".tmp.mp4")   // AVAssetWriter cần đuôi .mp4
+        tmp = URL(fileURLWithPath: path + ".tmp.mp4")   // AVAssetWriter needs a .mp4 extension
         maxNs = maxMs * 1_000_000
         self.end = end
-        q.asyncAfter(deadline: .now() + .milliseconds(Int(maxMs) + 3000)) { self.finish(self.frames > 0 ? nil : "no frames") }  // camera ngừng giữa chừng
+        q.asyncAfter(deadline: .now() + .milliseconds(Int(maxMs) + 3000)) { self.finish(self.frames > 0 ? nil : "no frames") }  // the camera stopped midway
     }
 
-    /// Luồng camera: chọn khung theo nhịp 15/giây, việc ghi đẩy sang hàng đợi riêng.
+    /// Camera thread: picks frames at 15/s and hands writing to its own queue.
     func offer(_ f: RTCVideoFrame) {
         if last != Int64.min && f.timeStampNs - last < 66_000_000 - 2_000_000 { return }
         last = f.timeStampNs
@@ -361,7 +362,7 @@ final class ClipRecorder {
 
     private func done(_ error: String?) { end(self, error) }
 
-    /// Chạy trên [q]; chỉ lần gọi đầu có tác dụng.
+    /// Runs on [q]; only the first call has an effect.
     private func finish(_ error: String?) {
         if finished { return }
         finished = true
@@ -382,7 +383,7 @@ final class ClipRecorder {
     }
 }
 
-/// Khung camera → JPEG đã xoay thẳng, cạnh dài tối đa [maxSide]. nil nếu khung không phải CVPixelBuffer.
+/// Camera frame → upright JPEG, long side at most [maxSide]. nil if the frame is not a CVPixelBuffer.
 func jpegOf(_ frame: RTCVideoFrame, maxSide: Int, quality: Int) -> Data? {
     guard let buf = frame.buffer as? RTCCVPixelBuffer else { return nil }
     let turn: CGImagePropertyOrientation
@@ -401,7 +402,7 @@ private let jpegContext = CIContext()
 final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private let listener: SwiftRtcListener
     private var pc: RTCPeerConnection!
-    private var camera: SharedCamera?   // peer gửi camera: giữ một lượt dùng camera chung tới close()
+    private var camera: SharedCamera?   // camera peer: holds one use of the shared camera until close()
     private var localTrack: RTCVideoTrack?
     private var remoteTrack: RTCVideoTrack?
     private var remoteAudio: RTCAudioTrack?
@@ -421,7 +422,7 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         config.bundlePolicy = .maxBundle
         config.rtcpMuxPolicy = .require
         let items = (try? JSONSerialization.jsonObject(with: Data(iceJson.utf8))) as? [[String: Any]] ?? []
-        config.iceServers = items.map {   // username/credential là trường riêng (username TURN REST có dấu ':')
+        config.iceServers = items.map {   // username/credential as separate fields (the TURN REST username contains ':')
             RTCIceServer(urlStrings: $0["urls"] as? [String] ?? [], username: $0["username"] as? String, credential: $0["credential"] as? String)
         }
         pc = f.peerConnection(with: config, constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: self)
@@ -431,13 +432,13 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
             cam.acquire()
             let track = f.videoTrack(with: cam.source, trackId: "video0")
             localTrack = track
-            pc.add(track, streamIds: ["cam"])          // addTrack: bên trả answer (xem phần Android)
+            pc.add(track, streamIds: ["cam"])          // addTrack: the answerer side (see Android)
             pc.add(f.audioTrack(with: f.audioSource(with: nil), trackId: "audio0"), streamIds: ["cam"])
             track.add(view)
         } else {
             let recv = RTCRtpTransceiverInit(); recv.direction = .recvOnly
             pc.addTransceiver(of: .video, init: recv)
-            // Tiếng: sendRecv nhưng chưa gắn micro; setTalk gắn/tháo (không đàm phán lại, chưa gắn thì micro không mở).
+            // Audio: sendRecv without a microphone; setTalk attaches/detaches it (no renegotiation, the microphone stays closed until attached).
             let talk = RTCRtpTransceiverInit(); talk.direction = .sendRecv
             talkTx = pc.addTransceiver(of: .audio, init: talk)
             let dc = RTCDataChannelConfiguration(); dc.isOrdered = true
@@ -470,7 +471,7 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     func switchCamera() { camera?.switchCamera() }
     func close() {
         ctrl?.close(); pc.close()
-        if let cam = camera {   // SAU pc.close; peer cuối cùng tắt camera
+        if let cam = camera {   // AFTER pc.close; the last peer turns the camera off
             camera = nil
             localTrack?.remove(view)
             cam.clearLuma(owner: self)
@@ -496,11 +497,11 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
             talkTrack = t
             tx.sender.track = t
         } else {
-            tx.sender.track = nil   // micro đóng khi không còn gì gửi
+            tx.sender.track = nil   // the microphone closes when nothing is sent
         }
     }
     func setPlayback(on: Bool) { playback = on; remoteAudio?.isEnabled = on }
-    /// Camera: JPEG (base64) của khung kế tiếp, đã xoay; nil nếu không phải camera hoặc không có khung trong 3 giây.
+    /// Camera: base64 JPEG of the next frame, rotated; nil if not a camera or no frame within 3 seconds.
     func snapshot(maxSide: Int32, quality: Int32, done: @escaping (String?) -> Void) {
         guard let cam = camera, cam.running else { done(nil); return }
         let lock = NSLock()
@@ -516,8 +517,8 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 3) { once(nil) }
     }
-    /// Camera: ảnh độ sáng nhỏ (base64) cho phát hiện chuyển động; `sink` = nil để thôi.
-    func setLumaTap(width: Int32, height: Int32, intervalMs: Int64, sink: ((String) -> Void)?) {
+    /// Camera: small base64 luma image for motion detection; `sink` = nil to stop.
+    func setLumaTap(width: Int32, height: Int32, intervalMs: Int64, onLuma sink: ((String) -> Void)?) {
         guard let cam = camera else { return }
         if let sink = sink {
             cam.setLuma(LumaTap(owner: self, width: Int(width), height: Int(height), intervalMs: intervalMs, sink: sink))
@@ -525,11 +526,24 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
             cam.clearLuma(owner: self)
         }
     }
-    /// Camera: ghi clip sự kiện; `done(nil)` = file dùng được. false nếu không phải camera, camera chưa chạy hay đang ghi.
+    /// Camera: records an event clip; `done(nil)` = the file is usable. false if not a camera, the camera is not running, or already recording.
     func startRecording(path: String, maxMs: Int64, done: @escaping (String?) -> Void) -> Bool {
         camera?.startRecording(path: path, maxMs: maxMs, done: done) ?? false
     }
     func stopRecording() { camera?.stopRecording() }
+    /// The getStats report as JSON for Kotlin (StatsMeter.parseJson): [{"id","type","ts","values":{…}}].
+    func readStats(done: @escaping (String?) -> Void) {
+        pc.statistics { report in
+            var out: [[String: Any]] = []
+            for (id, s) in report.statistics {
+                var values: [String: Any] = [:]
+                for (k, v) in s.values where v is NSNumber || v is NSString { values[k] = v }
+                out.append(["id": id, "type": s.type, "ts": s.timestamp_us, "values": values])
+            }
+            let data = try? JSONSerialization.data(withJSONObject: out)
+            done(data.flatMap { String(data: $0, encoding: .utf8) })
+        }
+    }
 
     // RTCDataChannelDelegate
     func dataChannelDidChangeState(_ dc: RTCDataChannel) {}
@@ -549,7 +563,7 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     }
     func peerConnection(_ pc: RTCPeerConnection, didStartReceivingOn t: RTCRtpTransceiver) {
         if let track = t.receiver.track as? RTCVideoTrack { DispatchQueue.main.async { self.remoteTrack = track; track.add(self.view) } }
-        // Tiếng bên kia gửi sang: chỉ phát khi setPlayback(true), cả hai phía (người xem bật bằng nút loa; mặc định tắt).
+        // Incoming audio: played only after setPlayback(true), on both sides (viewers use the speaker button; off by default).
         if let audio = t.receiver.track as? RTCAudioTrack { remoteAudio = audio; audio.isEnabled = playback }
     }
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCSignalingState) {}
@@ -559,18 +573,18 @@ final class WebRtcPeer: NSObject, SwiftRtcPeer, RTCPeerConnectionDelegate, RTCDa
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCIceConnectionState) {}
     func peerConnection(_ pc: RTCPeerConnection, didRemove c: [RTCIceCandidate]) {}
     func peerConnection(_ pc: RTCPeerConnection, didOpen dc: RTCDataChannel) {
-        // Camera nhận kênh "ctrl" do người xem tạo.
+        // The camera accepts the "ctrl" channel created by the viewer.
         if ctrl == nil, dc.label == "ctrl" { ctrl = dc; dc.delegate = self }
     }
 }
 ```
 
-Trong Compose (iosMain), vẽ bằng `UIKitView(factory = { peer.swift.videoView()!! })`.
+In Compose (iosMain), draw with `UIKitView(factory = { peer.swift.videoView()!! })` (set `UIKitInteropProperties(isInteractive = false)` for a view that only draws, or it swallows taps).
 
-## Đã kiểm / chưa kiểm
+## Verified / not verified
 
-- **JVM, mỗi lần đổi code:** mọi hàng trong bảng trên, bằng peer giả theo luật của RTCPeerConnection thật và kênh báo hiệu giả có thể đảo thứ tự hay chậm;
-  thời gian ảo nên các hạn 10–20 giây được đo đúng từng mili-giây. SDP thử trên offer dạng Chrome.
-- **Android:** `AndroidRtcPeer`, `SharedCamera`, `Mp4Recorder` biên dịch được (SDK 36); **chưa chạy trên máy thật** (ghi MP4 và JPEG chưa thử trên máy) (máy dựng không có KVM để chạy emulator).
-- **libwebrtc thật trên JVM (trong app Recam, `RealMediaTest`, webrtc-java 0.14.0):** cùng cách dựng như peer Android, video qua server Recam thật tới bên xem, cả đường trực tiếp lẫn ép qua TURN. Đổi bên gửi sang `addTransceiver` thì vẫn "Connected" nhưng không có khung hình: đã thử.
-- **iOS:** `IosRtcPeer` và lớp Swift mẫu **chưa biên dịch** (cần Mac/Xcode).
+- **JVM, on every change:** every row of the tables above, with a fake peer following real RTCPeerConnection rules and a fake signaling channel that can reorder or delay;
+  virtual time, so the 10–20 second limits are measured to the millisecond. SDP helpers tested on Chrome-style offers.
+- **Android:** `AndroidRtcPeer`, `SharedCamera`, `Mp4Recorder` in production in the Recam app (camera and viewer).
+- **Real libwebrtc on the JVM (in the Recam app, `RealMediaTest`, webrtc-java 0.14.0):** built like the Android peer, video through a real Recam server to a viewer, both direct and forced through TURN. Switching the sender to `addTransceiver` still says "Connected" but delivers no frames: tried.
+- **iOS:** `IosRtcPeer` and the sample Swift classes in production in the Recam app (TestFlight builds).

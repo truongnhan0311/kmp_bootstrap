@@ -10,7 +10,7 @@ plugins {
 // -PdesktopOnly=true: chỉ dựng JVM (CI, sandbox không có Android SDK/Xcode). Mặc định dựng Android + iOS + desktop.
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
 group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-ui` bằng module này
-version = "0.1.0"
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {
@@ -24,7 +24,7 @@ if (desktopOnly) {
 kotlin {
     jvm("desktop") { compilerOptions.jvmTarget.set(JvmTarget.JVM_17) }
     if (!desktopOnly) {
-        androidTarget { compilerOptions.jvmTarget.set(JvmTarget.JVM_17) }
+        androidTarget { compilerOptions.jvmTarget.set(JvmTarget.JVM_17); publishLibraryVariants("release") }
         iosX64(); iosArm64(); iosSimulatorArm64()
     }
 
@@ -35,6 +35,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(compose.components.resources)   // font nhúng (composeResources/font), xem Fonts.kt
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         if (!desktopOnly) {
@@ -42,6 +43,13 @@ kotlin {
         }
         val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs) } }
     }
+}
+
+// Font nhúng: lớp Res ở gói riêng của kit (không trùng Res của app), public để app dùng được font của kit nếu cần.
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "kmp.bootstrap.appkit.ui.res"
+    generateResClass = always
 }
 
 if (!desktopOnly) apply(from = "android.gradle.kts")

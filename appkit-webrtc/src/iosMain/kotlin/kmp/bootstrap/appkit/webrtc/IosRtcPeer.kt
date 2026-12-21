@@ -48,10 +48,11 @@ interface SwiftRtcPeer {
      */
     fun snapshot(maxSide: Int, quality: Int, done: (jpegBase64: String?) -> Unit)
     /**
-     * Camera: gọi [sink] mỗi [intervalMs] với ảnh độ sáng [width]×[height] (kênh Y, 1 byte mỗi điểm) dạng base64;
-     * `sink = null` để thôi. Chạy trên luồng camera.
+     * Camera: gọi [onLuma] mỗi [intervalMs] với ảnh độ sáng [width]×[height] (kênh Y, 1 byte mỗi điểm) dạng base64;
+     * `onLuma = null` để thôi. Chạy trên luồng camera. Tên khác `sink` của [RtcPeer.setLumaTap]: trùng tên mà khác kiểu
+     * thì Kotlin/Native đổi nhãn ObjC thành `sink_` và lớp Swift viết `sink:` không khớp.
      */
-    fun setLumaTap(width: Int, height: Int, intervalMs: Long, sink: ((lumaBase64: String) -> Unit)?)
+    fun setLumaTap(width: Int, height: Int, intervalMs: Long, onLuma: ((lumaBase64: String) -> Unit)?)
     /**
      * Camera: ghi MP4 H.264 không tiếng vào [path] tối đa [maxMs]; [done] gọi một lần, `error` null = file dùng được.
      * (Callback nhận chuỗi chứ không Boolean: tham số Boolean của lambda xuất sang Swift thành KotlinBoolean.) false nếu
@@ -59,6 +60,11 @@ interface SwiftRtcPeer {
      */
     fun startRecording(path: String, maxMs: Long, done: (error: String?) -> Unit): Boolean
     fun stopRecording()
+    /**
+     * Báo cáo `RTCPeerConnection.statistics` dạng JSON `[{"id","type","ts","values":{…}}]` (ts = timestamp_us), gọi [done]
+     * đúng một lần (null nếu lỗi). Tên khác `stats` của [RtcPeer]: xem [setLumaTap].
+     */
+    fun readStats(done: (json: String?) -> Unit)
 }
 
 /** Swift báo sự kiện về Kotlin. */
@@ -134,6 +140,10 @@ class IosRtcPeer(ice: List<IceServer>, sendCamera: Boolean) : RtcPeer {
     override fun startRecording(path: String, maxMs: Long, onDone: (Boolean) -> Unit): Boolean =
         swift.startRecording(path, maxMs) { error -> onDone(error == null) }
     override fun stopRecording() = swift.stopRecording()
+    private val meter = StatsMeter()
+    override suspend fun stats(): PeerStats? = withTimeoutOrNull(STATS_WAIT_MS) {
+        suspendCancellableCoroutine<String?> { c -> swift.readStats { json -> if (c.isActive) c.resume(json) } }
+    }?.let { json -> meter.read(StatsMeter.parseJson(json)) }
 
     private suspend fun sdp(type: SdpType, call: ((String?, String?) -> Unit) -> Unit): SessionDescription = suspendCancellableCoroutine { c ->
         call { sdp, error -> if (c.isActive) { if (sdp != null) c.resume(SessionDescription(type, sdp)) else c.resumeWithException(IllegalStateException(error ?: "sdp")) } }

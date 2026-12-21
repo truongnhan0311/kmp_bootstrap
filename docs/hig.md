@@ -1,0 +1,313 @@
+# appkit-hig
+
+Components following the **Apple Human Interface Guidelines (iOS 26)** with **Liquid Glass** for Compose Multiplatform, rewritten from
+[Compose-HIG](https://github.com/ienground/compose-hig) (Apache-2.0, credited in `appkit-hig/NOTICE`) for the kit's versions
+(Kotlin 2.1.21, CMP 1.8.2, minSdk 26). No libraries beyond Compose.
+
+```kotlin
+commonMain.dependencies { implementation("kmp.bootstrap:appkit-hig") }   // brings appkit-ui + appkit-core
+```
+
+New here? Start with the step-by-step tutorials: [HIG 1 · settings screen](tutorials/hig-01-settings.md), [HIG 2 · glass tab bar](tutorials/hig-02-tabs.md),
+[HIG 3 · swipe inbox](tutorials/hig-03-inbox.md), [HIG 4 · dialogs](tutorials/hig-04-dialogs.md), [HIG 5 · adaptive design](tutorials/hig-05-adaptive.md),
+[HIG 6 · custom glass](tutorials/hig-06-glass.md).
+
+| Need | Use |
+|---|---|
+| theme, system colors, Dynamic Type | `HigTheme`, `H.colors` / `H.type`, `SystemColors`, `higColors()` |
+| one palette for HIG and shadcn/Material, chosen per platform | `AdaptiveTheme`, `Adaptive*`, `DesignSystem` |
+| glass | `HigScaffold` (wired for you), `GlassSurface`, `Modifier.liquidGlass`, `rememberHigBackdrop` + `Modifier.higBackdropSource` |
+| controls | `HigButton` (Filled/Tinted/Gray/Plain/Glass/ProminentGlass), `HigIconButton`, `HigSwitch`, `HigSegmentedControl`, `HigSlider`, `HigStepper`, `HigActivityIndicator`, `HigBadge` |
+| lists | `HigSection` / `LazyListScope.higSection` (InsetGrouped/Grouped/Plain), `HigRow`, `HigSwipeRow`, `Hairline` |
+| bars | `HigNavigationBar` + `HigLargeTitle` + `rememberLargeTitleCollapse`, `HigTabBar`, `HigBackButton` |
+| input | `HigSearchField`, `HigTextField` |
+| dialogs | `HigAlertDialog`, `HigActionSheet`, `HigBottomSheet` |
+
+## Theme
+
+<!-- snippet: hig-theme -->
+```kotlin
+@Composable
+fun AcmeHigApp(light: AppColors, dark: AppColors) {
+    // One palette (generated from the web CSS) for both systems; Auto = HIG on iOS, shadcn/Material elsewhere.
+    AdaptiveTheme(light = light, dark = dark, mode = ThemeMode.System, design = DesignSystem.Auto) {
+        SettingsScreen()
+    }
+    // Apple design on every platform:  HigTheme(accent = light.primary) { SettingsScreen() }
+}
+```
+<!-- /snippet -->
+
+The HIG `accent` is the `primary` of the palette generated from CSS (`tools/shadcn-theme.mjs`), so web, Android and iOS share one accent color.
+System colors (`SystemColors.blue`, `.red`, …) come in all 4 variants: light/dark × normal/high contrast. Accessibility settings (reduce transparency,
+increase contrast, reduce motion) **are read by the app from the OS** and passed as `HigAccessibility(...)`; the kit does not read them yet.
+
+## Screens: scaffold, navigation bar, tab bar
+
+<!-- snippet: hig-scaffold -->
+```kotlin
+@Composable
+fun SettingsScreen() {
+    val list = rememberLazyListState()
+    val collapse by rememberLargeTitleCollapse(list)                  // 0 = large title, 1 = collapsed into the bar
+    var tab by remember { mutableIntStateOf(0) }
+    HigScaffold(
+        topBar = {
+            HigNavigationBar("Settings", collapse = collapse,
+                trailing = { HigIconButton(AppIcons.Plus, onClick = {}, contentDescription = "Add") })
+        },
+        bottomBar = {
+            HigTabBar(
+                tabs = listOf(HigTab("Home", AppIcons.Home), HigTab("Calendar", AppIcons.Calendar, badge = 3), HigTab("Settings", AppIcons.Settings)),
+                selected = tab, onSelect = { tab = it },
+                accessory = { HigIconButton(AppIcons.Search, onClick = {}, contentDescription = "Search") },
+            )
+        },
+    ) { padding ->
+        LazyColumn(state = list, contentPadding = padding) {          // content runs under the glass of the top/bottom bars
+            item { HigLargeTitle("Settings") }
+            item { ControlsDemo() }
+            higSection(key = "account", header = "ACCOUNT", footer = "Syncs over iCloud when on.") {
+                row("Profile", subtitle = "an@example.com", icon = AppIcons.User, iconBackground = SystemColors.blue.light, chevron = true, onClick = {})
+                row("Notifications", icon = AppIcons.Bell, iconBackground = SystemColors.red.light, value = "On", chevron = true, onClick = {})
+                item(separatorInset = 60.dp) { SyncRow() }
+            }
+            item { PhotoStrip() }
+            higSection(key = "inbox", header = "INBOX") {
+                item { InboxRow("December invoice") }
+                item { InboxRow("Monday meeting") }
+            }
+        }
+    }
+}
+```
+<!-- /snippet -->
+
+`HigScaffold` records the content as the backdrop of the top/bottom bars; the content receives `padding` so it scrolls **under** the glass.
+The large title is the first list item (it scrolls with the content, like UIKit). The small title in the bar fades in once the large title is gone.
+
+## Controls
+
+<!-- snippet: hig-controls -->
+```kotlin
+@Composable
+fun ControlsDemo() {
+    var mode by remember { mutableIntStateOf(0) }
+    var volume by remember { mutableFloatStateOf(0.6f) }
+    var count by remember { mutableStateOf(2.0) }
+    var query by remember { mutableStateOf("") }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HigSearchField(query, { query = it }, placeholder = "Search", clearLabel = "Clear")
+        HigSegmentedControl(listOf("Day", "Week", "Month"), mode, { mode = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            HigButton("Save", onClick = {})                                          // Filled (prominent)
+            HigButton("Share", onClick = {}, style = HigButtonStyle.Tinted)
+            HigButton("Delete", onClick = {}, style = HigButtonStyle.Gray, destructive = true)
+            HigActivityIndicator()
+        }
+        HigSlider(volume, { volume = it })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HigText("Guests: ${count.toInt()}", Modifier.weight(1f))
+            HigStepper(count, { count = it }, range = 1.0..10.0)
+        }
+    }
+}
+```
+<!-- /snippet -->
+
+Segmented control: tap to choose, or drag the thumb (a light haptic per segment, release snaps to the nearest). iOS 26 switch (64×28, the knob stretches when pressed).
+Every visible string (labels, placeholders, accessibility labels) is a parameter: take it from the app's `Language`/`Msg`.
+
+## Swipe rows
+
+<!-- snippet: hig-swipe -->
+```kotlin
+@Composable
+fun InboxRow(subject: String) {
+    HigSwipeRow(
+        startActions = listOf(HigSwipeAction("Read", SystemColors.blue.light, AppIcons.Check) { /* mark */ }),
+        endActions = listOf(
+            HigSwipeAction("Delete", SystemColors.red.light, AppIcons.X) { /* delete */ },
+            HigSwipeAction("Flag", SystemColors.orange.light, AppIcons.Bell) { /* flag */ },
+        ),
+    ) { HigRow(subject, subtitle = "Swipe left/right for actions") }
+}
+```
+<!-- /snippet -->
+
+Releasing past 60% of the width runs the first action (`fullSwipe = false` turns it off; dragging past the buttons then rubber-bands).
+While a row is open, a tap on its content only closes it. Screen readers get the actions as custom accessibility actions.
+`background` must match the section background (`HigSectionStyle.Plain` → `H.colors.background`).
+
+## Dialogs
+
+<!-- snippet: hig-dialogs -->
+```kotlin
+@Composable
+fun DeleteConfirm(visible: Boolean, onClose: () -> Unit, onDelete: () -> Unit) {
+    HigAlertDialog(
+        visible = visible, onDismissRequest = onClose,
+        title = "Delete note?", message = "This cannot be undone.",
+        actions = listOf(
+            HigDialogAction("Cancel", HigActionRole.Cancel) {},
+            HigDialogAction("Delete", HigActionRole.Destructive, onDelete),
+        ),
+    )
+}
+```
+<!-- /snippet -->
+
+2 buttons → side by side (Cancel on the left), 3 or more → stacked (Cancel last). Dialogs live in a Popup (a separate window), so there is nothing
+to blur: they use the near-opaque material iOS uses when blur is unavailable. A bottom sheet dragged down slides out from where it was dragged.
+
+## Liquid Glass, built by hand
+
+<!-- snippet: hig-glass -->
+```kotlin
+@Composable
+fun GlassOverPhoto() {
+    val backdrop = rememberHigBackdrop()
+    Box(Modifier.fillMaxSize()) {
+        // 1) content behind — recorded as the glass backdrop
+        Box(Modifier.fillMaxSize().higBackdropSource(backdrop).background(Brush.linearGradient(listOf(Color(0xFF4D96FF), Color(0xFFFF6B9A)))))
+        // 2) the glass is a SIBLING of the source (not nested): blur + lensing + bright rim, text turns black/white with the backdrop
+        GlassSurface(Modifier.align(Alignment.Center).padding(24.dp), shape = HigShapes.large, backdrop = backdrop) {
+            HigText("Liquid Glass", Modifier.padding(24.dp), style = H.type.title2)
+        }
+    }
+}
+```
+<!-- /snippet -->
+
+How it works: the source records its content into a `GraphicsLayer`; each glass piece redraws the part beneath it, magnified 4% (lensing),
+saturation 1.2, blurred 16dp (`BlurEffect`), tinted (light: 38% white, dark: 36% grey), with a vertical sheen, a 0.5dp bright rim and a soft shadow.
+Text on glass turns black/white with the backdrop brightness (a 5×5 sample with hysteresis so it does not flicker). Sampling happens only when the backdrop
+redraws or the glass moves, at most every 300 ms; an idle screen costs nothing.
+
+**Limits, stated plainly:**
+- No edge-normal refraction like real iOS 26 (needs shaders; CMP 1.8 has no common API) — only uniform magnification.
+- Android: blur needs API 31+; older devices see the tint without blur. Verified with desktop Skia screenshots, **not yet on real Android/iOS devices**.
+- Glass must be a **sibling** of the source, never inside it (inside, only the tint is drawn, no recursion).
+- `HigScaffold` removes `LocalHigBackdrop` inside the content, so a glass button inside a list has nothing to blur → near-opaque.
+- Corners are plain rounded corners, not Apple's "continuous" corners.
+
+## Adaptive: Apple on iOS, shadcn/Material elsewhere
+
+<!-- snippet: hig-adaptive -->
+```kotlin
+@Composable
+fun AdaptiveDemo() {
+    var on by remember { mutableStateOf(true) }
+    var seg by remember { mutableIntStateOf(1) }
+    var ask by remember { mutableStateOf(false) }
+    // Same code: Apple design on iOS, shadcn/Material on Android/desktop — shared colors from AppColors.
+    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        AdaptiveSegmented(listOf("Day", "Week", "Month"), seg, { seg = it })
+        Row(verticalAlignment = Alignment.CenterVertically) { HigText("Notifications", Modifier.weight(1f)); AdaptiveSwitch(on, { on = it }) }
+        AdaptiveButton("Continue", onClick = { ask = true }, fullWidth = true)
+        AdaptiveButton("Later", onClick = {}, primary = false, fullWidth = true)
+        AdaptiveProgress()
+    }
+    AdaptiveAlertDialog(ask, { ask = false }, "Send report?", actions = listOf(
+        HigDialogAction("Cancel", HigActionRole.Cancel) {}, HigDialogAction("Send", HigActionRole.Preferred) {},
+    ))
+}
+```
+<!-- /snippet -->
+
+`DesignSystem.Auto` (default) = HIG when `isApplePlatform`, appkit-ui otherwise. Force it for the whole app with `AdaptiveTheme(design = ...)`,
+for a subtree with `ProvideDesignSystem(...)`. On Material, `AdaptiveAlertDialog` puts Cancel in the dismiss slot and every other action in the confirm slot.
+
+## API reference
+
+Every public name of the module. `tools/docs-coverage.test.mjs` fails when a new public name is missing here.
+
+### Theme and colors
+
+| Name | What it is |
+|---|---|
+| `HigTheme(mode, accent, typography, accessibility)` | wraps a screen in HIG colors, type and accessibility settings |
+| `H` | shortcut: `H.colors`, `H.type`, `H.a11y` |
+| `HigColors` | the semantic UIKit palette (label, fill, background, separator…, `accent`, `onAccent`, `destructive`, `system`) |
+| `higColors(dark, accent, highContrast)` | builds a `HigColors` |
+| `SystemColor` | one Apple system color in 4 variants; `resolve(dark, highContrast)` |
+| `SystemColors` | all system colors (`red`, `blue`, … `gray6`) and `all` |
+| `ResolvedSystemColors` | system colors resolved for the current mode (`H.colors.system`) |
+| `HigTypography(family)` | Dynamic Type "Large" scale: `largeTitle` … `caption2` |
+| `HigShapes` | standard corner shapes: `small`, `medium`, `large`, `section`, `dialog`, `sheet`, `capsule` |
+| `HigMetrics` | standard sizes: `minTouch` 44dp, `margin`, `rowMinHeight`, `navBarHeight`, `tabBarHeight`, `hairline` |
+| `HigAccessibility(reduceTransparency, highContrast, reduceMotion)` | accessibility settings the app passes in |
+| `LocalHigColors`, `LocalHigTypography`, `LocalHigAccessibility` | the CompositionLocals behind `H` |
+| `LocalHigContentColor` | current text/icon color inside a control (follows glass brightness) |
+| `relativeLuminance(color)` | WCAG relative luminance 0..1 |
+| `contrastRatio(a, b)` | WCAG contrast ratio 1..21 |
+| `Color.over(bg)` | blends a translucent color onto an opaque background |
+| `readableOn(bg)` | black or white, whichever reads better on `bg` |
+
+### Glass
+
+| Name | What it is |
+|---|---|
+| `HigBackdrop` | holds the picture of the content behind glass |
+| `rememberHigBackdrop()` | creates a `HigBackdrop` |
+| `Modifier.higBackdropSource(backdrop)` | marks content as the backdrop |
+| `LocalHigBackdrop` | the default backdrop for glass below (provided by `HigScaffold`) |
+| `GlassSurface(...)` | a glass panel with content; adaptive text color |
+| `Modifier.liquidGlass(shape, backdrop, tint, style)` | draws glass behind any element |
+| `GlassStyle(blur, refraction, saturation, rimWidth, shadowElevation, sheen)` | glass tuning |
+| `glassTint(dark, hasBackdrop, reduceTransparency)` | the glass tint color used |
+| `glassContentColor(luminance, previousIsDark)` | black/white text for a backdrop luminance, with hysteresis |
+| `averageLuminance(argb, fallback)` | average luminance of sampled pixels |
+
+### Controls
+
+| Name | What it is |
+|---|---|
+| `HigText`, `HigIcon` | text and SVG icon in the current content color |
+| `HigButton(text or content, style, size, destructive, fullWidth, icon)` | iOS 26 button |
+| `HigButtonStyle` | `Filled`, `Tinted`, `Gray`, `Plain`, `Glass`, `ProminentGlass` |
+| `HigButtonSize` | `Small` 28dp, `Medium` 34dp, `Large` 50dp |
+| `HigIconButton(icon, onClick, contentDescription, style, size)` | round icon button, glass by default |
+| `HigSwitch`, `HigSegmentedControl`, `HigSlider`, `HigStepper` | iOS 26 switch, segmented control, slider, stepper |
+| `HigActivityIndicator(large, color)` | the 8-spoke spinner |
+| `HigBadge(count)` | red number badge (`99+`) |
+
+### Lists, bars, input
+
+| Name | What it is |
+|---|---|
+| `HigSection(header, footer, style) { }` | a section in a Column |
+| `LazyListScope.higSection(key, header, footer, style) { }` | a section inside a `LazyColumn` |
+| `HigSectionScope` | `row(...)` and `item(separatorInset) { }` inside a section |
+| `HigSectionStyle` | `InsetGrouped`, `Grouped`, `Plain` |
+| `HigRow(title, subtitle, value, icon, iconBackground, chevron, destructive, onClick, trailing)` | standard table row |
+| `Hairline(start)` | 0.5dp separator |
+| `HigSwipeRow(startActions, endActions, fullSwipe, actionWidth, background) { }`, `HigSwipeAction` | swipeable row and its actions |
+| `HigScaffold(topBar, bottomBar, background) { padding -> }` | screen frame with glass bars |
+| `HigNavigationBar(title, collapse, leading, trailing)`, `HigBackButton` | iOS 26 navigation bar and glass back button |
+| `HigLargeTitle(text)`, `rememberLargeTitleCollapse(listState or scrollState)` | collapsing large title |
+| `HigTabBar(tabs, selected, onSelect, accessory)`, `HigTab(label, icon, badge)` | floating glass tab bar |
+| `HigSearchField`, `HigTextField` | search capsule and form text field |
+
+### Dialogs, adaptive, logic
+
+| Name | What it is |
+|---|---|
+| `HigAlertDialog`, `HigActionSheet`, `HigBottomSheet` | alert, action sheet, bottom sheet |
+| `HigDialogAction(label, role, onClick)`, `HigActionRole` | a dialog button: `Default`, `Preferred`, `Cancel`, `Destructive` |
+| `AdaptiveTheme`, `AdaptiveButton`, `AdaptiveSwitch`, `AdaptiveSegmented`, `AdaptiveProgress`, `AdaptiveAlertDialog` | one API, HIG or Material |
+| `DesignSystem` | `Auto`, `Hig`, `Material` |
+| `isApplePlatform` | `true` on iOS |
+| `resolveDesignSystem(choice, apple)` | resolves `Auto` (pure, testable) |
+| `currentDesignSystem` | the design system in use (Auto resolved) |
+| `LocalDesignSystem`, `ProvideDesignSystem(design) { }` | the raw choice and how to set it for a subtree |
+| `HigLogic` | the pure logic behind the controls (segment hit-testing, slider values, swipe settling, sheet dismissal, Material alert buttons…), tested on the JVM |
+
+## Checking
+
+```sh
+./gradlew -PdesktopOnly=true -I tools/google-maven.init.gradle.kts :appkit-hig:desktopTest   # logic + screenshots + behavior, needs dl.google.com
+./gradlew -PdesktopOnly=true :appkit-hig:compileTestKotlinDesktop                            # Maven Central only: compile only
+```
+Images land in `appkit-hig/build/screenshots/` (settings light/dark, scrolled under glass, glass panel, alert, adaptive Material vs HIG, and every tutorial).
+`HigBehaviorTest` covers runtime behavior screenshots cannot show (idle sampling, sheet drag, swipe tap-to-close).

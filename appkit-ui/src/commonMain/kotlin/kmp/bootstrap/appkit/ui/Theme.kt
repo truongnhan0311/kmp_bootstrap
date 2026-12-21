@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -41,7 +42,10 @@ data class AppColors(
     fun extra(name: String): Color = extra[name] ?: error("thiếu token màu '$name' — thêm vào CSS rồi sinh lại theme")
 }
 
-/** Ba họ chữ: giao diện, số liệu, và câu văn do người/AI viết. Mặc định dùng họ chữ hệ thống; app đổi bằng font nhúng. */
+/**
+ * Ba họ chữ: giao diện, số liệu, và câu văn do người/AI viết. Giá trị mặc định ở đây là họ chữ hệ thống, nhưng [AppTheme]
+ * mặc định dùng [kitTypography] (font nhúng): đừng dùng font hệ thống trên iOS (xem [KitFonts]).
+ */
 @Immutable
 data class AppTypography(
     val sans: FontFamily = FontFamily.SansSerif,
@@ -72,19 +76,24 @@ fun AppTheme(
     light: AppColors,
     dark: AppColors,
     mode: ThemeMode = ThemeMode.System,
-    typography: AppTypography = AppTypography(),
+    typography: AppTypography? = null,
     content: @Composable () -> Unit,
 ) {
     val useDark = when (mode) { ThemeMode.Dark -> true; ThemeMode.Light -> false; ThemeMode.System -> isSystemInDarkTheme() }
     val c = if (useDark) dark else light
-    CompositionLocalProvider(LocalAppColors provides c, LocalAppTypography provides typography) {
-        MaterialTheme(colorScheme = c.toMaterial(), content = content)
+    // null = font nhúng của kit (mặc định). App muốn font riêng thì truyền AppTypography của mình.
+    val type = typography ?: kitTypography()
+    val material = remember(type) { type.material() }
+    val outer = !LocalTextCheckRunning.current
+    if (outer) TextCheck(type)
+    CompositionLocalProvider(LocalAppColors provides c, LocalAppTypography provides type, LocalTextCheckRunning provides true) {
+        MaterialTheme(colorScheme = c.toMaterial(), typography = material, content = content)
     }
 }
 
 /** Như [AppTheme] nhưng lấy sáng/tối từ [AppSettings] (đã nhớ qua các lần mở app): `settings.setTheme(ThemeMode.Dark)` là UI đổi ngay. */
 @Composable
-fun AppTheme(light: AppColors, dark: AppColors, settings: kmp.bootstrap.appkit.AppSettings, typography: AppTypography = AppTypography(), content: @Composable () -> Unit) {
+fun AppTheme(light: AppColors, dark: AppColors, settings: kmp.bootstrap.appkit.AppSettings, typography: AppTypography? = null, content: @Composable () -> Unit) {
     val mode by settings.theme.collectAsState()
     AppTheme(light, dark, mode, typography, content)
 }

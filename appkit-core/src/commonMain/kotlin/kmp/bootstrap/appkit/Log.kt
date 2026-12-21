@@ -236,7 +236,7 @@ class RotatingFileSink(
     private val maxBytes: Long = 1_000_000,
     private val keepFiles: Int = 5,
     private val maxAgeMillis: Long? = 15L * 24 * 3600 * 1000,
-    private val fs: FileSystem = FileSystem.SYSTEM,
+    private val fs: FileSystem = platformFileSystem,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val redact: (String) -> String = Redactor::redact,
 ) : LogSink {
