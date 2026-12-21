@@ -17,6 +17,10 @@ Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API �
 - Test: `ComponentLogicTest` (lọc mã, chọn khoảng ngày, lưới tháng, form, hàng đợi toast, sắp xếp/lọc bảng, tìm không dấu, tải thêm, vuốt, cỡ màn,
   vị trí khung nổi) và `GalleryScreenshotTest` (ảnh từng mục, sáng + tối, khổ điện thoại và khổ rộng). **Chưa kiểm trên máy thật:** cử chỉ, bàn phím ảo, `Sheet` trên iOS.
 
+## 0.2.4 (2026-12-21): MQTT nối lại không chờ việc kẹt
+- **Sửa `appkit-mqtt`: phát hiện kết nối chết thì nối lại ngay, không chờ các việc của kết nối cũ dừng hẳn.** Với 0.2.3, kết nối thiết bị của camera iPhone (Recam) vẫn chết 39 giờ mà không có cả dòng `disconnected`: bộ canh đã đóng kết nối, nhưng lần nối chờ mọi việc con (đọc, PINGREQ, bộ canh) kết thúc, và một lệnh gửi của nền tảng không nghe lệnh huỷ giữ nó mãi ở `Connected`. Nay lần nối kết thúc khi MỘT việc hỏng; các việc còn lại bị huỷ rồi bỏ mặc (log `mqtt` cảnh báo nếu sau 5 giây chúng vẫn chạy). Huỷ tới từ chính kết nối (Ktor huỷ phiên) được coi là lỗi mạng, không làm vòng nối lại dừng.
+- `StuckLinkTest.aSendThatIgnoresCancellationDoesNotHideADeadLink`: PINGREQ treo không huỷ được; client phải báo Timeout, nối lại, và `stop()` vẫn trả về (hỏng với 0.2.3).
+
 ## 0.2.3 (2026-12-18): sửa MQTT kẹt khi đóng kết nối chết
 - **Sửa `appkit-mqtt`: đóng một kết nối chết không còn treo.** Sau bản 0.2.2, camera iPhone của Recam vẫn đứng ở `Connected` 18 giờ: bộ canh thấy broker im lặng rồi gọi `close()`, và `close()` của WebSocket (iOS) gửi khung Close qua chính kết nối chết nên chờ mãi; bộ canh kẹt theo, không bao giờ báo lỗi. Nay mọi lần đóng có hạn 1 giây (`shut`), `WebSocketTransport.close()` huỷ phiên Ktor sau 0,5 giây (gỡ lệnh đọc/gửi đang chờ), và `closingAfter` (chờ CONNACK) tự huỷ khối khi hết giờ.
 - **Khoá ghi riêng cho từng kết nối** (`SerialTransport`) thay cho một khoá chung: lệnh gửi treo trên kết nối cũ đã chết từng giữ khoá chung mãi, nên client nối lại được mà không gửi được gì (kể cả SUBSCRIBE).

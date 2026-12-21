@@ -23,12 +23,16 @@ import kotlin.time.Duration.Companion.seconds
  */
 class StuckLinkTest {
     /** Lần nối đầu: CONNECT đi được, sau đó mọi lệnh gửi treo tới khi kết nối bị đóng; broker không gửi gì nữa. Lần sau: bình thường. */
-    private class Link(private val stuck: Boolean, private val closeHangs: Boolean = false) : MqttTransport {
+    private class Link(private val stuck: Boolean, private val closeHangs: Boolean = false, private val deaf: Boolean = false) : MqttTransport {
         private val closed = CompletableDeferred<Unit>()
         private var acked = false
         private var sends = 0
         override suspend fun send(bytes: ByteArray) {
-            if (stuck && sends++ >= 1) { closed.await(); throw java.io.IOException("closed") }
+            if (stuck && sends++ >= 1) {
+                // Lệnh gửi của nền tảng không nghe lệnh huỷ, đóng kết nối cũng không gỡ được (nó không bao giờ trả về).
+                if (deaf) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { CompletableDeferred<Unit>().await() }
+                closed.await(); throw java.io.IOException("closed")
+            }
         }
         override suspend fun receive(): ByteArray {
             if (!acked) { acked = true; return MqttCodec.encode(MqttPacket.ConnAck(false, 0)) }
@@ -49,19 +53,27 @@ class StuckLinkTest {
      */
     @Test fun aCloseThatHangsDoesNotHideADeadLink() = deadLinkIsReplaced(closeHangs = true)
 
-    private fun deadLinkIsReplaced(closeHangs: Boolean) = runBlocking {
+    /**
+     * Recam, iPhone camera 2026-12-19, kit 0.2.3: kết nối thiết bị chết 39 giờ mà KHÔNG có cả dòng "disconnected". Bộ canh phát
+     * hiện và đóng kết nối, nhưng lần nối chờ mọi việc con của nó dừng hẳn; một lệnh gửi (PINGREQ) không chịu dừng làm vòng nối
+     * lại đứng mãi ở Connected. Phát hiện kết nối chết thì nối lại ngay, bỏ mặc việc con đang kẹt.
+     */
+    @Test fun aSendThatIgnoresCancellationDoesNotHideADeadLink() = deadLinkIsReplaced(closeHangs = true, deaf = true)
+
+    private fun deadLinkIsReplaced(closeHangs: Boolean, deaf: Boolean = false) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val connects = AtomicInteger()
         val c = MqttClient(
             MqttOptions("cam", keepAlive = 1.seconds, backoffMin = 50.milliseconds, backoffMax = 100.milliseconds, connectTimeout = 2.seconds),
-            { Link(stuck = connects.getAndIncrement() == 0, closeHangs = closeHangs) }, scope,
+            { Link(stuck = connects.getAndIncrement() == 0, closeHangs = closeHangs, deaf = deaf) }, scope,
         )
         try {
             withTimeout(10.seconds) {
                 c.start()
                 c.awaitConnected()
                 // The app publishes (a camera's report) just as the link dies: the send never returns and holds the write lock.
-                scope.launch { runCatching { c.publish("cam/out", "report", qos = 0) } }
+                // (deaf: the link's own PINGREQ is the send that never returns, a task of the connection itself.)
+                if (!deaf) scope.launch { runCatching { c.publish("cam/out", "report", qos = 0) } }
                 val w = c.state.first { it is MqttState.Waiting } as MqttState.Waiting
                 assertEquals(MqttError.Kind.Timeout, w.lastError.kind, "reported as a silent broker: ${w.lastError}")
                 c.awaitConnected()

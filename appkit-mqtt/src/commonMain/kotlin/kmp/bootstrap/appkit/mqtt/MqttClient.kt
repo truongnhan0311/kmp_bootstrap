@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -262,23 +263,27 @@ class MqttClient(
             val clock = TimeSource.Monotonic
             var lastIn = clock.markNow()
             var lastOut = clock.markNow()
-            var silent = false   // pinger đóng kết nối vì broker im lặng → báo Timeout, không phải lỗi mạng của lệnh đọc
-            try { coroutineScope {
-                val step = (options.keepAlive / 4).coerceAtLeast(100.milliseconds)
-                // Canh im lặng RIÊNG, không bao giờ lấy khoá ghi: kết nối chết nửa vời làm lệnh gửi treo (publish của app đang giữ
-                // khoá, hay chính PINGREQ), nếu việc canh nằm chung vòng với việc gửi thì nó kẹt theo và client đứng ở Connected
-                // mãi (camera iPhone của Recam mất kết nối âm thầm 7,5 giờ). Đóng kết nối là cách duy nhất gỡ lệnh gửi/đọc đang treo.
-                val watchdog = launch {
-                    while (true) {
-                        delay(step)
-                        if (lastIn.elapsedNow() > options.keepAlive * 1.5) {
-                            silent = true
-                            t.shut()
-                            throw MqttError(MqttError.Kind.Timeout, "broker silent for ${options.keepAlive * 1.5}")
-                        }
+            // Lần nối kết thúc khi MỘT trong các việc dưới đây hỏng; vòng nối lại KHÔNG chờ các việc còn lại dừng hẳn. Lệnh gửi của nền
+            // tảng có thể không nghe lệnh huỷ (iPhone camera của Recam 2026-12-19, kit 0.2.3: bộ canh đã đóng kết nối nhưng lần nối
+            // chờ PINGREQ treo mãi, đứng ở Connected 39 giờ, không có cả dòng "disconnected"). Việc kẹt bị huỷ rồi bỏ mặc.
+            val ended = CompletableDeferred<Throwable>()
+            val tasks = Job()
+            val conn = CoroutineScope(currentCoroutineContext().minusKey(Job) + tasks)
+            val step = (options.keepAlive / 4).coerceAtLeast(100.milliseconds)
+            // Canh im lặng RIÊNG, không bao giờ lấy khoá ghi: kết nối chết nửa vời làm lệnh gửi treo (publish của app đang giữ
+            // khoá, hay chính PINGREQ). Đóng kết nối gỡ được lệnh gửi/đọc biết nghe lời; lệnh không nghe lời thì bỏ mặc (ở trên).
+            conn.launch {
+                while (true) {
+                    delay(step)
+                    if (lastIn.elapsedNow() > options.keepAlive * 1.5) {
+                        ended.complete(MqttError(MqttError.Kind.Timeout, "broker silent for ${options.keepAlive * 1.5}"))
+                        t.shut()
+                        return@launch
                     }
                 }
-                val pinger = launch {
+            }
+            conn.launch {
+                try {
                     while (true) {
                         delay(step)
                         if (lastOut.elapsedNow() >= options.keepAlive) {
@@ -286,20 +291,31 @@ class MqttClient(
                             t.send(MqttCodec.encode(MqttPacket.PingReq))
                         }
                     }
+                } catch (e: Throwable) {
+                    ended.complete(lost(e))
                 }
+            }
+            conn.launch {
                 try {
                     while (true) {
                         val p = readPacket(t, decoder)
                         lastIn = clock.markNow()
                         handle(t, p)
                     }
-                } finally {
-                    pinger.cancel(); watchdog.cancel()
+                } catch (e: Throwable) {
+                    ended.complete(lost(e))
                 }
-            } } catch (e: Throwable) {
-                if (silent && e !is CancellationException) throw MqttError(MqttError.Kind.Timeout, "broker silent for ${options.keepAlive * 1.5}")
-                throw e
             }
+            val cause = try {
+                ended.await()
+            } finally {
+                tasks.cancel()
+                // Không join: một việc không chịu dừng sẽ giữ lần nối này mãi. Chỉ ghi lại để biết nó có xảy ra trên máy thật.
+                scope.launch {
+                    if (withTimeoutOrNull(5.seconds) { tasks.join() } == null) AppLog.w("mqtt", "tasks of a closed connection still running after 5s (${options.clientId})")
+                }
+            }
+            throw cause
         } finally {
             withContext(NonCancellable) {
                 lock.withLock { if (transport === t) transport = null; if (opening === t) opening = null }
@@ -307,6 +323,13 @@ class MqttClient(
             }
         }
     }
+
+    /**
+     * Lỗi của một việc trong lần nối. Huỷ tới TRƯỚC khi lần nối kết thúc là do kết nối (Ktor huỷ phiên WebSocket khi nó chết),
+     * không phải do ai dừng client: đổi thành lỗi mạng, không thì vòng nối lại tưởng mình bị huỷ và dừng hẳn.
+     */
+    private fun lost(e: Throwable): Throwable =
+        if (e is CancellationException) MqttError(MqttError.Kind.Network, "connection cancelled: ${e.message}") else e
 
     /**
      * Đóng có hạn, không bao giờ treo người gọi: close() của WebSocket gửi khung Close qua chính kết nối đã chết và chờ mãi.
