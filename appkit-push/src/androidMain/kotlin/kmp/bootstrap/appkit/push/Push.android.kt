@@ -88,6 +88,6 @@ class AppKitMessagingService : FirebaseMessagingService() {
         val pending = PendingIntent.getActivity(this, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(id, NotificationCompat.Builder(this, AppKitPush.channelId)
             .setContentTitle(m.title ?: "").setContentText(m.body.orEmpty()).setSmallIcon(AppKitPush.smallIcon)
-            .setContentIntent(pending).setAutoCancel(true).build())
+            .setContentIntent(pending).setAutoCancel(true).setSilent(m.quiet).build())
     }
 }

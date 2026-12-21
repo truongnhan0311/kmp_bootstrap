@@ -114,6 +114,7 @@ class PushTest {
     @Test fun payloadParsingAcceptsUuidAndSilent() {
         val m = PushMessage.fromData(mapOf("type" to "email", "uuid" to "abc", "silent" to "1", "title" to "T"))
         assertEquals("email", m.type); assertEquals("abc", m.id); assertTrue(m.silent); assertEquals("T", m.title)
+        assertTrue(!m.quiet && PushMessage.fromData(mapOf("type" to "event", "quiet" to "1")).quiet)   // hiện nhưng không kêu
         assertEquals("x", PushMessage.fromData(mapOf("id" to "x", "uuid" to "y")).id, "id thắng uuid")
         assertNull(PushMessage.fromData(mapOf("type" to "")).type)
     }
