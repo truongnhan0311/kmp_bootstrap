@@ -98,19 +98,26 @@ fun AdaptiveProgress(modifier: Modifier = Modifier, label: String? = null) =
         else -> Spinner(modifier, label)
     }
 
-/** Alert: HigAlertDialog ↔ Material AlertDialog (nút Preferred/Default → confirm, Cancel → dismiss). */
+/** Alert: HigAlertDialog ↔ Material AlertDialog (Cancel → dismiss slot, every other action → confirm slot; none is dropped). */
 @Composable
 fun AdaptiveAlertDialog(visible: Boolean, onDismissRequest: () -> Unit, title: String, message: String? = null, actions: List<HigDialogAction>) {
     when (currentDesignSystem) {
         DesignSystem.Hig -> HigAlertDialog(visible, onDismissRequest, title, message, actions)
         else -> if (visible) {
-            val cancel = actions.firstOrNull { it.role == HigActionRole.Cancel }
-            val confirm = actions.firstOrNull { it.role != HigActionRole.Cancel } ?: actions.first()
+            require(actions.isNotEmpty()) { "AdaptiveAlertDialog needs at least one action" }
+            val (confirms, cancel) = HigLogic.materialAlertButtons(actions) { it.role == HigActionRole.Cancel }
             AlertDialog(
                 onDismissRequest = onDismissRequest,
                 title = { Text(title) },
                 text = message?.let { { Text(it) } },
-                confirmButton = { TextButton({ confirm.onClick(); onDismissRequest() }) { Text(confirm.label, color = if (confirm.role == HigActionRole.Destructive) A.colors.destructive else A.colors.primary) } },
+                // Several buttons: Material lays them out (Cancel included) in one wrapping row.
+                confirmButton = {
+                    confirms.forEach { a ->
+                        TextButton({ a.onClick(); onDismissRequest() }) {
+                            Text(a.label, color = when (a.role) { HigActionRole.Destructive -> A.colors.destructive; HigActionRole.Cancel -> A.colors.foreground; else -> A.colors.primary })
+                        }
+                    }
+                },
                 dismissButton = cancel?.let { c -> { TextButton({ c.onClick(); onDismissRequest() }) { Text(c.label, color = A.colors.foreground) } } },
             )
         }

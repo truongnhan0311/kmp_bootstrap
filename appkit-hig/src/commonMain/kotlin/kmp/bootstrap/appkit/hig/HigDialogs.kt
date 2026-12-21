@@ -38,6 +38,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -211,8 +215,12 @@ fun HigBottomSheet(
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
     val density = LocalDensity.current
+    val stillVisible by rememberUpdatedState(visible)
+    // Drag to close: KEEP the dragged offset so the sheet slides out from there (resetting it here made it jump up first).
+    // Reset when shown again; if the app ignores onDismissRequest, the sheet springs back by itself.
+    LaunchedEffect(visible) { if (visible) drag.snapTo(0f) }
     HigOverlay(
-        visible, { scope.launch { drag.snapTo(0f) }; onDismissRequest() }, dismissOnScrim = true, alignment = Alignment.BottomCenter,
+        visible, onDismissRequest, dismissOnScrim = true, alignment = Alignment.BottomCenter,
         enter = slideInVertically(spring(dampingRatio = 0.9f, stiffness = 400f)) { it }, exit = slideOutVertically(tween(220)) { it },
     ) {
         val heightPx = remember { floatArrayOf(1f) }
@@ -226,8 +234,11 @@ fun HigBottomSheet(
                     rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
                     Orientation.Vertical,
                     onDragStopped = { v ->
-                        if (drag.value > heightPx[0] / 4 || v > with(density) { 800.dp.toPx() }) { onDismissRequest(); drag.snapTo(0f) }
-                        else drag.animateTo(0f, spring(dampingRatio = 0.8f))
+                        if (HigLogic.sheetShouldDismiss(drag.value, v, heightPx[0], with(density) { 800.dp.toPx() })) {
+                            onDismissRequest()
+                            delay(400)
+                            if (stillVisible) drag.animateTo(0f, spring(dampingRatio = 0.8f))
+                        } else drag.animateTo(0f, spring(dampingRatio = 0.8f))
                     },
                 )
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),

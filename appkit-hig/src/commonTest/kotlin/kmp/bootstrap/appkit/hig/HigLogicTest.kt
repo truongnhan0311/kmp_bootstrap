@@ -5,6 +5,7 @@ import kmp.bootstrap.appkit.hig.HigLogic.SwipeAnchor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HigLogicTest {
@@ -140,5 +141,19 @@ class AdaptiveTest {
         assertEquals(DesignSystem.Hig, resolveDesignSystem(DesignSystem.Hig, apple = false))
         assertEquals(DesignSystem.Material, resolveDesignSystem(DesignSystem.Material, apple = true))
         assertEquals(false, isApplePlatform)   // test chạy trên JVM desktop
+    }
+
+    @Test fun sheetDismissesPastAQuarterOrOnFastFling() {
+        assertTrue(HigLogic.sheetShouldDismiss(101f, 0f, 400f, 800f))
+        assertFalse(HigLogic.sheetShouldDismiss(99f, 0f, 400f, 800f))
+        assertTrue(HigLogic.sheetShouldDismiss(10f, 900f, 400f, 800f))
+    }
+
+    @Test fun materialAlertKeepsEveryButtonAndNeverShowsCancelTwice() {
+        val cancel = "Cancel"
+        assertEquals(listOf(cancel) to null, HigLogic.materialAlertButtons(listOf(cancel)) { it == cancel })
+        assertEquals(listOf("Delete") to cancel, HigLogic.materialAlertButtons(listOf(cancel, "Delete")) { it == cancel })
+        assertEquals(listOf("A", "B", "C") to cancel, HigLogic.materialAlertButtons(listOf("A", cancel, "B", "C")) { it == cancel })
+        assertEquals(listOf("A", "B") to null, HigLogic.materialAlertButtons(listOf("A", "B")) { it == cancel })
     }
 }

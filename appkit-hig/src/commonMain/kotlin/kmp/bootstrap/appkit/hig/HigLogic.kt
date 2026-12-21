@@ -89,4 +89,18 @@ object HigLogic {
     /** Cột chọn kiểu bánh xe: ô gần tâm nhất theo độ cuộn [scrollPx] và chiều cao mỗi ô [itemPx]. */
     fun wheelIndex(scrollPx: Float, itemPx: Float, count: Int): Int =
         if (itemPx <= 0f || count == 0) 0 else (scrollPx / itemPx).roundToInt().coerceIn(0, count - 1)
+
+    /** Bottom sheet: released after dragging past 1/4 of its height, or flung down faster than [flingPx]/s → close. */
+    fun sheetShouldDismiss(dragPx: Float, velocity: Float, heightPx: Float, flingPx: Float): Boolean =
+        dragPx > heightPx / 4 || velocity > flingPx
+
+    /**
+     * Material alert: the Cancel action (if any) goes to the dismiss slot, every other action to the confirm slot, in order.
+     * Only a Cancel action → it is the single button (never shown twice).
+     */
+    fun <T> materialAlertButtons(actions: List<T>, isCancel: (T) -> Boolean): Pair<List<T>, T?> {
+        val cancel = actions.firstOrNull(isCancel)
+        val others = actions.filter { it !== cancel }
+        return if (others.isEmpty()) actions.take(1) to null else others to cancel
+    }
 }

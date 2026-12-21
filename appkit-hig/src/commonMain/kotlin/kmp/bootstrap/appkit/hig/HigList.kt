@@ -217,6 +217,7 @@ fun HigSwipeRow(
     endActions: List<HigSwipeAction> = emptyList(),
     fullSwipe: Boolean = true,
     actionWidth: Dp = 74.dp,
+    background: Color = H.colors.secondaryGroupedBackground,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -238,7 +239,7 @@ fun HigSwipeRow(
         if (o < 0f && endActions.isNotEmpty()) SwipeActions(endActions, -o, rowW, start = false, fullSwipe) { a -> a.onClick(); close() }
         Box(
             Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }
-                .background(H.colors.secondaryGroupedBackground)
+                .background(background)
                 .draggable(
                     rememberDraggableState { d ->
                         val raw = offset.value + d
@@ -262,7 +263,11 @@ fun HigSwipeRow(
                         }
                     },
                 )
-        ) { content() }
+        ) {
+            content()
+            // Open row: a tap on the content only closes the row (like iOS) and never reaches the content.
+            if (o != 0f) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { close() })
+        }
     }
 }
 
