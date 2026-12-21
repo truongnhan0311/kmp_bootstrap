@@ -21,6 +21,7 @@ Each piece is a separate module. An app declares only the modules it uses; nothi
 | `appkit-webrtc` | the shared half of a WebRTC call: expiring ICE/TURN servers (re-fetched automatically), SDP helpers (DTLS check, prefer H.264, bitrate cap, redaction for logs), `CallSession` (offer/answer/candidates, timeouts, ICE restart). The real peer plugs in through `RtcPeer` | core |
 | `appkit-reminder` | local-notification reminders, repeating reminders that stay on time across DST. **Desktop only for now: the Android and iOS backends are not written yet** (the Android build of this module fails) | core |
 | `appkit-ui` | shadcn-style Material 3 components, theme generated from web CSS, Tailwind-style layout, Bootstrap-style blocks, SVG icons, `QrImage`, a 5-tab starter app | core + Compose |
+| `appkit-hig` | Apple HIG (iOS 26) components with Liquid Glass (backdrop blur, lensing, rim light), grouped lists, swipe rows, glass tab bar, alerts/sheets; `Adaptive*` picks HIG on iOS and appkit-ui elsewhere. Ported from Compose-HIG (Apache-2.0) | ui + Compose |
 
 Only need crypto and logging? Take `appkit-core` alone: no Ktor, no Firebase (verified by `samples/core-only`).
 
@@ -123,6 +124,7 @@ appkit-mqtt/      MqttClient  MqttCodec  WebSocketConnector  TcpConnector(JVM)  
 appkit-webrtc/    IceConfig  IceConfigSource  Sdp  CallSession  RtcPeer  Signaling       → docs/webrtc.md
 appkit-reminder/  Reminders (desktop backend; Android/iOS not written yet)                → docs/reminder.md
 appkit-ui/        Theme  Components  Layout  Blocks  Charts  NavHost  QrImage  Starter*  → docs/ui.md
+appkit-hig/       HigTheme  Glass  HigControls  HigList  HigBars  HigDialogs  Adaptive  → docs/hig.md
   each module: src/{commonMain,commonTest,desktopMain,androidMain,iosMain}  (expect/actual for platform parts)
 tools/new-app.mjs        generate a new app (Android + iOS + desktop) wired to the kit
 tools/shadcn-theme.mjs   generate light/dark AppColors from shadcn CSS
@@ -137,7 +139,8 @@ CHANGELOG.md
 ## Tests
 
 ```sh
-./gradlew -PdesktopOnly=true desktopTest     # JVM, no Android SDK / Xcode needed (:appkit-ui: compileTestKotlinDesktop only)
+./gradlew -PdesktopOnly=true desktopTest     # JVM, no Android SDK / Xcode needed (:appkit-ui, :appkit-hig: compileTestKotlinDesktop only)
+./gradlew -PdesktopOnly=true -I tools/google-maven.init.gradle.kts :appkit-ui:desktopTest :appkit-hig:desktopTest   # UI runtime + screenshots (needs dl.google.com)
 ./gradlew build                              # with Android Studio / Xcode: full Android + iOS build
 node --test tools/*.test.mjs                 # tool tests
 node tools/sync-snippets.mjs --check         # docs match the example code

@@ -3,6 +3,8 @@
 Phiên bản theo `0.x`: API còn có thể đổi, mỗi thay đổi phá API được ghi ở đây.
 
 ## Chưa phát hành
+- **`appkit-hig` (mới, cần appkit-ui): giao diện Apple HIG (iOS 26) + Liquid Glass**, viết lại từ Compose-HIG (Apache-2.0, `appkit-hig/NOTICE`) cho Kotlin 2.1.21 / CMP 1.8.2 / minSdk 26, không thêm thư viện. `HigTheme` (màu hệ thống 4 biến thể, bảng label/fill/background, thang chữ Dynamic Type), kính tự dựng bằng `GraphicsLayer` + `BlurEffect` (`GlassSurface`, `Modifier.liquidGlass`, `rememberHigBackdrop`, `Modifier.higBackdropSource`; chữ đổi đen/trắng theo nền), `HigButton`/`HigIconButton`, `HigSwitch`, `HigSegmentedControl` (kéo được), `HigSlider`, `HigStepper`, `HigActivityIndicator`, `HigBadge`, `HigSection`/`higSection`/`HigRow`/`HigSwipeRow`, `HigScaffold`/`HigNavigationBar` (tiêu đề lớn co lại)/`HigTabBar` (kính nổi), `HigSearchField`/`HigTextField`, `HigAlertDialog`/`HigActionSheet`/`HigBottomSheet`; lớp `Adaptive*` + `AdaptiveTheme` (HIG trên iOS, shadcn/Material nơi khác, một bảng màu). Kiểm: 15 test logic + 7 ảnh chụp Skia desktop. **Chưa chạy trên Android/iOS thật**; blur Android cần API 31+.
+- `tools/google-maven.init.gradle.kts`: thêm Google Maven khi `-PdesktopOnly=true` để test runtime + ảnh chụp của `appkit-ui`/`appkit-hig` chạy được (cần mạng tới dl.google.com). Đã chạy: 6 ảnh của `appkit-ui` dựng được.
 - **`appkit-ui`: bộ component kiểu shadcn/ui** (bảng tra đầy đủ ở `docs/ui.md`, mục "Bộ component kiểu shadcn"). Thêm mới:
   hàng và nút (`SettingsGroup`/`SettingsRow`, `AppIconButton`, `ButtonGroup`, `Toggle`, `Kbd`, `StatusPill`, `AvatarGroup`, `CardHeader`/`CardFooter`,
   `VerticalDivider`/`TextDivider`, `H1`–`H4`, `Lead`, `Blockquote`, `BulletList`, `InlineCode`); form (`rememberFormState`/`FieldState`, `FormField`,
