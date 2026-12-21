@@ -15,25 +15,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.datetime.LocalDate
 
-/** VÍ DỤ bộ component kiểu shadcn: đoạn giữa `// region` và `// endregion` được chép vào docs/ui.md (node tools/sync-snippets.mjs). */
+/** EXAMPLES for the shadcn-style components: blocks between `// region` and `// endregion` are copied into docs/ui.md (node tools/sync-snippets.mjs). */
 
 // region: ui-rows
 @Composable
 fun CameraSettings(name: String, onRename: () -> Unit, onRemove: () -> Unit) {
     var motion by remember { mutableStateOf(true) }
-    SettingsGroup("Camera", footer = "Tắt phát hiện chuyển động thì không có thông báo.") {
-        row("Tên", value = name, icon = AppIcons.Home, onClick = onRename)          // có onClick → tự có mũi tên
-        switch("Phát hiện chuyển động", motion, { motion = it }, icon = AppIcons.Bell)  // bấm cả hàng cũng đổi
-        row("Gỡ camera", icon = AppIcons.Trash, destructive = true, chevron = false, onClick = onRemove)
+    SettingsGroup("Camera", footer = "Turn off motion detection to stop notifications.") {
+        row("Name", value = name, icon = AppIcons.Home, onClick = onRename)         // onClick → chevron added
+        switch("Motion detection", motion, { motion = it }, icon = AppIcons.Bell)     // tapping the row toggles too
+        row("Remove camera", icon = AppIcons.Trash, destructive = true, chevron = false, onClick = onRemove)
     }
     Inline {
-        StatusPill("Trực tuyến", Tone.Success)                                       // chấm màu + chữ
+        StatusPill("Online", Tone.Success)                                           // colored dot + text
         Badge("Plan", BadgeVariant.Secondary)
-        AppIconButton(AppIcons.Settings, "Cài đặt camera", onClick = {})             // nút chỉ có icon: luôn có nhãn trợ năng
+        AppIconButton(AppIcons.Settings, "Camera settings", onClick = {})            // icon-only button: always has an accessibility label
     }
     AppCard {
-        CardHeader("Gói Plan", "Xem tối đa 4 người cùng lúc.", action = { Badge("Đang dùng", BadgeVariant.Outline) })
-        CardFooter { AppButton("Gia hạn", onClick = {}, size = ButtonSize.Sm) }
+        CardHeader("Plan", "Up to 4 viewers at once.", action = { Badge("Current", BadgeVariant.Outline) })
+        CardFooter { AppButton("Renew", onClick = {}, size = ButtonSize.Sm) }
     }
 }
 // endregion
@@ -42,12 +42,12 @@ fun CameraSettings(name: String, onRename: () -> Unit, onRemove: () -> Unit) {
 @Composable
 fun RenameForm(onSave: (String, String) -> Unit) {
     val form = rememberFormState()
-    val name = form.field("name", required = true)                                   // trống → "Bắt buộc" (theo ngôn ngữ)
-    val email = form.field("email") { if (it.isNotEmpty() && "@" !in it) "Email không hợp lệ" else null }
+    val name = form.field("name", required = true)                                   // empty → "Required" (localized)
+    val email = form.field("email") { if (it.isNotEmpty() && "@" !in it) "Invalid email" else null }
     Stack(gap = 4) {
-        AppField("Tên camera", name)                                                 // lỗi chỉ hiện sau khi gõ hoặc bấm Lưu
-        AppField("Email nhận thông báo", email, placeholder = "ban@vidu.com")
-        AppButton("Lưu", onClick = { form.submit { v -> onSave(v.getValue("name"), v.getValue("email")) } }, fullWidth = true)
+        AppField("Camera name", name)                                                // errors show after typing or pressing Save
+        AppField("Notification email", email, placeholder = "you@example.com")
+        AppButton("Save", onClick = { form.submit { v -> onSave(v.getValue("name"), v.getValue("email")) } }, fullWidth = true)
     }
 }
 
@@ -56,9 +56,9 @@ fun MoreInputs() {
     var price by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    InputGroup(price, { price = it }, prefix = "₫", suffix = "/tháng", numeric = true, placeholder = "0")
-    Textarea("Ghi chú", note, { note = it }, maxLength = 200)                       // tự đếm ký tự, gõ quá thì cắt
-    CodeInput(code, { code = it }, length = 6, onComplete = { /* gửi mã */ }, label = "Mã ghép đôi")   // dán "12 34-56" vẫn được
+    InputGroup(price, { price = it }, prefix = "$", suffix = "/month", numeric = true, placeholder = "0")
+    Textarea("Note", note, { note = it }, maxLength = 200)                          // counts characters, cuts past the limit
+    CodeInput(code, { code = it }, length = 6, onComplete = { /* send the code */ }, label = "Pairing code")   // pasting "12 34-56" works
 }
 // endregion
 
@@ -70,14 +70,14 @@ fun AlertOptions(today: LocalDate) {
     var level by remember { mutableFloatStateOf(0.6f) }
     var lang by remember { mutableStateOf<String?>("vi") }
     var day by remember { mutableStateOf<LocalDate?>(null) }
-    SwitchField("Thông báo", on, { on = it }, description = "Khi có chuyển động")
-    AppCheckbox(true, {}, "Lưu clip")                                                // null = "chọn một phần"
-    RadioGroup(listOf(Option("auto", "Tự động"), Option("hd", "Luôn HD")), quality, { quality = it })
-    AppSlider(level, { level = it }, label = "Độ nhạy", valueText = "${(level * 100).toInt()}%")
-    Select(listOf(Option("vi", "Tiếng Việt"), Option("en", "English")), lang, { lang = it })   // danh sách ngắn
-    Combobox(listOf("Asia/Ho_Chi_Minh", "Asia/Tokyo").map { Option(it, it) }, null, {}, title = "Múi giờ")   // danh sách dài, có tìm
-    DatePicker(day, { day = it }, today = today, max = today)                       // bấm mở lịch trong sheet
-    Calendar(today, selected = day, onSelect = { day = it }, marked = setOf(today))  // chấm = ngày có sự kiện
+    SwitchField("Notifications", on, { on = it }, description = "When motion is detected")
+    AppCheckbox(true, {}, "Save clips")                                              // null = "partly selected"
+    RadioGroup(listOf(Option("auto", "Automatic"), Option("hd", "Always HD")), quality, { quality = it })
+    AppSlider(level, { level = it }, label = "Sensitivity", valueText = "${(level * 100).toInt()}%")
+    Select(listOf(Option("vi", "Tiếng Việt"), Option("en", "English")), lang, { lang = it })   // short list
+    Combobox(listOf("Asia/Ho_Chi_Minh", "Asia/Tokyo").map { Option(it, it) }, null, {}, title = "Time zone")   // long list, searchable
+    DatePicker(day, { day = it }, today = today, max = today)                       // tap to open a calendar sheet
+    Calendar(today, selected = day, onSelect = { day = it }, marked = setOf(today))  // dot = day with events
 }
 // endregion
 
@@ -85,27 +85,27 @@ fun AlertOptions(today: LocalDate) {
 @Composable
 fun RemoveCameraButton(onRemove: () -> Unit) {
     var ask by remember { mutableStateOf(false) }
-    AppButton("Gỡ camera", onClick = { ask = true }, variant = ButtonVariant.Destructive)
-    ConfirmDialog(ask, "Gỡ camera?", "Camera sẽ không còn trong danh sách.", confirmLabel = "Gỡ", destructive = true,
-        onConfirm = { onRemove(); toast("Đã gỡ camera", Tone.Success, actionLabel = "Hoàn tác", onAction = {}) },
+    AppButton("Remove camera", onClick = { ask = true }, variant = ButtonVariant.Destructive)
+    ConfirmDialog(ask, "Remove camera?", "The camera will be removed from the list.", confirmLabel = "Remove", destructive = true,
+        onConfirm = { onRemove(); toast("Camera removed", Tone.Success, actionLabel = "Undo", onAction = {}) },
         onDismiss = { ask = false })
 }
 
 @Composable
 fun CameraRowMenu() {
-    MoreMenu(listOf(                                                                 // nút "⋯" mở menu
-        MenuItem("Đổi tên", onClick = {}, icon = AppIcons.Settings),
+    MoreMenu(listOf(                                                                 // "⋯" button opens the menu
+        MenuItem("Rename", onClick = {}, icon = AppIcons.Settings),
         MenuSeparator,
-        MenuItem("Gỡ", onClick = {}, icon = AppIcons.Trash, destructive = true),
+        MenuItem("Remove", onClick = {}, icon = AppIcons.Trash, destructive = true),
     ))
-    Tooltip("Thông báo khi có chuyển động") { AppIconButton(AppIcons.Bell, "Thông báo", onClick = {}) }
+    Tooltip("Notify on motion") { AppIconButton(AppIcons.Bell, "Notifications", onClick = {}) }
 }
 
 @Composable
 fun AppRoot(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         content()
-        Toaster()                                                                    // MỘT lần ở gốc app; toast("…") gọi từ đâu cũng được
+        Toaster()                                                                    // ONCE at the app root; toast("…") works from anywhere
     }
 }
 // endregion
@@ -114,15 +114,15 @@ fun AppRoot(content: @Composable () -> Unit) {
 @Composable
 fun HelpScreen(loading: Boolean, uploaded: Float?) {
     var tab by remember { mutableStateOf("faq") }
-    Tabs(listOf("faq" to "Câu hỏi", "contact" to "Liên hệ"), tab, { tab = it }) { key ->
+    Tabs(listOf("faq" to "FAQ", "contact" to "Contact"), tab, { tab = it }) { key ->
         if (key == "faq") Accordion(listOf(
-            AccordionItem("Camera không lên hình?") { Txt("Kiểm tra Wi-Fi của máy camera.") },
-            AccordionItem("Đổi gói thế nào?") { Txt("Vào Tài khoản → Gói.") },
-        )) else Txt("support@vidu.com")
+            AccordionItem("No picture from the camera?") { Txt("Check the camera phone's Wi-Fi.") },
+            AccordionItem("How do I change plans?") { Txt("Go to Account → Plan.") },
+        )) else Txt("support@example.com")
     }
-    if (loading) SkeletonList(rows = 3) else Progress(uploaded, label = "Đang gửi log")   // null = chưa biết bao lâu
+    if (loading) SkeletonList(rows = 3) else Progress(uploaded, label = "Uploading logs")   // null = unknown duration
     AspectRatio(16f / 9f) { /* video */ }
-    Carousel(pageCount = 3) { page -> H3("Bước ${page + 1}") }
+    Carousel(pageCount = 3) { page -> H3("Step ${page + 1}") }
 }
 // endregion
 
@@ -131,17 +131,17 @@ data class CamRow(val name: String, val events: Int)
 
 @Composable
 fun CameraTable(cams: List<CamRow>, onOpen: (CamRow) -> Unit) {
-    DataTable(cams, listOf(                                                          // ô lọc + bấm tiêu đề để sắp xếp
+    DataTable(cams, listOf(                                                          // filter box + tap a header to sort
         TableColumn("Camera", sortKey = { it.name }) { it.name },
-        TableColumn("Sự kiện", numeric = true, sortKey = { it.events }) { "${it.events}" },
+        TableColumn("Events", numeric = true, sortKey = { it.events }) { "${it.events}" },
     ), onRowClick = onOpen)
-    SearchList(cams, label = { it.name }, onSelect = onOpen)                         // gõ "phong khach" ra "Phòng khách"
+    SearchList(cams, label = { it.name }, onSelect = onOpen)                         // typing "phong khach" finds "Phòng khách"
 }
 
 @Composable
 fun EventFeed(events: List<String>, loading: Boolean, hasMore: Boolean, loadMore: () -> Unit) {
     val state = rememberLazyListState()
-    LoadMoreEffect(state, loading, hasMore, onLoadMore = loadMore)                   // cuộn gần cuối → tải trang kế (không gọi trùng)
+    LoadMoreEffect(state, loading, hasMore, onLoadMore = loadMore)                   // near the end → next page (never twice)
     LazyColumn(state = state) {
         items(events) { SettingsRow(it) }
         item { LoadMoreFooter(loading, hasMore, loadMore) }
@@ -154,34 +154,34 @@ fun EventFeed(events: List<String>, loading: Boolean, hasMore: Boolean, loadMore
 fun CamerasScreen(cams: List<CamRow>, refreshing: Boolean, onRefresh: () -> Unit, onDelete: (CamRow) -> Unit) {
     var tab by remember { mutableStateOf("home") }
     var query by remember { mutableStateOf("") }
-    val tabs = listOf(TabItem("home", "Trang chủ", AppIcons.Home), TabItem("me", "Tài khoản", AppIcons.User))
-    AdaptiveNav(tabs, tab, onSelect = { tab = it }) {                                // điện thoại: tab dưới · màn rộng: thanh bên
+    val tabs = listOf(TabItem("home", "Home", AppIcons.Home), TabItem("me", "Account", AppIcons.User))
+    AdaptiveNav(tabs, tab, onSelect = { tab = it }) {                                // phone: bottom tabs · wide: side rail
         Box(Modifier.fillMaxSize()) {
             PullToRefresh(refreshing, onRefresh) {
                 LazyColumn {
                     item { SearchBar(query, { query = it }) }
                     items(searchFilter(cams, query) { it.name }) { cam ->
-                        SwipeActions(end = listOf(SwipeAction("Xoá", AppIcons.Trash, Tone.Danger) { onDelete(cam) })) {
-                            SettingsRow(cam.name, subtitle = "${cam.events} sự kiện", onClick = {})
+                        SwipeActions(end = listOf(SwipeAction("Delete", AppIcons.Trash, Tone.Danger) { onDelete(cam) })) {
+                            SettingsRow(cam.name, subtitle = "${cam.events} events", onClick = {})
                         }
                     }
                 }
             }
-            Fab(AppIcons.Plus, "Thêm camera", onClick = {}, Modifier.align(Alignment.BottomEnd).p(4))
+            Fab(AppIcons.Plus, "Add camera", onClick = {}, Modifier.align(Alignment.BottomEnd).p(4))
         }
     }
 }
 
 @Composable
 fun ListDetail(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
-    Adaptive(compact = { list() }, expanded = { TwoPane(first = list, second = detail) })   // như CSS responsive
+    Adaptive(compact = { list() }, expanded = { TwoPane(first = list, second = detail) })   // like responsive CSS
 }
 // endregion
 
 // region: ui-gallery
 @Composable
 fun DevMenuGallery(today: LocalDate) {
-    ComponentGallery(today)                                                          // mọi component, sáng/tối theo AppTheme
+    ComponentGallery(today)                                                          // every component, light/dark from AppTheme
 }
 // endregion
 

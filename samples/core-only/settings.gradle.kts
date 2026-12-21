@@ -1,3 +1,3 @@
 rootProject.name = "core-only"
-// Lấy kmp_bootstrap như một "thư viện nguồn": module nào dùng thì khai ở dependencies, module khác không bị kéo vào.
+// Uses kmp_bootstrap as a "source library": declare the modules you use in dependencies; nothing else is pulled in.
 includeBuild("../..")

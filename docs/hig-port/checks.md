@@ -1,35 +1,38 @@
-# Checks — appkit-hig (chạy 2026-12-19, trên JVM desktop, bản mới nhất)
+# Checks — appkit-hig
 
-bước | yêu cầu | verdict | evidence
+## Port (2026-12-19, JVM desktop)
+
+step | requirement | verdict | evidence
 ---|---|---|---
-1 | module `appkit-hig` biên dịch | pass | `:appkit-hig:compileKotlinDesktop` BUILD SUCCESSFUL
-2 | màu hệ thống khớp bảng Apple, accent nhận từ app | pass | `HigColorsTest` 4/4
-2 | label đọc được trên mọi nền (≥15:1), secondary ≥3:1, tương phản cao ≥4.5:1 | pass | `HigColorsTest.labelsReadableOnTheirBackgrounds`
-3 | kính làm mờ nội dung phía sau | pass | `hig-settings-light.png`, `hig-settings-dark.png`: dải màu nhoè dưới tab bar
-3 | kính trong mờ, không đục | pass | `HigScreenshotTest.glassPanel` lấy điểm ảnh tâm: rgb trong 300..740
-3 | chữ trên kính đổi theo độ sáng nền, có vùng trễ | pass | `GlassLogicTest` 3/3
-3 | giảm trong suốt → kính đục | pass | `GlassLogicTest.reduceTransparencyMakesGlassOpaque`
-4 | segment/slider/stepper: chỉ số, kẹp, nấc | pass | `HigLogicTest` (segmentAt, thumb, stepper/slider)
-4 | control hiển thị đúng (nút, switch, segmented, slider, stepper, spinner) | pass | `hig-settings-*.png` (đã mở xem)
-4 | nút icon tròn 44dp, icon rõ | pass (sau 1 lần sửa) | lần 1 fail: nút bị kéo dài, icon ~4dp → viết lại `HigIconButton`; ảnh mới đạt
-5 | swipe: dừng, vuốt nhanh, full swipe, cao su | pass | `HigLogicTest.swipeSettles`, `rubberBandSlowsPastLimitButKeepsSign`
-5 | section inset-grouped, hàng icon/giá trị/chevron/switch | pass | `hig-settings-light.png`
-5 | thao tác vuốt bằng tay trên ảnh | unresolved | chưa mô phỏng kéo trong test ảnh; chỉ test logic
-6 | tiêu đề lớn co lại, tiêu đề nhỏ hiện ở nửa sau | pass | `HigLogicTest.largeTitle…`, `hig-settings-scrolled.png` (tiêu đề nhỏ "Cài đặt" hiện)
-6 | alert đọc được | pass (sau 1 lần sửa) | lần 1 fail: alert quá trong → vật liệu gần đục; `hig-alert.png` đạt
-6 | action sheet, bottom sheet | unresolved | biên dịch, chưa có ảnh chụp
-7 | Auto = HIG trên Apple, Material nơi khác; ép được | pass | `AdaptiveTest`, `hig-adaptive-hig.png` vs `hig-adaptive-material.png` (cùng accent tím)
-8 | tài liệu khớp ví dụ đã biên dịch | pass | `node tools/sync-snippets.mjs --check` → 60 snippet, không lệch
-9 | toàn repo `desktopTest` | pass một phần | 318 test, 0 fail ở 9 module; `appkit-mqtt` không tải được thư viện test (Maven Central 429, thử lại 3 lần) — không liên quan thay đổi này
-9 | `node --test tools/*.test.mjs` | pass | 9 pass, 0 fail
-— | chạy trên Android/iOS thật, build Android/iOS | unresolved | môi trường không có Android SDK/Xcode/thiết bị
+1 | `appkit-hig` compiles | pass | `:appkit-hig:compileKotlinDesktop` BUILD SUCCESSFUL
+2 | system colors match Apple's table, accent comes from the app | pass | `HigColorsTest` 4/4
+2 | labels readable on every background (≥15:1), secondary ≥3:1, high contrast ≥4.5:1 | pass | `HigColorsTest.labelsReadableOnTheirBackgrounds`
+3 | glass blurs the content behind | pass | `hig-settings-light.png`, `hig-settings-dark.png`: color strip blurred under the tab bar
+3 | glass translucent, not opaque | pass | `HigScreenshotTest.glassPanel` samples the center pixel: rgb within 300..740
+3 | text on glass follows backdrop brightness, with hysteresis | pass | `GlassLogicTest` 3/3
+3 | reduce transparency → opaque glass | pass | `GlassLogicTest.reduceTransparencyMakesGlassOpaque`
+4 | segment/slider/stepper: index, clamping, steps | pass | `HigLogicTest` (segmentAt, thumb, stepper/slider)
+4 | controls render correctly (button, switch, segmented, slider, stepper, spinner) | pass | `hig-settings-*.png` (opened and looked at)
+4 | round 44dp icon button, clear icon | pass (after 1 fix) | first try failed: stretched button, ~4dp icon → `HigIconButton` rewritten; new image good
+5 | swipe: settle, fling, full swipe, rubber band | pass | `HigLogicTest.swipeSettles`, `rubberBandSlowsPastLimitButKeepsSign`
+5 | inset-grouped section, rows with icon/value/chevron/switch | pass | `hig-settings-light.png`
+6 | large title collapses, small title shows in the second half | pass | `HigLogicTest.largeTitle…`, `hig-settings-scrolled.png`
+6 | alert readable | pass (after 1 fix) | first try failed: alert too transparent → near-opaque material; `hig-alert.png` good
+7 | Auto = HIG on Apple, Material elsewhere; overridable | pass | `AdaptiveTest`, `hig-adaptive-hig.png` vs `hig-adaptive-material.png` (same purple accent)
+8 | docs match compiled examples | pass | `node tools/sync-snippets.mjs --check`
 
-## Sau khi gộp vào `dev` (2026-12-21)
+## Merged into `dev` and reviewed (2026-12-21)
 
-bước | yêu cầu | verdict | evidence
+step | requirement | verdict | evidence
 ---|---|---|---
-gộp | xung đột AGENTS.md, CHANGELOG.md giải xong, giữ cả hai phía | pass | không còn dấu `<<<<<<<`
-gộp | `appkit-hig` phát hành như module khác (`kitVersion`, `publishLibraryVariants`) | pass | `appkit-hig/build.gradle.kts` theo mẫu `appkit-ui` của dev
-9 | toàn repo `desktopTest` trên bản gộp (10 module, kể cả mqtt) | pass | 377 test, 0 fail (tải qua bản sao Maven Central của Google vì 429)
-9 | `appkit-hig` 21/21, `appkit-ui` 42/42, ảnh mở xem lại | pass | `hig-settings-light.png`, `hig-adaptive-material.png`
-9 | `node --test` 9/9, `sync-snippets --check` | pass | 68 snippet không lệch
+merge | AGENTS.md, CHANGELOG.md conflicts resolved keeping both sides | pass | no `<<<<<<<` markers
+merge | `appkit-hig` published like the other modules (`kitVersion`, `publishLibraryVariants`) | pass | `appkit-hig/build.gradle.kts` follows `appkit-ui`
+build | Android release + iosArm64 + iosSimulatorArm64 compile | pass | `:appkit-hig:compileReleaseKotlinAndroid :appkit-hig:compileKotlinIosArm64 :appkit-hig:compileKotlinIosSimulatorArm64` BUILD SUCCESSFUL
+review | idle screen does not re-sample glass | pass | `HigBehaviorTest.glassSamplesBackgroundOnlyWhenItChanges`; fails with the old periodic sampling
+review | bottom sheet dragged closed does not jump back | pass | `HigBehaviorTest.bottomSheetDraggedClosedDoesNotJumpBack`; fails with the old `snapTo(0f)`
+review | Material alert: a lone Cancel shown once, no action dropped | pass | `HigLogicTest.materialAlertKeepsEveryButtonAndNeverShowsCancelTwice`; fails with the old logic
+review | open swipe row closes on tap without clicking the content | pass | `HigBehaviorTest.openSwipeRowClosesOnTapWithoutClickingContent`; fails without the overlay
+review | glass with no shadow does not loop redraws | unresolved | ImageComposeScene redraws everything every frame, so it cannot be measured; glass now always has its own layer
+review | action sheet, bottom sheet, every tutorial rendered light + dark | pass | `tut-hig-*.png` (opened and looked at)
+docs | every public name documented | pass | `tools/docs-coverage.test.mjs`
+— | running on real Android/iOS devices | unresolved | not tried yet

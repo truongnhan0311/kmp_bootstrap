@@ -1,171 +1,171 @@
 # appkit-core
 
-Thứ **mọi app đều cần**, không dính mạng. Chỉ phụ thuộc coroutines, serialization, datetime, okio, cryptography.
+What **every app needs**, with no networking. Depends only on coroutines, serialization, datetime, okio, cryptography.
 
 ```kotlin
 // build.gradle.kts
 commonMain.dependencies { implementation("kmp.bootstrap:appkit-core") }
 ```
 
-Android: gọi `AppKitAndroid.init(context)` một lần ở `Application.onCreate` (cần cho lưu trữ, log, cache).
+Android: call `AppKitAndroid.init(context)` once in `Application.onCreate` (needed for storage, logs, cache).
 
-## Language — chữ hiện cho người dùng theo ngôn ngữ
+## Language — user-facing text in the user's language
 
-Thứ tự chọn: app đặt (`Language.current`) → ngôn ngữ hệ thống → tiếng Anh. Có sẵn en, vi, zh, es cho các câu do kit sinh ra (lỗi mạng,
-lỗi định dạng…). **Chỉ chữ hướng tới người dùng** đi qua `Language`; dòng log và thông báo cho lập trình viên luôn tiếng Anh.
+Selection order: set by the app (`Language.current`) → system language → English. en, vi, zh, es are built in for every text the kit produces (network errors,
+format errors…). **Only user-facing text** goes through `Language`; log lines and developer messages are always English.
 
 <!-- snippet: core-language -->
 ```kotlin
-Language.current = "vi"                              // app đặt; bỏ dòng này thì theo ngôn ngữ hệ thống, không có thì "en"
+Language.current = "vi"                              // set by the app; without it the system language is used, else "en"
 val vi = Language.text(Msg.NetworkUnreachable)       // "Không kết nối được máy chủ. …"
-Language.register("fr", mapOf(Msg.Timeout to "Délai dépassé"))   // thêm ngôn ngữ / ghi đè một câu
+Language.register("fr", mapOf(Msg.Timeout to "Délai dépassé"))   // add a language / override one message
 Language.current = "fr"
 val fr = Language.text(Msg.Timeout)                  // "Délai dépassé"
-val fallback = Language.text(Msg.NotFound)           // fr chưa có câu này → tiếng Anh
+val fallback = Language.text(Msg.NotFound)           // fr lacks this message → English
 ```
 <!-- /snippet -->
 
-## AppStorage — lưu cục bộ
+## AppStorage — local storage
 
-`prefs` cho lựa chọn thường (SharedPreferences / NSUserDefaults / file). `secrets` và `tokens` cho bí mật, nằm ở nơi mã hoá của máy
-(Android Keystore, iOS Keychain; desktop chỉ là file 0600, **chưa mã hoá**). Mỗi `name` một ngăn riêng.
+`prefs` for plain preferences (SharedPreferences / NSUserDefaults / file). `secrets` and `tokens` for secrets, in the device's encrypted store
+(Android Keystore, iOS Keychain; desktop is only a 0600 file, **not encrypted**). Every `name` is a separate partition.
 
 <!-- snippet: core-storage -->
 ```kotlin
-val storage = AppStorage("my-app")                   // Android: gọi AppKitAndroid.init(context) một lần trước đó
-storage.prefs.putBool("dark", true)                  // lựa chọn thường (giao diện, ngôn ngữ…)
+val storage = AppStorage("my-app")                   // Android: call AppKitAndroid.init(context) once before
+storage.prefs.putBool("dark", true)                  // plain preferences (theme, language…)
 storage.prefs.putInt("launches", 3)
 storage.prefs.putJson("settings", UiSettings.serializer(), UiSettings("dark", 14))
-val settings = storage.prefs.getJson("settings", UiSettings.serializer())   // null nếu chưa có hoặc dữ liệu cũ hỏng
-storage.tokens.save(access = "jwt", refresh = "refresh")                  // token nằm ở nơi mã hoá của máy (Keystore/Keychain)
+val settings = storage.prefs.getJson("settings", UiSettings.serializer())   // null if missing or the stored data is corrupt
+storage.tokens.save(access = "jwt", refresh = "refresh")                  // tokens live in the device's encrypted store (Keystore/Keychain)
 ```
 <!-- /snippet -->
 
-## AppCrypto — mã hoá và giải mã
+## AppCrypto — encryption and decryption
 
-AES-256-GCM (mã hoá có xác thực: sửa một byte là giải mã thất bại, không ra rác). Khoá từ mật khẩu qua PBKDF2-SHA256 210.000 vòng, salt và IV
-ngẫu nhiên mỗi lần. Dùng thư viện cryptography-kotlin, không tự cài thuật toán. Muốn cất bí mật **cục bộ** thì dùng `AppStorage.secrets`, không phải cái này.
+AES-256-GCM (authenticated: changing one byte makes decryption fail instead of returning garbage). Password keys via PBKDF2-SHA256 with 210,000 iterations, random salt and IV
+every time. Uses the cryptography-kotlin library; no hand-written algorithms. To keep secrets **locally**, use `AppStorage.secrets`, not this.
 
 <!-- snippet: core-crypto -->
 ```kotlin
-val box = AppCrypto.encryptText("nội dung bí mật", password = "mật khẩu")    // chuỗi base64, lưu/gửi được
-val text = AppCrypto.decryptText(box, password = "mật khẩu")                 // sai mật khẩu hoặc bị sửa → ném CryptoError
-val key = AppCrypto.generateKey()                                            // hoặc dùng khoá 32 byte thô
+val box = AppCrypto.encryptText("secret content", password = "password")    // base64 string, safe to store/send
+val text = AppCrypto.decryptText(box, password = "password")                  // wrong password or tampered → throws CryptoError
+val key = AppCrypto.generateKey()                                            // or use a raw 32-byte key
 val bytes = AppCrypto.decrypt(AppCrypto.encrypt("abc".encodeToByteArray(), key), key)
 ```
 <!-- /snippet -->
 
-**Ký và kiểm bằng khoá chung (HMAC-SHA256)**, `Hex` (chữ thường, như server), so sánh không lộ thời gian, và chuỗi ngẫu nhiên lấy **đều** từ một bảng chữ (không lệch như `byte % n`):
+**Signing and verifying with a shared key (HMAC-SHA256)**, `Hex` (lowercase, like the server), constant-time comparison, and random strings drawn **uniformly** from an alphabet (no `byte % n` bias):
 
 <!-- snippet: core-hmac -->
 ```kotlin
-val sig = Hex.encode(AppCrypto.hmacSha256("khoá chung".encodeToByteArray(), "GET\n/v1/me".encodeToByteArray()))   // hex chữ thường như server Go
-val ok = AppCrypto.constantTimeEquals(Hex.decode(sig), AppCrypto.hmacSha256("khoá chung".encodeToByteArray(), "GET\n/v1/me".encodeToByteArray()))
-val code = AppCrypto.randomString(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")     // mã dễ đọc, không có 0/O/1/I
+val sig = Hex.encode(AppCrypto.hmacSha256("shared key".encodeToByteArray(), "GET\n/v1/me".encodeToByteArray()))   // lowercase hex like the Go server
+val ok = AppCrypto.constantTimeEquals(Hex.decode(sig), AppCrypto.hmacSha256("shared key".encodeToByteArray(), "GET\n/v1/me".encodeToByteArray()))
+val code = AppCrypto.randomString(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")     // readable code, no 0/O/1/I
 ```
 <!-- /snippet -->
 
-## QrCode — sinh mã QR
+## QrCode — QR code generation
 
-Thuần Kotlin, theo ISO/IEC 18004: chế độ byte (UTF-8), mức sửa lỗi `Low/Medium/Quartile/High`, phiên bản 1–40, tự chọn mặt nạ.
-Mọi phiên bản × mức đều được kiểm bằng cách giải lại với ZXing; bit định dạng so với bảng của chuẩn.
+Pure Kotlin, per ISO/IEC 18004: byte mode (UTF-8), error correction `Low/Medium/Quartile/High`, versions 1–40, automatic mask.
+Every version × level is checked by decoding again with ZXing; format bits are compared with the standard's table.
 
 <!-- snippet: core-qr -->
 ```kotlin
-val qr = QrCode.encode("https://app.example.com/i/7FhQ2kLm")   // phiên bản nhỏ nhất vừa; còn chỗ thì nâng mức sửa lỗi
-val dark = qr[0, 0]                                             // ma trận qr.size × qr.size, true = ô đen (chưa có viền)
-val svg = qr.toSvg(border = 4)                                  // ghi ra file, gửi web… (trong Compose: QrImage của appkit-ui)
+val qr = QrCode.encode("https://app.example.com/i/7FhQ2kLm")   // smallest version that fits; spare room raises error correction
+val dark = qr[0, 0]                                             // qr.size × qr.size matrix, true = dark module (no border)
+val svg = qr.toSvg(border = 4)                                  // write to a file, send to the web… (in Compose: appkit-ui QrImage)
 ```
 <!-- /snippet -->
 
-`QrCode.encodeBytes(bytes, ecc, boostEcc, minVersion, mask)` cho dữ liệu nhị phân hay khi muốn cố định cỡ mã; quá 2953 byte (mức Low) thì ném `IllegalArgumentException`.
+`QrCode.encodeBytes(bytes, ecc, boostEcc, minVersion, mask)` for binary data or a fixed size; more than 2953 bytes (level Low) throws `IllegalArgumentException`.
 
-## LogExport và Gzip — gom log để gửi khi được yêu cầu
+## LogExport and Gzip — collecting logs to upload on request
 
-`LogExport.bundle` đọc nội dung file của `RotatingFileSink`, lọc theo mức và thời gian, sắp theo thời gian, che thêm email và IP
-(IPv4 giữ /24, IPv6 giữ /48; mật khẩu/token đã được `Redactor` che khi ghi), ra NDJSON (`ts`, `lvl`, `comp`, `msg`), nén gzip và tính SHA-256.
-Quá `maxBytes` thì bỏ dòng **cũ**, giữ dòng mới nhất. Tải lên bằng `LogUploader` của `appkit-network`.
+`LogExport.bundle` reads the `RotatingFileSink` files, filters by level and time, sorts by time, also masks emails and IPs
+(IPv4 keeps /24, IPv6 keeps /48; passwords/tokens were already masked by `Redactor` when written), outputs NDJSON in the [logging.md](logging.md) line format, gzips it and computes SHA-256.
+Past `maxBytes` the **oldest** lines are dropped and the newest kept. Upload with `LogUploader` from `appkit-network`.
 
-`Gzip.compress` là gzip thuần Kotlin (DEFLATE mã Huffman cố định + LZ77), chạy giống nhau mọi nền tảng, nén log khoảng 4–10 lần;
-được kiểm bằng `GZIPInputStream` của Java ở mọi độ dài khớp 3–258 và mọi nhóm khoảng cách.
+`Gzip.compress` is pure-Kotlin gzip (fixed-Huffman DEFLATE + LZ77), identical on every platform, compressing logs about 4–10×;
+checked with Java's `GZIPInputStream` for every match length 3–258 and every distance group.
 
 <!-- snippet: core-log-export -->
 ```kotlin
-// logText = RotatingFileSink.readAll(); since/maxBytes lấy từ yêu cầu của máy chủ
+// logText = RotatingFileSink.readAll(); since/maxBytes come from the server request
 val bundle = LogExport.bundle(logText, LogExport.Options(minLevel = LogLevel.Info, sinceMillis = since, maxBytes = 5 * 1024 * 1024))
-// bundle.gzip: NDJSON đã nén, đã che email / IP (giữ /24); bundle.sha256, bundle.lines, bundle.truncated (bỏ dòng cũ nếu quá lớn)
-val small = Gzip.compress("bất kỳ dữ liệu nào".encodeToByteArray())       // gzip chuẩn, mở bằng gunzip ở máy chủ
+// bundle.gzip: compressed NDJSON with emails / IPs masked (keeps /24); bundle.sha256, bundle.lines, bundle.truncated (old lines dropped if too big)
+val small = Gzip.compress("any data at all".encodeToByteArray())          // standard gzip, gunzip on the server
 ```
 <!-- /snippet -->
 
-## TtlCache — cache có hạn, dùng ở đâu cũng được
+## TtlCache — an expiring cache for anything
 
-Không dính HTTP. `getOrLoad` an toàn khi nhiều nơi gọi cùng lúc: cùng một khoá chỉ chạy **một** lần tải. Lỗi khi tải không được lưu;
-`staleIfError = true` thì trả bản cũ đã hết hạn thay vì ném lỗi. Đầy thì bỏ mục dùng lâu nhất. (Cache cho HTTP: xem [network.md](network.md#cache-get).)
+No HTTP involved. `getOrLoad` is safe with concurrent callers: one key runs **one** load. Load errors are not cached;
+with `staleIfError = true` an expired value is returned instead of throwing. When full, the least recently used entry goes. (HTTP cache: see [network.md](network.md#get-cache).)
 
 <!-- snippet: core-ttlcache -->
 ```kotlin
 val profiles = TtlCache<String, String>(ttl = 1.hours)
 var loads = 0
-val a = profiles.getOrLoad("user-1") { loads++; "Nhan" }     // chạy loader
-val b = profiles.getOrLoad("user-1") { loads++; "không chạy" } // còn hạn → không gọi lại
-profiles.remove("user-1")                                     // xoá tay; clear() xoá hết
+val a = profiles.getOrLoad("user-1") { loads++; "Ann" }      // runs the loader
+val b = profiles.getOrLoad("user-1") { loads++; "not run" }    // still fresh → not called again
+profiles.remove("user-1")                                     // remove by hand; clear() removes all
 ```
 <!-- /snippet -->
 
-## AppLog — log JSON chuẩn, xoay vòng, che bí mật
+## AppLog — standard JSON logs, rotating, secrets masked
 
-Mỗi dòng trong file là MỘT đối tượng JSON theo chuẩn chung của kit (**[logging.md](logging.md)**: khoá `ts level src comp msg`,
-trường chung, trường sự kiện, `err`). Server Go của app ghi đúng dạng này để log hai bên gộp và lọc chung được.
-File tự xoay vòng theo dung lượng và xoá theo tuổi (mặc định 15 ngày). Mật khẩu che hẳn; token/khoá giữ 20 ký tự cuối để tra
-(giá trị ngắn hơn 40 ký tự che hẳn). Ghi qua một hàng đợi nên không chặn luồng gọi. `msg` luôn là câu tiếng Anh cố định.
+Every line in the file is ONE JSON object in the kit's shared format (**[logging.md](logging.md)**: keys `ts level src comp msg`,
+shared fields, event fields, `err`). The app's Go server writes the same format, so both sides' logs merge and filter together.
+Files rotate by size and are deleted by age (15 days by default). Passwords are fully masked; tokens/keys keep their last 20 characters for lookup
+(values shorter than 40 characters are fully masked). Writes go through a queue and never block the caller. `msg` is always a fixed English phrase.
 
 <!-- snippet: core-log -->
 ```kotlin
-val file = RotatingFileSink(platformLogDir("my-app"), maxBytes = 1_000_000, keepFiles = 5)   // xoay vòng, giữ 15 ngày
+val file = RotatingFileSink(platformLogDir("my-app"), maxBytes = 1_000_000, keepFiles = 5)   // rotating, keeps 15 days
 AppLog.install(ConsoleSink(), file)
-AppLog.setContext("plat" to "android", "ver" to "1.2.0")       // trường chung của mọi dòng (một lần lúc khởi động)
-AppLog.putContext("mode", "viewer")                            // đổi một trường chung khi trạng thái app đổi
-AppLog.i("auth", "signed in", "uid" to 42)                     // msg tiếng Anh CỐ ĐỊNH, biến để thành trường
+AppLog.setContext("plat" to "android", "ver" to "1.2.0")       // fields shared by every line (once at startup)
+AppLog.putContext("mode", "viewer")                            // change one shared field when app state changes
+AppLog.i("auth", "signed in", "uid" to 42)                     // FIXED English message, variables go into fields
 AppLog.w("sync", "slow response", "dur_ms" to 5200)
 // file: {"ts":"…Z","level":"info","src":"app","comp":"auth","msg":"signed in","plat":"android","ver":"1.2.0","mode":"viewer","uid":42}
 val safe = Redactor.redact("password=hunter2 token=eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345")
-// → password=[redacted] token=[redacted…yload.SIGNATURE12345]   (mật khẩu che hẳn, token giữ 20 ký tự cuối để tra)
+// → password=[redacted] token=[redacted…yload.SIGNATURE12345]   (passwords fully hidden, tokens keep the last 20 chars for lookup)
 ```
 <!-- /snippet -->
 
-## EventBatcher — gom sự kiện gửi theo lô
+## EventBatcher — batching events for upload
 
-Số đo, sự kiện sản phẩm: `add` chỉ xếp hàng (an toàn mọi luồng, cả iOS), `flush` gửi từng lô ≤ `maxBatch`. Gửi hỏng (trả `false` hay ném lỗi)
-thì giữ lô để lần sau gửi lại; hàng đầy `maxQueued` thì bỏ sự kiện **cũ nhất** và đếm `dropped`. Hai lần flush không chạy chồng nhau;
-sự kiện thêm trong lúc đang gửi không bị mất. Hàng chỉ ở trong bộ nhớ: cần giữ qua lần tắt app thì `drain()` rồi tự lưu.
+Metrics, product events: `add` only queues (thread-safe everywhere, iOS included), `flush` sends batches of ≤ `maxBatch`. A failed send (returns `false` or throws)
+keeps the batch for later; a full queue (`maxQueued`) drops the **oldest** event and counts `dropped`. Two flushes never overlap;
+events added during a send are not lost. The queue is in memory only: to survive an app kill, `drain()` and store it yourself.
 
 <!-- snippet: core-event-batcher -->
 ```kotlin
 val events = EventBatcher<String>(maxBatch = 50, maxQueued = 500) { batch ->
-    if (!online) return@EventBatcher false        // false (hoặc ném lỗi) = giữ lô, lần sau gửi lại
-    server += batch; true                          // thật: POST lô lên server, true khi 2xx
+    if (!online) return@EventBatcher false        // false (or a throw) = keep the batch, retry later
+    server += batch; true                          // real app: POST the batch, true on 2xx
 }
-events.add("app_open"); events.add("view_start")   // không chặn, gọi từ đâu cũng được
-events.flush()                                     // mất mạng: còn 2 sự kiện chờ
+events.add("app_open"); events.add("view_start")   // non-blocking, call from anywhere
+events.flush()                                     // offline: 2 events still pending
 online = true
-events.flush()                                     // gửi [app_open, view_start]
-// App: val job = events.start(scope, 60.seconds)  // tự gửi mỗi 60 giây và ngay khi đủ một lô; về nền thì gọi flush()
+events.flush()                                     // sends [app_open, view_start]
+// App: val job = events.start(scope, 60.seconds)  // sends every 60 s and as soon as a batch is full; call flush() when backgrounded
 ```
 <!-- /snippet -->
 
-## AppTimers — hẹn giờ trong tiến trình
+## AppTimers — in-process timers
 
-Chạy khi app **đang mở**. Cần chạy khi app đã tắt (nhắc giờ) thì dùng [appkit-reminder](reminder.md). `every` không bao giờ chồng lấn
-(lần sau chỉ bắt đầu khi lần trước xong); lỗi trong khối chạy chỉ được ghi log, timer vẫn sống.
+Run while the app **is open**. For something that must fire with the app closed (reminders) use [appkit-reminder](reminder.md). `every` never overlaps
+(the next run starts only after the previous one ends); errors inside are only logged and the timer keeps running.
 
 <!-- snippet: core-timers -->
 ```kotlin
 val timers = AppTimers()
-timers.after(50.milliseconds) { seen += "một lần" }                         // chạy một lần sau 50 ms
-val poll = timers.every(40.milliseconds, immediately = true) { seen += "lặp" } // lặp, không bao giờ chồng lên nhau
+timers.after(50.milliseconds) { seen += "once" }                             // runs once after 50 ms
+val poll = timers.every(40.milliseconds, immediately = true) { seen += "tick" } // repeats, never overlapping
 val search = Debouncer(timers.scope, 60.milliseconds)
-search.submit { seen += "a" }; search.submit { seen += "ab" }                // chỉ lần cuối chạy, sau khi im 60 ms
+search.submit { seen += "a" }; search.submit { seen += "ab" }                // only the last one runs, after 60 ms of quiet
 kotlinx.coroutines.delay(200)
 poll.cancel(); timers.cancelAll()
 ```

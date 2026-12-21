@@ -30,18 +30,18 @@ import kmp.bootstrap.appkit.ui.AppColors
 import kmp.bootstrap.appkit.ui.AppIcons
 
 /*
- * VÍ DỤ của appkit-hig — biên dịch và được HigScreenshotTest dựng ra ảnh. Tài liệu docs/hig.md chép từ đây
- * (node tools/sync-snippets.mjs). Chữ hiển thị trong ví dụ là chữ minh hoạ; app thật lấy từ Language/Msg.
+ * appkit-hig EXAMPLES — compiled and rendered by HigScreenshotTest. docs/hig.md copies from here
+ * (node tools/sync-snippets.mjs). Visible text is illustrative; real apps take it from Language/Msg.
  */
 
 // region: hig-theme
 @Composable
 fun AcmeHigApp(light: AppColors, dark: AppColors) {
-    // Một bảng màu (sinh từ CSS web) cho cả hai hệ; Auto = HIG trên iOS, shadcn/Material ở nơi khác.
+    // One palette (generated from the web CSS) for both systems; Auto = HIG on iOS, shadcn/Material elsewhere.
     AdaptiveTheme(light = light, dark = dark, mode = ThemeMode.System, design = DesignSystem.Auto) {
         SettingsScreen()
     }
-    // Chỉ muốn giao diện Apple ở mọi nền tảng:  HigTheme(accent = light.primary) { SettingsScreen() }
+    // Apple design on every platform:  HigTheme(accent = light.primary) { SettingsScreen() }
 }
 // endregion
 
@@ -49,33 +49,33 @@ fun AcmeHigApp(light: AppColors, dark: AppColors) {
 @Composable
 fun SettingsScreen() {
     val list = rememberLazyListState()
-    val collapse by rememberLargeTitleCollapse(list)                  // 0 = tiêu đề lớn, 1 = đã thu vào thanh
+    val collapse by rememberLargeTitleCollapse(list)                  // 0 = large title, 1 = collapsed into the bar
     var tab by remember { mutableIntStateOf(0) }
     HigScaffold(
         topBar = {
-            HigNavigationBar("Cài đặt", collapse = collapse,
-                trailing = { HigIconButton(AppIcons.Plus, onClick = {}, contentDescription = "Thêm") })
+            HigNavigationBar("Settings", collapse = collapse,
+                trailing = { HigIconButton(AppIcons.Plus, onClick = {}, contentDescription = "Add") })
         },
         bottomBar = {
             HigTabBar(
-                tabs = listOf(HigTab("Trang chủ", AppIcons.Home), HigTab("Lịch", AppIcons.Calendar, badge = 3), HigTab("Cài đặt", AppIcons.Settings)),
+                tabs = listOf(HigTab("Home", AppIcons.Home), HigTab("Calendar", AppIcons.Calendar, badge = 3), HigTab("Settings", AppIcons.Settings)),
                 selected = tab, onSelect = { tab = it },
-                accessory = { HigIconButton(AppIcons.Search, onClick = {}, contentDescription = "Tìm kiếm") },
+                accessory = { HigIconButton(AppIcons.Search, onClick = {}, contentDescription = "Search") },
             )
         },
     ) { padding ->
-        LazyColumn(state = list, contentPadding = padding) {          // nội dung chạy dưới kính của thanh trên/dưới
-            item { HigLargeTitle("Cài đặt") }
+        LazyColumn(state = list, contentPadding = padding) {          // content runs under the glass of the top/bottom bars
+            item { HigLargeTitle("Settings") }
             item { ControlsDemo() }
-            higSection(key = "account", header = "TÀI KHOẢN", footer = "Đồng bộ qua iCloud khi bật.") {
-                row("Hồ sơ", subtitle = "an@example.com", icon = AppIcons.User, iconBackground = SystemColors.blue.light, chevron = true, onClick = {})
-                row("Thông báo", icon = AppIcons.Bell, iconBackground = SystemColors.red.light, value = "Bật", chevron = true, onClick = {})
+            higSection(key = "account", header = "ACCOUNT", footer = "Syncs over iCloud when on.") {
+                row("Profile", subtitle = "an@example.com", icon = AppIcons.User, iconBackground = SystemColors.blue.light, chevron = true, onClick = {})
+                row("Notifications", icon = AppIcons.Bell, iconBackground = SystemColors.red.light, value = "On", chevron = true, onClick = {})
                 item(separatorInset = 60.dp) { SyncRow() }
             }
             item { PhotoStrip() }
-            higSection(key = "inbox", header = "HỘP THƯ") {
-                item { InboxRow("Hoá đơn tháng 12") }
-                item { InboxRow("Lịch họp thứ Hai") }
+            higSection(key = "inbox", header = "INBOX") {
+                item { InboxRow("December invoice") }
+                item { InboxRow("Monday meeting") }
             }
         }
     }
@@ -85,7 +85,7 @@ fun SettingsScreen() {
 @Composable
 private fun SyncRow() {
     var on by remember { mutableStateOf(true) }
-    HigRow("Đồng bộ", icon = AppIcons.Check, iconBackground = SystemColors.green.light, trailing = { HigSwitch(on, { on = it }) })
+    HigRow("Sync", icon = AppIcons.Check, iconBackground = SystemColors.green.light, trailing = { HigSwitch(on, { on = it }) })
 }
 
 // region: hig-controls
@@ -96,17 +96,17 @@ fun ControlsDemo() {
     var count by remember { mutableStateOf(2.0) }
     var query by remember { mutableStateOf("") }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HigSearchField(query, { query = it }, placeholder = "Tìm kiếm", clearLabel = "Xoá")
-        HigSegmentedControl(listOf("Ngày", "Tuần", "Tháng"), mode, { mode = it })
+        HigSearchField(query, { query = it }, placeholder = "Search", clearLabel = "Clear")
+        HigSegmentedControl(listOf("Day", "Week", "Month"), mode, { mode = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            HigButton("Lưu", onClick = {})                                           // Filled (prominent)
-            HigButton("Chia sẻ", onClick = {}, style = HigButtonStyle.Tinted)
-            HigButton("Xoá", onClick = {}, style = HigButtonStyle.Gray, destructive = true)
+            HigButton("Save", onClick = {})                                          // Filled (prominent)
+            HigButton("Share", onClick = {}, style = HigButtonStyle.Tinted)
+            HigButton("Delete", onClick = {}, style = HigButtonStyle.Gray, destructive = true)
             HigActivityIndicator()
         }
         HigSlider(volume, { volume = it })
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HigText("Số người: ${count.toInt()}", Modifier.weight(1f))
+            HigText("Guests: ${count.toInt()}", Modifier.weight(1f))
             HigStepper(count, { count = it }, range = 1.0..10.0)
         }
     }
@@ -117,16 +117,16 @@ fun ControlsDemo() {
 @Composable
 fun InboxRow(subject: String) {
     HigSwipeRow(
-        startActions = listOf(HigSwipeAction("Đã đọc", SystemColors.blue.light, AppIcons.Check) { /* đánh dấu */ }),
+        startActions = listOf(HigSwipeAction("Read", SystemColors.blue.light, AppIcons.Check) { /* mark */ }),
         endActions = listOf(
-            HigSwipeAction("Xoá", SystemColors.red.light, AppIcons.X) { /* xoá */ },
-            HigSwipeAction("Gắn cờ", SystemColors.orange.light, AppIcons.Bell) { /* gắn cờ */ },
+            HigSwipeAction("Delete", SystemColors.red.light, AppIcons.X) { /* delete */ },
+            HigSwipeAction("Flag", SystemColors.orange.light, AppIcons.Bell) { /* flag */ },
         ),
-    ) { HigRow(subject, subtitle = "Vuốt trái/phải để xem hành động") }
+    ) { HigRow(subject, subtitle = "Swipe left/right for actions") }
 }
 // endregion
 
-/** Dải màu để thấy rõ kính làm mờ + khúc xạ khi cuộn qua dưới thanh. */
+/** Colorful strip to show the glass blur + lensing when scrolled under a bar. */
 @Composable
 private fun PhotoStrip() {
     Row(Modifier.fillMaxWidth().padding(16.dp).height(140.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,10 +141,10 @@ private fun PhotoStrip() {
 fun DeleteConfirm(visible: Boolean, onClose: () -> Unit, onDelete: () -> Unit) {
     HigAlertDialog(
         visible = visible, onDismissRequest = onClose,
-        title = "Xoá ghi chú?", message = "Không thể hoàn tác thao tác này.",
+        title = "Delete note?", message = "This cannot be undone.",
         actions = listOf(
-            HigDialogAction("Huỷ", HigActionRole.Cancel) {},
-            HigDialogAction("Xoá", HigActionRole.Destructive, onDelete),
+            HigDialogAction("Cancel", HigActionRole.Cancel) {},
+            HigDialogAction("Delete", HigActionRole.Destructive, onDelete),
         ),
     )
 }
@@ -155,9 +155,9 @@ fun DeleteConfirm(visible: Boolean, onClose: () -> Unit, onDelete: () -> Unit) {
 fun GlassOverPhoto() {
     val backdrop = rememberHigBackdrop()
     Box(Modifier.fillMaxSize()) {
-        // 1) nội dung phía sau — được ghi lại làm nền cho kính
+        // 1) content behind — recorded as the glass backdrop
         Box(Modifier.fillMaxSize().higBackdropSource(backdrop).background(Brush.linearGradient(listOf(Color(0xFF4D96FF), Color(0xFFFF6B9A)))))
-        // 2) kính là ANH EM của nguồn (không lồng bên trong): mờ + khúc xạ + viền sáng, chữ tự đổi đen/trắng theo nền
+        // 2) the glass is a SIBLING of the source (not nested): blur + lensing + bright rim, text turns black/white with the backdrop
         GlassSurface(Modifier.align(Alignment.Center).padding(24.dp), shape = HigShapes.large, backdrop = backdrop) {
             HigText("Liquid Glass", Modifier.padding(24.dp), style = H.type.title2)
         }
@@ -171,16 +171,16 @@ fun AdaptiveDemo() {
     var on by remember { mutableStateOf(true) }
     var seg by remember { mutableIntStateOf(1) }
     var ask by remember { mutableStateOf(false) }
-    // Cùng một code: iOS ra giao diện Apple, Android/desktop ra shadcn/Material — màu chung từ AppColors.
+    // Same code: Apple design on iOS, shadcn/Material on Android/desktop — shared colors from AppColors.
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        AdaptiveSegmented(listOf("Ngày", "Tuần", "Tháng"), seg, { seg = it })
-        Row(verticalAlignment = Alignment.CenterVertically) { HigText("Thông báo", Modifier.weight(1f)); AdaptiveSwitch(on, { on = it }) }
-        AdaptiveButton("Tiếp tục", onClick = { ask = true }, fullWidth = true)
-        AdaptiveButton("Để sau", onClick = {}, primary = false, fullWidth = true)
+        AdaptiveSegmented(listOf("Day", "Week", "Month"), seg, { seg = it })
+        Row(verticalAlignment = Alignment.CenterVertically) { HigText("Notifications", Modifier.weight(1f)); AdaptiveSwitch(on, { on = it }) }
+        AdaptiveButton("Continue", onClick = { ask = true }, fullWidth = true)
+        AdaptiveButton("Later", onClick = {}, primary = false, fullWidth = true)
         AdaptiveProgress()
     }
-    AdaptiveAlertDialog(ask, { ask = false }, "Gửi báo cáo?", actions = listOf(
-        HigDialogAction("Huỷ", HigActionRole.Cancel) {}, HigDialogAction("Gửi", HigActionRole.Preferred) {},
+    AdaptiveAlertDialog(ask, { ask = false }, "Send report?", actions = listOf(
+        HigDialogAction("Cancel", HigActionRole.Cancel) {}, HigDialogAction("Send", HigActionRole.Preferred) {},
     ))
 }
 // endregion

@@ -1,50 +1,54 @@
-# Tạo app mới (bootstrap)
+# Create a new app (bootstrap)
 
-`tools/new-app.mjs` sinh một dự án app **Android + iOS + desktop (chạy thử)** đã nối sẵn kmp_bootstrap, để bắt đầu từ một màn chạy được thay vì từ con số không.
+`tools/new-app.mjs` generates an **Android + iOS + desktop (preview)** app project already wired to kmp_bootstrap, so you start from a running screen instead of from zero.
 
 ```sh
 node tools/new-app.mjs --name my-app --id com.acme.myapp --out ../my-app --modules network,push,platform,ui
 ```
 
-| Tham số | Ý nghĩa |
+| Option | Meaning |
 |---|---|
-| `--name` | tên dự án, chữ thường + gạch ngang (`my-app`) |
+| `--name` | project name, lowercase + dashes (`my-app`) |
 | `--id` | package/bundle id (`com.acme.myapp`) |
-| `--out` | thư mục đích (phải chưa có dự án) |
-| `--modules` | module dùng, cách nhau dấu phẩy: `network`, `push`, `reminder`, `platform`, `ui` (mặc định `network,ui`; `push` tự kéo `network`) |
-| `--css` | CSS của web để sinh màu (kèm `--light`/`--dark` nếu selector khác shadcn mặc định) |
-| `--bootstrap` | đường dẫn tới kmp_bootstrap (mặc định: thư mục chứa script) |
+| `--out` | target folder (must not contain a project) |
+| `--modules` | comma-separated modules: `network`, `push`, `reminder`, `platform`, `ui` (default `network,ui`; `push` brings `network`) |
+| `--css` | the web CSS to generate colors from (plus `--light`/`--dark` if the selectors differ from shadcn's default) |
+| `--bootstrap` | path to kmp_bootstrap (default: the folder holding the script) |
 
-## Sinh ra gì
+## What you get
 
 ```
 my-app/
-  settings.gradle.kts        includeBuild("../kmp_bootstrap") — module nào khai mới được kéo vào
-  composeApp/                mã dùng chung
-    commonMain/…/App.kt        startApp() (AppKit.start) + App() (theme + điều hướng + một màn Xin chào)
-    commonMain/…/AppColors.kt  màu sáng/tối SINH TỪ CSS (sinh lại bằng tools/shadcn-theme.mjs)
-    desktopMain/…/Main.kt      chạy thử: ./gradlew :composeApp:run
+  settings.gradle.kts        includeBuild("../kmp_bootstrap") — only declared modules are pulled in
+  composeApp/                shared code
+    commonMain/…/App.kt        startApp() (AppKit.start) + App() (theme + navigation + a Hello screen)
+    commonMain/…/AppColors.kt  light/dark colors GENERATED FROM CSS (regenerate with tools/shadcn-theme.mjs)
+    desktopMain/…/Main.kt      preview: ./gradlew :composeApp:run
     iosMain/…/MainViewController.kt
-  androidApp/                MainActivity + MyApplication (AppKitAndroid.init, AppKitPlatform.attach nếu có platform)
-  iosApp/                    project.yml (XcodeGen) + SwiftUI bọc Compose
+  androidApp/                MainActivity + MyApplication (AppKitAndroid.init, AppKitPlatform.attach with platform)
+  iosApp/                    project.yml (XcodeGen) + SwiftUI wrapping Compose
 ```
 
-## Chạy
+## Run
 
 ```sh
 cd ../my-app
-./gradlew -PdesktopOnly=true :composeApp:compileKotlinDesktop   # kiểm biên dịch, không cần Android SDK/Xcode
-./gradlew :composeApp:run                                          # chạy thử desktop
-# Android: mở thư mục bằng Android Studio, chạy androidApp
+./gradlew -PdesktopOnly=true :composeApp:compileKotlinDesktop   # compile check, no Android SDK/Xcode
+./gradlew :composeApp:run                                          # desktop preview
+# Android: open the folder in Android Studio, run androidApp
 # iOS:     cd iosApp && xcodegen && open *.xcodeproj
 ```
 
-## Việc đầu tiên cần sửa
+## First things to change
 
-1. `App.kt` → `startApp()`: `baseUrls` và `Endpoints` cho đúng backend (hoặc `EnvelopeContract` nếu backend trả `{code,message,data}`).
-2. CSS màu: `node ../kmp_bootstrap/tools/shadcn-theme.mjs <css> --package com.acme.myapp --name App --out composeApp/src/commonMain/kotlin/com/acme/myapp/AppColors.kt`.
-3. Màn hình: chép từ `StarterHome.kt`/`StarterPages.kt` (xem [ui.md](ui.md)) rồi nối dữ liệu thật vào `StarterData`.
+1. `App.kt` → `startApp()`: the right `baseUrls` and `Endpoints` for your backend (or `EnvelopeContract` if it returns `{code,message,data}`).
+2. CSS colors: `node ../kmp_bootstrap/tools/shadcn-theme.mjs <css> --package com.acme.myapp --name App --out composeApp/src/commonMain/kotlin/com/acme/myapp/AppColors.kt`.
+3. Screens: copy from `StarterHome.kt`/`StarterPages.kt` (see [ui.md](ui.md)) and the [tutorials](tutorials/README.md), then plug real data into `StarterData`.
 
-**Đã kiểm:** dự án sinh ra (đủ 5 module, và chỉ `network`) **biên dịch được** bản desktop với kit; script có test (tạo đủ tệp, từ chối tên/id sai, không ghi đè dự án có sẵn).
-**Đã kiểm thêm (2026-11-17, Android SDK 36, AGP 8.9.3):** dự án sinh ra với `network,platform,ui` dựng được APK debug (`./gradlew :androidApp:assembleDebug`, cần `local.properties` có `sdk.dir`).
-**Chưa kiểm:** build iOS của dự án sinh ra, `xcodegen`, chạy `:composeApp:run` (cần Compose runtime).
+## Use the binary release instead of sources
+
+Every `v<version>` tag publishes `kit-repo.zip` on the GitHub Release (see `CHANGELOG.md` 0.2.0). Download and unpack it as `.kit-repo`, declare `maven { url = uri(".kit-repo") }`, and depend on `kmp.bootstrap:appkit-*:<version>`. With the kit sources next to the app, `includeBuild` replaces those coordinates.
+
+**Verified:** generated projects (all 5 modules, and `network` only) **compile** for desktop against the kit; the script has tests (all files created, bad names/ids refused, never overwrites an existing project).
+**Also verified (2026-11-17, Android SDK 36, AGP 8.9.3):** a project generated with `network,platform,ui` builds a debug APK (`./gradlew :androidApp:assembleDebug`, needs `local.properties` with `sdk.dir`).
+**Not verified:** the iOS build of generated projects, `xcodegen`, running `:composeApp:run` (needs the Compose runtime).

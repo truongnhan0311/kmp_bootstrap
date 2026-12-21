@@ -1,42 +1,42 @@
 # appkit-reminder
 
-Nhắc giờ bằng **thông báo cục bộ**, chạy cả khi app đã tắt (Android `AlarmManager`, iOS `UNUserNotificationCenter`). Chỉ cần `appkit-core`.
+Reminders as **local notifications** that fire even when the app is closed (Android `AlarmManager`, iOS `UNUserNotificationCenter`). Needs only `appkit-core`.
 
 ```kotlin
 commonMain.dependencies { implementation("kmp.bootstrap:appkit-reminder") }
 ```
 
-Mỗi nhắc có `id` do app đặt: đặt lại cùng `id` là **thay**. Nhắc lặp (`Daily`, `Weekly`) giữ **đúng giờ trên đồng hồ** qua giờ mùa hè
-(8:00 vẫn là 8:00, có test), không cộng cứng 24 giờ. Nhắc một lần đã qua giờ bị từ chối (`IllegalArgumentException`).
+Every reminder has an app-chosen `id`: scheduling the same `id` again **replaces** it. Repeating reminders (`Daily`, `Weekly`) stay **on the wall-clock time** across daylight saving
+(8:00 stays 8:00, tested), instead of adding a fixed 24 hours. A one-time reminder in the past is rejected (`IllegalArgumentException`).
 
 <!-- snippet: reminder-schedule -->
 ```kotlin
-val reminders = Reminders(platformReminderBackend("my-app"), MemoryKeyValueStore())   // app thật: AppKit.storage.prefs
-reminders.schedule(Reminder(id = "ride", title = "Đi đạp", body = "Buổi nền tảng 90 phút", atEpochMs = tomorrow7am))
-reminders.schedule(Reminder("weigh-in", "Cân nặng", atEpochMs = tomorrow7am, repeat = Repeat.Daily))   // lặp hằng ngày, đúng giờ qua giờ mùa hè
-reminders.schedule(Reminder("ride", "Đi đạp (đổi giờ)", atEpochMs = tomorrow7am + 3_600_000))        // cùng id = THAY, không tạo thêm
-val pending = reminders.list()                       // 2 nhắc: ride, weigh-in
-reminders.cancel("weigh-in")                         // huỷ một nhắc; cancelAll() huỷ hết
-reminders.restoreAll()                               // gọi lúc mở app: nạp lại các nhắc còn hiệu lực (Android còn tự gọi sau khi máy khởi động lại)
+val reminders = Reminders(platformReminderBackend("my-app"), MemoryKeyValueStore())   // real app: AppKit.storage.prefs
+reminders.schedule(Reminder(id = "ride", title = "Ride", body = "90-minute base ride", atEpochMs = tomorrow7am))
+reminders.schedule(Reminder("weigh-in", "Weigh-in", atEpochMs = tomorrow7am, repeat = Repeat.Daily))   // daily, correct across daylight saving
+reminders.schedule(Reminder("ride", "Ride (moved)", atEpochMs = tomorrow7am + 3_600_000))            // same id = REPLACE, never a duplicate
+val pending = reminders.list()                       // 2 reminders: ride, weigh-in
+reminders.cancel("weigh-in")                         // cancel one; cancelAll() cancels everything
+reminders.restoreAll()                               // call on app start: re-arms active reminders (Android also does this after reboot)
 ```
 <!-- /snippet -->
 
-## Nối vào Android
+## Android setup
 
 1. `Application.onCreate`:
    ```kotlin
    AppKitAndroid.init(this)
    AppKitReminders.install(Reminders(platformReminderBackend("my-app"), AppKit.storage.prefs), smallIcon = R.drawable.ic_stat)
    ```
-   (receiver chạy khi app chưa dựng UI nên cần chỗ lấy `Reminders` từ đây).
-2. Manifest của module đã khai báo receiver + quyền `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` (tự gộp vào app). Android 13+: xin quyền hiện thông báo bằng `AppKitPush.requestPermission(activity)`.
-3. Bấm thông báo mở app kèm `appkit_push_type=reminder`, `appkit_push_id=<id>` — cùng khoá với `AppKitPush.handleIntent` nên điều hướng dùng chung `PushNavigation`.
-4. Báo thức dùng `setAndAllowWhileIdle` (không cần quyền báo thức chính xác): có thể trễ vài phút khi máy tiết kiệm pin. Máy khởi động lại → `BootReceiver` tự nạp lại.
+   (the receiver runs before any UI exists, so it needs a place to get `Reminders` from).
+2. The module manifest already declares the receiver and the `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` permissions (merged into the app). Android 13+: ask for notification permission with `AppKitPush.requestPermission(activity)`.
+3. Tapping the notification opens the app with `appkit_push_type=reminder`, `appkit_push_id=<id>` — the same keys as `AppKitPush.handleIntent`, so navigation shares `PushNavigation`.
+4. Alarms use `setAndAllowWhileIdle` (no exact-alarm permission needed): they can be a few minutes late in battery saver. After a reboot `BootReceiver` re-arms them.
 
-## Nối vào iOS
+## iOS setup
 
-Xin quyền như push (`UNUserNotificationCenter.requestAuthorization`). Nhắc lặp dùng lịch lặp của hệ điều hành nên tự nổ kể cả app tắt. iOS giới hạn **64 thông báo đang chờ** cho mỗi app.
+Ask for permission like push (`UNUserNotificationCenter.requestAuthorization`). Repeating reminders use the OS repeating calendar triggers, so they fire with the app closed. iOS allows at most **64 pending notifications** per app.
 
-## Đã kiểm / chưa kiểm
+## Verified / not verified
 
-Đã kiểm (JVM): đặt/thay/huỷ, nạp lại sau khởi động lại, nhắc lặp qua DST, tuần lặp từ ngày rất xa, nổ thật trên desktop. **Chưa kiểm:** Android và iOS (cần thiết bị).
+Verified (JVM): schedule/replace/cancel, restore after restart, repeats across DST, weekly repeats from far-away dates, real firing on desktop. **Not verified:** Android and iOS (need devices).

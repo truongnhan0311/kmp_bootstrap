@@ -1,112 +1,112 @@
-# Phiên người dùng và cài đặt
+# User session and settings
 
-## Session — "đang kiểm tra / chưa đăng nhập / đã đăng nhập"
+## Session — "checking / signed out / signed in"
 
-`Session<U>` (ở `appkit-network`) giữ **trạng thái** để màn hình quan sát; mọi việc token đã do `AuthedClient` lo. `U` là kiểu người dùng của app.
-Hết phiên thật (refresh token chết) ở bất kỳ đâu trong app → tự về `SignedOut`. Mở app khi **mất mạng** mà đã có phiên → vào app bằng người dùng đã lưu lần trước
-(cần `userSerializer` + `prefs`), không bị đá ra màn đăng nhập oan. Mở app mà server trả 401 → xoá token, về đăng nhập.
+`Session<U>` (in `appkit-network`) holds the **state** for screens to observe; all token work is already done by `AuthedClient`. `U` is the app's user type.
+When the session really ends (dead refresh token) anywhere in the app → it returns to `SignedOut` by itself. Opening the app **offline** with an existing session → the app opens with the user saved last time
+(needs `userSerializer` + `prefs`) instead of wrongly showing sign-in. Opening the app and getting 401 → tokens cleared, back to sign-in.
 
 <!-- snippet: session-setup -->
 ```kotlin
 val session = Session(client, loadUser = { client.get<UserProfile>("/api/v2/auth/me") },
-    userSerializer = UserProfile.serializer(), prefs = prefs)        // có serializer + prefs: mở app lúc mất mạng vẫn vào được bằng người dùng đã lưu
-session.onSignedIn = { user -> AppLog.i("session", "signed in as ${user.email}") }   // đồng bộ cài đặt, đăng ký thiết bị nhận thông báo…
-session.restore()                                                // lúc mở app: Loading → SignedOut hoặc SignedIn(user)
+    userSerializer = UserProfile.serializer(), prefs = prefs)        // serializer + prefs: opening the app offline still signs in with the stored user
+session.onSignedIn = { user -> AppLog.i("session", "signed in as ${user.email}") }   // sync settings, register for push…
+session.restore()                                                // on app start: Loading → SignedOut or SignedIn(user)
 // trong Compose:  val state by session.state.collectAsState()
-//   Loading → màn chờ · SignedOut → màn đăng nhập · SignedIn(user) → app
+//   Loading → splash · SignedOut → sign-in screen · SignedIn(user) → app
 ```
 <!-- /snippet -->
 
-### Đăng nhập
+### Sign in
 
-`signIn` trả `false` (không ném lỗi) khi phản hồi không có token — sai mật khẩu, tài khoản khoá… — để màn đăng nhập hiện câu báo lỗi.
+`signIn` returns `false` (no throw) when the response has no tokens — wrong password, locked account… — so the sign-in screen can show the error.
 
 <!-- snippet: session-login -->
 ```kotlin
 val response = client.raw("POST", Endpoints.taper().login, buildJsonObject { put("email", "nhan@example.com"); put("password", "secret") }, auth = false)
-val ok = session.signIn(response)                                // lưu token rồi tải người dùng; false nếu sai mật khẩu (không ném lỗi)
-if (!ok) println(client.errorMessageOf(response))                // câu báo lỗi cho người dùng: lời của server, hoặc câu mặc định theo ngôn ngữ
+val ok = session.signIn(response)                                // stores tokens then loads the user; false on a wrong password (no throw)
+if (!ok) println(client.errorMessageOf(response))                // user-facing error: the server's message or a localized default
 ```
 <!-- /snippet -->
 
-### Đăng xuất
+### Sign out
 
-`beforeLogout` chạy **khi còn token** (gỡ thiết bị nhận thông báo, xoá dữ liệu cục bộ); lỗi trong đó chỉ ghi log, không chặn đăng xuất. Sau đó thu hồi phiên trên máy chủ,
-xoá token + cache + người dùng đã lưu.
+`beforeLogout` runs **while the token is still valid** (unregister push, clear local data); errors in it are only logged and never block sign-out. Then the session is revoked on the server
+and tokens, cache and the saved user are cleared.
 
 <!-- snippet: session-logout -->
 ```kotlin
-session.signOut(beforeLogout = { /* việc dọn khi còn token: push.unregister() … */ })   // lỗi trong việc dọn không chặn đăng xuất
+session.signOut(beforeLogout = { /* cleanup that needs the token: push.unregister() … */ })   // errors during cleanup never block sign-out
 ```
 <!-- /snippet -->
 
-## Quên mật khẩu
+## Forgotten password
 
-Hai bước, gọi không kèm token: xin mã qua email (`Endpoints.passwordForgot`), rồi đặt mật khẩu mới bằng mã (`Endpoints.passwordReset`).
-Thân request mặc định `{email}` và `{email, code, password}`; backend đặt tên khác thì ghi đè `passwordForgotBody`/`passwordResetBody` của contract.
-Server đúng chuẩn trả 2xx ở bước 1 cả khi email không có tài khoản, giới hạn số lần thử mã, và thu hồi mọi phiên cũ khi đổi mật khẩu.
-Màn hình dựng sẵn: `PasswordResetPage` (appkit-ui); logic của nó là `PasswordResetFlow`, test được không cần giao diện.
-Ô mật khẩu của `AppField` có sẵn nút Hiện/Ẩn, và ô mật khẩu/email không tự viết hoa, không tự sửa chữ.
+Two steps, sent without a token: ask for an emailed code (`Endpoints.passwordForgot`), then set a new password with the code (`Endpoints.passwordReset`).
+Default bodies are `{email}` and `{email, code, password}`; for other field names override `passwordForgotBody`/`passwordResetBody` in the contract.
+A well-behaved server answers 2xx in step 1 even when the email has no account, limits code attempts, and revokes all old sessions when the password changes.
+Ready-made screen: `PasswordResetPage` (appkit-ui); its logic is `PasswordResetFlow`, testable without UI.
+`AppField` password fields have a Show/Hide button, and password/email fields neither auto-capitalize nor autocorrect.
 
 <!-- snippet: password-reset -->
 ```kotlin
 val endpoints = Endpoints.taper().copy(passwordForgot = "/api/v2/auth/password/forgot", passwordReset = "/api/v2/auth/password/reset")
 val client = AuthedClient("https://api.example.com", MemoryTokenStore(), PlainJsonContract(endpoints), "my-app", server)
-// Bước 1: luôn 2xx (server không cho biết email có tài khoản hay không): app chỉ nói "nếu có tài khoản, mã đã được gửi".
+// Step 1: always 2xx (the server never reveals whether the email has an account): just say "if an account exists, a code was sent".
 val sent = client.requestPasswordReset("nhan@example.com")
-// Bước 2: mã trong email + mật khẩu mới. Phản hồi có token thì kit lưu luôn (vào app ngay), không thì về màn đăng nhập.
+// Step 2: emailed code + new password. If the response has tokens the kit stores them (straight into the app), else back to sign-in.
 val reset = client.resetPassword("nhan@example.com", "123456", "new-password-1")
-if (reset.status !in 200..299) println(client.errorMessageOf(reset))   // "mã sai hoặc hết hạn"… lời của server
-// Màn hình dựng sẵn (appkit-ui, đủ en/vi/zh/es):
+if (reset.status !in 200..299) println(client.errorMessageOf(reset))   // "wrong or expired code"… the server's message
+// Ready-made screen (appkit-ui, en/vi/zh/es):
 //   PasswordResetPage(sendCode = { e -> client.requestPasswordReset(e).let { if (it.status in 200..299) null else client.errorMessageOf(it) } },
 //       reset = { e, c, p -> client.resetPassword(e, c, p).let { if (it.status in 200..299) null else client.errorMessageOf(it) } },
-//       onDone = { … về màn đăng nhập … }, onBack = { … })
+//       onDone = { … back to sign-in … }, onBack = { … })
 ```
 <!-- /snippet -->
 
-## AppSettings — giao diện và ngôn ngữ được nhớ
+## AppSettings — remembered theme and language
 
-`AppSettings` (ở `appkit-core`) nhớ giao diện sáng/tối/theo máy và ngôn ngữ qua các lần mở app, và đặt `Language.current` ngay khi tạo.
-Quy tắc **"lựa chọn gần nhất của người dùng thắng"**: chọn trên máy mà chưa đẩy lên được tài khoản thì lần đăng nhập sau **không bị tài khoản ghi đè**
-(đây là lỗi thật Taper từng gặp: chọn English mà cứ tự về tiếng Việt).
+`AppSettings` (in `appkit-core`) remembers light/dark/system theme and the language across launches, and sets `Language.current` as soon as it is created.
+Rule: **"the user's latest choice wins"**: a choice made on the device but not yet pushed to the account is **not overwritten by the account** at the next sign-in
+(a real Taper bug: choosing English kept switching back to Vietnamese).
 
 <!-- snippet: settings-persist -->
 ```kotlin
-val settings = AppSettings(MemoryKeyValueStore())     // app thật: AppSettings(AppKit.storage.prefs)
-settings.setTheme(ThemeMode.Dark)                      // lưu và phát cho UI (settings.theme là StateFlow<ThemeMode>)
-settings.setLanguage("vi")                             // lưu và đổi Language.current; "" = quay về theo máy
-// sau đăng nhập: lựa chọn đã lưu ở tài khoản thắng máy, TRỪ trường máy vừa đổi mà chưa đẩy lên (lựa chọn gần nhất của người dùng thắng)
+val settings = AppSettings(MemoryKeyValueStore())     // real app: AppSettings(AppKit.storage.prefs)
+settings.setTheme(ThemeMode.Dark)                      // saves and emits to the UI (settings.theme is a StateFlow<ThemeMode>)
+settings.setLanguage("vi")                             // saves and changes Language.current; "" = follow the device
+// after sign-in: account values win over the device, EXCEPT fields changed on the device and not yet pushed (the latest user choice wins)
 val deviceWins = settings.applyAccount(theme = "light", language = "en")
-if (deviceWins.isNotEmpty()) settings.markSynced()     // … sau khi app đẩy các lựa chọn của máy lên tài khoản
+if (deviceWins.isNotEmpty()) settings.markSynced()     // … after the app pushed the device choices to the account
 ```
 <!-- /snippet -->
 
-Dùng trong giao diện: `AppTheme(light, dark, settings = settings) { … }` — `settings.setTheme(…)` ở đâu cũng được, UI đổi ngay.
+In the UI: `AppTheme(light, dark, settings = settings) { … }` — call `settings.setTheme(…)` from anywhere and the UI updates at once.
 
 <!-- snippet: ui-theme-settings -->
 ```kotlin
 @Composable
 fun ThemedApp(light: AppColors, dark: AppColors, settings: kmp.bootstrap.appkit.AppSettings) {
-    AppTheme(light = light, dark = dark, settings = settings) {      // settings.setTheme(ThemeMode.Dark) ở đâu cũng được → UI đổi ngay và được nhớ
-        Page { Segmented(listOf(ThemeMode.System to "Theo máy", ThemeMode.Light to "Sáng", ThemeMode.Dark to "Tối"), settings.theme.value, { settings.setTheme(it) }) }
+    AppTheme(light = light, dark = dark, settings = settings) {      // settings.setTheme(ThemeMode.Dark) from anywhere → UI updates at once and it is remembered
+        Page { Segmented(listOf(ThemeMode.System to "System", ThemeMode.Light to "Light", ThemeMode.Dark to "Dark"), settings.theme.value, { settings.setTheme(it) }) }
     }
 }
 ```
 <!-- /snippet -->
 
-### Ảnh đại diện từ mạng
+### Avatars from the network
 
-`AsyncAvatar` hiện chữ cái đầu lúc chờ và khi tải hỏng; ảnh đã giải mã được nhớ theo URL (`ImageCache`, tối đa 100 ảnh, 1 giờ). `fetch` là cách tải byte — với `appkit-network` là `{ client.getBytes(it) }` (tự gắn JWT).
+`AsyncAvatar` shows initials while loading and when loading fails; decoded images are cached by URL (`ImageCache`, at most 100 images, 1 hour). `fetch` is how bytes are loaded — with `appkit-network` it is `{ client.getBytes(it) }` (adds the JWT).
 
 <!-- snippet: ui-avatar -->
 ```kotlin
 @Composable
 fun ProfileHeader(fetch: suspend (String) -> ByteArray?, name: String, avatarUrl: String?) {
-    // fetch là cách TẢI byte; với appkit-network: ProfileHeader({ client.getBytes(it) }, …) — tự gắn JWT, tự làm mới phiên
-    AsyncAvatar(name, avatarUrl, fetch = fetch, size = 56)      // chữ cái đầu lúc chờ/lỗi; ảnh đã giải mã được nhớ theo URL
+    // fetch is HOW bytes are loaded; with appkit-network: ProfileHeader({ client.getBytes(it) }, …) — adds the JWT, refreshes the session
+    AsyncAvatar(name, avatarUrl, fetch = fetch, size = 56)      // initials while loading/on error; decoded images are cached by URL
 }
 ```
 <!-- /snippet -->
 
-**Đã kiểm (JVM):** vòng đời phiên (không có phiên, khôi phục, 401, mất mạng có/không người dùng đã lưu, đăng nhập thất bại, đăng xuất dọn trước, dọn lỗi, hết phiên ở nơi khác),
-`AppSettings` (nhớ qua khởi động lại, rỗng = theo máy, tài khoản vs máy, dữ liệu rác), `getBytes`. **Chưa kiểm:** `AsyncAvatar`/`decodeImage` thật (cần Compose runtime).
+**Verified (JVM):** the session lifecycle (no session, restore, 401, offline with/without a saved user, failed sign-in, cleanup before sign-out, failing cleanup, session ended elsewhere),
+`AppSettings` (remembered across restarts, empty = follow the device, account vs device, garbage data), `getBytes`. **Not verified:** the real `AsyncAvatar`/`decodeImage` on devices.

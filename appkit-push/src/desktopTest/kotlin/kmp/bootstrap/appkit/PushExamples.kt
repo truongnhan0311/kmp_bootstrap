@@ -14,7 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** VÍ DỤ CHẠY ĐƯỢC của appkit-push (server giả; token FCM giả). Xem ghi chú ở CoreExamples. */
+/** RUNNABLE EXAMPLES for appkit-push (fake server; fake FCM token). See the note in CoreExamples. */
 class PushExamples {
     @Test fun register() = runBlocking {
         val prefs = MemoryKeyValueStore()
@@ -22,19 +22,19 @@ class PushExamples {
             MockEngine { respond("{}", HttpStatusCode.OK) })
         // region: push-register
         val push = PushManager(client, prefs, DevicesPushContract(Endpoints.taper()), appVersion = "1.0",
-            tokenSource = PushTokenSource { "fcm-token" })     // app thật: bỏ tham số này, kit tự lấy token FCM của nền tảng
-        val ok = push.registerIfNeeded(userKey = "user-1")      // sau đăng nhập và mỗi lần mở app; chỉ gọi server khi token/người dùng đổi
-        push.unregister()                                       // TRƯỚC khi đăng xuất (sau đó không còn quyền gọi)
+            tokenSource = PushTokenSource { "fcm-token" })     // real app: drop this argument, the kit gets the platform FCM token
+        val ok = push.registerIfNeeded(userKey = "user-1")      // after sign-in and on every launch; calls the server only when token/user changed
+        push.unregister()                                       // BEFORE signing out (no permission afterwards)
         // endregion
-        assertTrue(ok); PushTokens.set(null)   // token là trạng thái toàn cục: dọn để test khác không bị ảnh hưởng
+        assertTrue(ok); PushTokens.set(null)   // the token is global state: reset it so other tests are unaffected
     }
 
     @Test fun navigation() {
         // region: push-navigation
-        // nền tảng gọi khi người dùng bấm thông báo (Android: AppKitPush.handleIntent, iOS: AppDelegate); app quan sát và điều hướng
+        // the platform calls this when a notification is tapped (Android: AppKitPush.handleIntent, iOS: AppDelegate); the app observes and navigates
         PushNavigation.request(PushMessage.fromData(mapOf("type" to "activity", "uuid" to "abc")))
         val target = PushNavigation.target.value        // trong Compose: val target by PushNavigation.target.collectAsState()
-        PushNavigation.consumed()                       // điều hướng xong thì xoá, để xoay màn hình không điều hướng lặp
+        PushNavigation.consumed()                       // clear after navigating so a rotation does not navigate again
         // endregion
         assertEquals("activity", target?.type); assertEquals("abc", target?.id)
     }

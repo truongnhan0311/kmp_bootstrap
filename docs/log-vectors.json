@@ -1,6 +1,6 @@
 {
  "spec": "docs/logging.md",
- "note": "Mỗi bên (kit Kotlin, server Go) mã hoá `event` phải ra đúng từng byte của `line`.",
+ "note": "Each side (Kotlin kit, Go server) must encode `event` to exactly the bytes of `line`.",
  "cases": [
   {
    "name": "basic app line",
