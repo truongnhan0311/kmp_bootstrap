@@ -2,6 +2,9 @@
 
 Versions follow `0.x`: the API may still change, and every breaking change is listed here.
 
+## 0.3.1 (2026-12-21): appkit-hig in the binary release
+- The release workflow now publishes every module listed in `settings.gradle.kts` (except `appkit-reminder`) and fails if one is missing from `kit-repo.zip`. **0.3.0 shipped without `appkit-hig`**: use 0.3.1 for the binary; source builds (`includeBuild`) were not affected.
+
 ## 0.3.0 (2026-12-21): appkit-hig, tutorials, English docs
 - **`appkit-hig` (new, needs appkit-ui): Apple HIG (iOS 26) design + Liquid Glass**, rewritten from Compose-HIG (Apache-2.0, `appkit-hig/NOTICE`) for Kotlin 2.1.21 / CMP 1.8.2 / minSdk 26, no new libraries. `HigTheme` (system colors in 4 variants, label/fill/background tables, Dynamic Type scale), glass built from `GraphicsLayer` + `BlurEffect` (`GlassSurface`, `Modifier.liquidGlass`, `rememberHigBackdrop`, `Modifier.higBackdropSource`; text turns black/white with the backdrop), `HigButton`/`HigIconButton`, `HigSwitch`, `HigSegmentedControl` (draggable), `HigSlider`, `HigStepper`, `HigActivityIndicator`, `HigBadge`, `HigSection`/`higSection`/`HigRow`/`HigSwipeRow`, `HigScaffold`/`HigNavigationBar` (collapsing large title)/`HigTabBar` (floating glass), `HigSearchField`/`HigTextField`, `HigAlertDialog`/`HigActionSheet`/`HigBottomSheet`; `Adaptive*` + `AdaptiveTheme` (HIG on iOS, shadcn/Material elsewhere, one palette). Blur on Android needs API 31+.
 - `appkit-hig` fixes found in review, each with a test that fails on the old code (`HigBehaviorTest`, `HigLogicTest`):
