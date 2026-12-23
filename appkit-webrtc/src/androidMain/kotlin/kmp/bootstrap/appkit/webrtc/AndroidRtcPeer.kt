@@ -31,26 +31,26 @@ import org.webrtc.IceCandidate as RtcIce
 import org.webrtc.SessionDescription as RtcSdp
 
 /*
- * RtcPeer thật cho Android, trên libwebrtc của Google (io.getstream:stream-webrtc-android, API org.webrtc).
+ * The real RtcPeer for Android, on Google's libwebrtc (io.getstream:stream-webrtc-android, org.webrtc API).
  *
- *     val rtc = AndroidRtc.get(context)                                    // một lần cho cả app (EGL + factory)
- *     val cam = AndroidRtcPeer(rtc, ice, PeerMedia.SendCamera())          // điện thoại làm camera: gửi hình + tiếng
- *     val view = AndroidRtcPeer(rtc, ice, PeerMedia.Receive())            // người xem: chỉ nhận
+ *     val rtc = AndroidRtc.get(context)                                    // once for the whole app (EGL + factory)
+ *     val cam = AndroidRtcPeer(rtc, ice, PeerMedia.SendCamera())          // phone as a camera: sends video + audio
+ *     val view = AndroidRtcPeer(rtc, ice, PeerMedia.Receive())            // viewer: receive only
  *     view.remoteVideo.collect { track -> track?.addSink(renderer) }      // renderer = rtc.newRenderer(context)
  *
- * Cần quyền CAMERA (+ RECORD_AUDIO nếu có tiếng) trước khi dựng SendCamera. Unified Plan; bên gọi tạo DataChannel "ctrl"
- * để SDP có phần application (PROTOCOL của Recam). Mã hoá phần cứng khi máy có (DefaultVideoEncoderFactory).
+ * Needs CAMERA (+ RECORD_AUDIO for audio) permission before building SendCamera. Unified Plan; the caller creates the "ctrl" DataChannel
+ * so the SDP has an application section (Recam PROTOCOL). Hardware encoding when the device has it (DefaultVideoEncoderFactory).
  */
 
-/** Media của một peer. */
+/** A peer's media. */
 sealed interface PeerMedia {
-    /** Gửi camera (sau mặc định, vì điện thoại cũ dựng để nhìn ra phòng) và micro; không nhận gì. */
+    /** Sends the camera (back camera by default, since old phones are set up facing the room) and microphone; receives nothing. */
     data class SendCamera(val front: Boolean = false, val width: Int = 1280, val height: Int = 720, val fps: Int = 30, val audio: Boolean = true) : PeerMedia
-    /** Chỉ nhận hình (và tiếng). Bên gọi (người xem) tạo cả DataChannel "ctrl". */
+    /** Receives video (and audio) only. The caller (viewer) also creates the "ctrl" DataChannel. */
     data class Receive(val audio: Boolean = true) : PeerMedia
 }
 
-/** EGL + PeerConnectionFactory dùng chung (tạo một lần, giữ suốt đời app). */
+/** Shared EGL + PeerConnectionFactory (created once, kept for the app's lifetime). */
 class AndroidRtc private constructor(val context: Context) {
     val egl: EglBase = EglBase.create()
     val factory: PeerConnectionFactory
@@ -67,7 +67,7 @@ class AndroidRtc private constructor(val context: Context) {
     private var speakers = 0
     private var savedMode = AudioManager.MODE_NORMAL
 
-    /** Đưa tiếng ra loa ngoài (chế độ liên lạc, loa ngoài) khi có ít nhất một peer cần; trả lại như cũ khi hết. */
+    /** Routes audio to the loudspeaker (communication mode, speakerphone) while at least one peer needs it; restores it afterwards. */
     @Synchronized
     fun speaker(on: Boolean) {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -84,7 +84,7 @@ class AndroidRtc private constructor(val context: Context) {
 
     private var camera: SharedCamera? = null
 
-    /** Lấy camera dùng chung (mở nếu chưa mở). Mọi lần [acquireCamera] phải có một lần [releaseCamera]. */
+    /** Takes the shared camera (opening it if needed). Every [acquireCamera] needs one [releaseCamera]. */
     @Synchronized
     internal fun acquireCamera(spec: PeerMedia.SendCamera): SharedCamera =
         (camera ?: SharedCamera(this, spec).also { camera = it }).also { it.refs++ }
@@ -95,7 +95,7 @@ class AndroidRtc private constructor(val context: Context) {
         if (--cam.refs <= 0) { camera = null; cam.dispose() }
     }
 
-    /** Khung vẽ video (View). Gắn bằng `track.addSink(renderer)`; gọi `renderer.release()` khi bỏ. */
+    /** A video View. Attach with `track.addSink(renderer)`; call `renderer.release()` when done. */
     fun newRenderer(context: Context): SurfaceViewRenderer = SurfaceViewRenderer(context).apply {
         init(egl.eglBaseContext, null)
         setEnableHardwareScaler(true)
@@ -112,9 +112,9 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     override val events: Flow<PeerEvent> = _events
 
     private val _remoteVideo = MutableStateFlow<VideoTrack?>(null)
-    /** Hình nhận được (người xem). */
+    /** The received video (viewer). */
     val remoteVideo: StateFlow<VideoTrack?> = _remoteVideo.asStateFlow()
-    /** Hình camera của chính máy này (xem trước ở màn "Camera đang chạy"). */
+    /** This device's own camera video (the preview on the "Camera running" screen). */
     var localVideo: VideoTrack? = null; private set
 
     private var camera: SharedCamera? = null
@@ -136,7 +136,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     init {
         val servers = ice.map { s ->
             PeerConnection.IceServer.builder(s.urls).apply {
-                s.username?.let { setUsername(it) }   // trường riêng: username TURN REST có dấu ':'
+                s.username?.let { setUsername(it) }   // a separate field: the TURN REST username contains ':'
                 s.credential?.let { setPassword(it) }
             }.createIceServer()
         }
@@ -151,7 +151,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
             is PeerMedia.SendCamera -> startCamera(media)
             is PeerMedia.Receive -> {
                 pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY))
-                // Tiếng: SEND_RECV nhưng chưa gắn micro (talkback gắn sau bằng setTalk, không cần đàm phán lại; chưa gắn thì micro không mở).
+                // Audio: SEND_RECV without a microphone (talkback attaches it later with setTalk, no renegotiation; the microphone stays closed until then).
                 if (media.audio) talkTx = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
                     RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV))
                 watch(pc.createDataChannel("ctrl", DataChannel.Init().apply { ordered = true }))
@@ -160,13 +160,13 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
     }
 
     private fun startCamera(m: PeerMedia.SendCamera) {
-        // Camera dùng chung cho mọi peer (Android chỉ cho một nơi mở camera); xoay/phóng/chất lượng là của camera, không của peer.
+        // One camera shared by every peer (Android lets only one place open it); rotation/zoom/quality belong to the camera, not the peer.
         val cam = rtc.acquireCamera(m)
         camera = cam
         val video = cam.track
         localVideo = video
-        // addTrack, KHÔNG addTransceiver: camera là bên trả answer, và khi áp offer của bên kia, chỉ transceiver sinh từ addTrack mới
-        // được ghép vào m-line của offer (theo chuẩn JSEP). Offer recvonly ∩ sendrecv → answer sendonly.
+        // addTrack, NOT addTransceiver: the camera is the answerer, and when applying the other side's offer only transceivers created by addTrack
+        // are matched to the offer's m-lines (per JSEP). Offer recvonly ∩ sendrecv → answer sendonly.
         pc.addTrack(video, listOf("cam"))
         if (m.audio) {
             val track = rtc.factory.createAudioTrack("audio0", rtc.factory.createAudioSource(MediaConstraints()))
@@ -175,10 +175,10 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         }
     }
 
-    /** Đổi camera trước/sau (chỉ SendCamera). */
+    /** Switches between front/back cameras (SendCamera only). */
     fun switchCamera() { camera?.switchCamera() }
 
-    /** Hạ/nâng chất lượng gửi (bậc T1–T3 của PROTOCOL) mà không cần đàm phán lại. */
+    /** Lowers/raises the sending quality (PROTOCOL tiers T1–T3) without renegotiation. */
     override fun setVideoQuality(width: Int, height: Int, fps: Int) { camera?.setQuality(width, height, fps) }
 
     override fun setRotation(degrees: Int) { camera?.rotation = normalizeRotation(degrees) }
@@ -214,7 +214,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
                 .also { talkTrack = it }
             tx.sender.setTrack(t, false)
         } else {
-            tx.sender.setTrack(null, false)   // micro đóng khi không còn gì gửi
+            tx.sender.setTrack(null, false)   // the microphone closes when nothing is sent
         }
     }
 
@@ -244,7 +244,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         })
     }
 
-    /** Tắt/bật tiếng phía camera. */
+    /** Mutes/unmutes the camera side's audio. */
     fun setAudioEnabled(on: Boolean) { audio?.setEnabled(on) }
 
     override suspend fun createOffer(iceRestart: Boolean): SessionDescription {
@@ -269,9 +269,9 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         closed = true
         if (playback) { playback = false; rtc.speaker(false) }
         ctrl?.let { runCatching { it.unregisterObserver() }; it.dispose() }
-        pc.dispose()   // giải phóng các transceiver và tham chiếu của nó tới track (track camera dùng chung vẫn sống tới releaseCamera)
-        camera?.let { c -> if (ownsTap) c.setLumaTap(0, 0, 0, null); rtc.releaseCamera(c) }   // SAU pc.dispose: peer cuối cùng tắt camera
-        talkTrack?.dispose(); talkSource?.dispose()   // talkback gắn bằng setTrack(…, false): peer không giữ
+        pc.dispose()   // releases the transceivers and their track references (the shared camera track lives until releaseCamera)
+        camera?.let { c -> if (ownsTap) c.setLumaTap(0, 0, 0, null); rtc.releaseCamera(c) }   // AFTER pc.dispose: the last peer turns the camera off
+        talkTrack?.dispose(); talkSource?.dispose()   // talkback was attached with setTrack(…, false): the peer does not own it
         _remoteVideo.value = null
         _events.tryEmit(PeerEvent.StateChanged(PeerState.Closed))
     }
@@ -312,7 +312,7 @@ class AndroidRtcPeer(private val rtc: AndroidRtc, ice: List<IceServer>, private 
         }
         override fun onTrack(transceiver: RtpTransceiver) {
             (transceiver.receiver.track() as? VideoTrack)?.let { _remoteVideo.value = it }
-            // Tiếng bên kia gửi sang (talkback): chỉ phát khi setPlayback(true).
+            // Incoming audio (talkback): played only after setPlayback(true).
             (transceiver.receiver.track() as? AudioTrack)?.let { remoteAudio = it; it.setEnabled(playback) }
         }
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit

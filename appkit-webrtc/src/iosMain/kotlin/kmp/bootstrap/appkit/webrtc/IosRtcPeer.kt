@@ -9,79 +9,79 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /*
- * RtcPeer thật cho iOS. libwebrtc (gói Swift `WebRTC`, github.com/stasel/WebRTC) dùng từ Swift gọn hơn cinterop, nên Swift cài
- * hai giao diện dưới đây (mẫu `SwiftRtcPeer.swift` ở docs/webrtc.md) và gán một lần lúc khởi động:
+ * The real RtcPeer for iOS. libwebrtc (the Swift `WebRTC` package, github.com/stasel/WebRTC) is simpler from Swift than through cinterop, so Swift implements
+ * the two interfaces below (the `SwiftRtcPeer.swift` sample is in docs/webrtc.md) and sets them once at startup:
  *
- *     IosRtc.shared.factory = WebRtcFactory()      // lớp Swift trong docs/webrtc.md; framework phải export appkit-webrtc
+ *     IosRtc.shared.factory = WebRtcFactory()      // the Swift class in docs/webrtc.md; the framework must export appkit-webrtc
  *
- * Kotlin dùng [IosRtcPeer] như mọi RtcPeer khác (CallSession lo thứ tự). Giao diện dùng callback, chuỗi và số để Swift cài được.
+ * Kotlin uses [IosRtcPeer] like any other RtcPeer (CallSession handles the order). The interfaces use callbacks, strings and numbers so Swift can implement them.
  */
 
-/** Một RTCPeerConnection phía Swift. Mọi callback gọi đúng một lần. */
+/** One RTCPeerConnection on the Swift side. Every callback is called exactly once. */
 interface SwiftRtcPeer {
-    /** `sdp` hoặc `error`. */
+    /** `sdp` or `error`. */
     fun createOffer(iceRestart: Boolean, done: (sdp: String?, error: String?) -> Unit)
     fun createAnswer(done: (sdp: String?, error: String?) -> Unit)
-    /** [type] là "offer" hoặc "answer"; `error` null = thành công. */
+    /** [type] is "offer" or "answer"; a null `error` = success. */
     fun setLocal(type: String, sdp: String, done: (error: String?) -> Unit)
     fun setRemote(type: String, sdp: String, done: (error: String?) -> Unit)
     fun addCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int, done: (error: String?) -> Unit)
-    /** Khung vẽ hình: hình nhận được (người xem) hoặc xem trước camera (camera). */
+    /** The video view: the received picture (viewer) or the camera preview (camera). */
     fun videoView(): UIView?
     fun switchCamera()
     fun close()
-    /** Gửi tin văn bản trên DataChannel "ctrl"; false nếu kênh chưa mở. */
+    /** Sends a text message on the "ctrl" DataChannel; false if the channel is not open. */
     fun send(text: String): Boolean
-    /** Camera: cộng thêm góc xoay 0/90/180/270 vào nhãn xoay của khung. */
+    /** Camera: adds 0/90/180/270 degrees to the frame rotation tag. */
     fun setRotation(degrees: Int)
-    /** Camera: phóng to (AVCaptureDevice.videoZoomFactor, kẹp theo máy); trả mức đã áp dụng. */
+    /** Camera: zoom (AVCaptureDevice.videoZoomFactor, clamped by the device); returns the applied level. */
     fun setZoom(level: Double): Double
-    /** Camera: chụp lại với định dạng gần [width]×[height] nhất, [fps] khung/giây. */
+    /** Camera: captures again with the format closest to [width]×[height] at [fps] frames per second. */
     fun setVideoQuality(width: Int, height: Int, fps: Int)
-    /** Người xem: gắn/tháo micro vào đường tiếng gửi đi (talkback). */
+    /** Viewer: attaches/detaches the microphone to the outgoing audio track (talkback). */
     fun setTalk(on: Boolean)
-    /** Camera: phát tiếng bên kia gửi sang ra loa. */
+    /** Camera: plays the other side's audio on the speaker. */
     fun setPlayback(on: Boolean)
     /**
-     * Camera: JPEG của khung kế tiếp, đã xoay thẳng, cạnh dài tối đa [maxSide], dạng base64 (chuỗi cho Swift dễ cài);
-     * null nếu không phải camera hoặc không có khung trong 3 giây.
+     * Camera: a JPEG of the next frame, upright, long side at most [maxSide], as base64 (a string is easy for Swift);
+     * null if not a camera or no frame within 3 seconds.
      */
     fun snapshot(maxSide: Int, quality: Int, done: (jpegBase64: String?) -> Unit)
     /**
-     * Camera: gọi [onLuma] mỗi [intervalMs] với ảnh độ sáng [width]×[height] (kênh Y, 1 byte mỗi điểm) dạng base64;
-     * `onLuma = null` để thôi. Chạy trên luồng camera. Tên khác `sink` của [RtcPeer.setLumaTap]: trùng tên mà khác kiểu
-     * thì Kotlin/Native đổi nhãn ObjC thành `sink_` và lớp Swift viết `sink:` không khớp.
+     * Camera: calls [onLuma] every [intervalMs] with a [width]×[height] luma image (Y plane, 1 byte per pixel) as base64;
+     * `onLuma = null` to stop. Runs on the camera thread. Named differently from `sink` in [RtcPeer.setLumaTap]: the same name with a different type
+     * makes Kotlin/Native rename the ObjC label to `sink_` and a Swift class writing `sink:` no longer matches.
      */
     fun setLumaTap(width: Int, height: Int, intervalMs: Long, onLuma: ((lumaBase64: String) -> Unit)?)
     /**
-     * Camera: ghi MP4 H.264 không tiếng vào [path] tối đa [maxMs]; [done] gọi một lần, `error` null = file dùng được.
-     * (Callback nhận chuỗi chứ không Boolean: tham số Boolean của lambda xuất sang Swift thành KotlinBoolean.) false nếu
-     * không bắt đầu được.
+     * Camera: records a silent H.264 MP4 into [path] for at most [maxMs]; [done] is called once, a null `error` = the file is usable.
+     * (The callback takes a string, not a Boolean: a Boolean lambda parameter becomes KotlinBoolean in Swift.) false if
+     * it cannot start.
      */
     fun startRecording(path: String, maxMs: Long, done: (error: String?) -> Unit): Boolean
     fun stopRecording()
     /**
-     * Báo cáo `RTCPeerConnection.statistics` dạng JSON `[{"id","type","ts","values":{…}}]` (ts = timestamp_us), gọi [done]
-     * đúng một lần (null nếu lỗi). Tên khác `stats` của [RtcPeer]: xem [setLumaTap].
+     * The `RTCPeerConnection.statistics` report as JSON `[{"id","type","ts","values":{…}}]` (ts = timestamp_us), calling [done]
+     * exactly once (null on error). Named differently from `stats` in [RtcPeer]: see [setLumaTap].
      */
     fun readStats(done: (json: String?) -> Unit)
 }
 
-/** Swift báo sự kiện về Kotlin. */
+/** Swift reports events back to Kotlin. */
 interface SwiftRtcListener {
     fun onCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int)
-    /** Hết candidate. */
+    /** End of candidates. */
     fun onGatheringComplete()
     /** "new", "connecting", "connected", "disconnected", "failed", "closed". */
     fun onConnectionState(state: String)
-    /** Tin văn bản nhận trên DataChannel "ctrl". */
+    /** A text message received on the "ctrl" DataChannel. */
     fun onMessage(text: String)
 }
 
 interface SwiftRtcFactory {
     /**
-     * [iceJson]: mảng `[{"urls":[…],"username":…,"credential":…}]` (username/credential là trường riêng).
-     * [sendCamera]: true = gửi camera sau + micro (điện thoại làm camera); false = chỉ nhận hình/tiếng, có DataChannel "ctrl".
+     * [iceJson]: an array `[{"urls":[…],"username":…,"credential":…}]` (username/credential as separate fields).
+     * [sendCamera]: true = send the back camera + microphone (phone as a camera); false = receive video/audio only, with the "ctrl" DataChannel.
      */
     fun create(iceJson: String, sendCamera: Boolean, listener: SwiftRtcListener): SwiftRtcPeer
 }

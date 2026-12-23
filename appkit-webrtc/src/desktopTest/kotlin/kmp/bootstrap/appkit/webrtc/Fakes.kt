@@ -5,14 +5,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 
-/** "Mạng" giữa hai peer giả: [pathOpen] = ICE có tìm được đường không. */
+/** The "network" between two fake peers: [pathOpen] = whether ICE can find a path. */
 class FakeNetwork { var pathOpen = true }
 
 /**
- * Peer giả theo đúng các luật của RTCPeerConnection thật mà CallSession phải tôn trọng:
- *  - addIceCandidate trước setRemoteDescription → ném lỗi;
- *  - candidate của thế hệ ICE cũ (trước ICE restart) → ném lỗi;
- *  - chỉ `Connected` khi có cả hai mô tả, có candidate của bên kia, và mạng có đường.
+ * A fake peer following the real RTCPeerConnection rules CallSession must respect:
+ *  - addIceCandidate before setRemoteDescription → throws;
+ *  - candidates of an old ICE generation (before an ICE restart) → throw;
+ *  - `Connected` only with both descriptions, a candidate from the other side, and an open network path.
  */
 class FakePeer(private val net: FakeNetwork, var withFingerprint: Boolean = true) : RtcPeer {
     private val _events = MutableSharedFlow<PeerEvent>(extraBufferCapacity = 64)
@@ -51,14 +51,14 @@ class FakePeer(private val net: FakeNetwork, var withFingerprint: Boolean = true
         listOf(Triple("host", "10.0.0.2", 50000), Triple("relay", "203.0.113.9", 3478)).forEachIndexed { i, (type, ip, port) ->
             _events.tryEmit(PeerEvent.LocalCandidate(IceCandidate("candidate:$i 1 udp 100 $ip $port typ $type generation g$generation", "0", 0)))
         }
-        _events.tryEmit(PeerEvent.LocalCandidate(IceCandidate("")))   // hết candidate
+        _events.tryEmit(PeerEvent.LocalCandidate(IceCandidate("")))   // end of candidates
         tryConnect()
     }
 
     override suspend fun setRemoteDescription(description: SessionDescription) {
         remote = description; log += "setRemote(${description.type})"
         val g = Regex("a=ice-ufrag:g(\\d+)").find(description.sdp)!!.groupValues[1].toInt()
-        if (g != remoteGeneration) {   // bên kia ICE restart: thế hệ mới, đếm lại candidate, mình cũng đổi thông tin ICE
+        if (g != remoteGeneration) {   // the other side restarted ICE: a new generation, count candidates again, change our ICE info too
             if (remoteGeneration != 0 && description.type == SdpType.Offer) generation++
             remoteGeneration = g; remoteCandidates = 0
         }
@@ -82,16 +82,16 @@ class FakePeer(private val net: FakeNetwork, var withFingerprint: Boolean = true
     fun emitState(s: PeerState) { state = s; _events.tryEmit(PeerEvent.StateChanged(s)) }
 }
 
-/** Một đầu của kênh báo hiệu giả. Tin gửi đi qua [route] (đổi thứ tự, bỏ, giữ lại…) rồi tới đầu kia. */
+/** One end of a fake signaling channel. Outgoing messages pass through [route] (reorder, drop, hold…) to the other end. */
 class FakeSignaling : Signaling {
     private val inbox = Channel<SignalMessage>(Channel.UNLIMITED)
     override val incoming: Flow<SignalMessage> = inbox.receiveAsFlow()
     val sent = mutableListOf<SignalMessage>()
     var peerEnd: FakeSignaling? = null
-    /** Biến một tin gửi đi thành những tin thực sự tới đầu kia (mặc định: giữ nguyên). */
+    /** Turns one outgoing message into what actually reaches the other end (default: unchanged). */
     var route: (SignalMessage) -> List<SignalMessage> = { listOf(it) }
 
-    /** Chạy trước khi tin thực sự đi (vd `delay` để giả mạng chậm). */
+    /** Runs before a message actually goes (e.g. `delay` for a slow network). */
     var beforeSend: suspend (SignalMessage) -> Unit = {}
 
     override suspend fun send(message: SignalMessage) {
@@ -100,7 +100,7 @@ class FakeSignaling : Signaling {
         route(message).forEach { peerEnd?.inbox?.send(it) }
     }
 
-    /** Thả một tin vào như thể đầu kia gửi. */
+    /** Injects a message as if the other end sent it. */
     suspend fun inject(message: SignalMessage) = inbox.send(message)
 
     companion object {

@@ -11,9 +11,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Một mục của báo cáo `getStats()` (chuẩn W3C webrtc-stats). Mỗi nền tảng đổi báo cáo của mình về dạng này
- * (Android `RTCStatsReport`, iOS `RTCStatisticsReport` qua JSON, webrtc-java) để dùng chung [StatsMeter].
- * [values]: số (Number), chữ, đúng/sai.
+ * One entry of a `getStats()` report (W3C webrtc-stats). Every platform converts its report into this form
+ * (Android `RTCStatsReport`, iOS `RTCStatisticsReport` via JSON, webrtc-java) to share [StatsMeter].
+ * [values]: numbers (Number), strings, booleans.
  */
 data class StatEntry(val id: String, val type: String, val timestampMs: Double, val values: Map<String, Any?>) {
     fun num(k: String): Number? = values[k] as? Number
@@ -21,14 +21,14 @@ data class StatEntry(val id: String, val type: String, val timestampMs: Double, 
 }
 
 /**
- * Số đo hình gửi đi (bên camera). [limitation]: vì sao bộ mã hoá đang hạ chất lượng: `none`, `cpu`, `bandwidth`, `other`
- * (rỗng nếu nền tảng không báo).
+ * Sent video stats (camera side). [limitation]: why the encoder is lowering quality: `none`, `cpu`, `bandwidth`, `other`
+ * (empty if the platform does not report it).
  */
 data class SendStats(val width: Int, val height: Int, val fps: Double, val kbps: Int, val framesSent: Long, val limitation: String)
 
 /**
- * Đọc báo cáo getStats liên tiếp của MỘT peer thành [PeerStats]. Giữ số byte lần trước để tính tốc độ bit, nên mỗi peer
- * một đối tượng; lần đọc đầu `kbps = 0`.
+ * Turns successive getStats reports of ONE peer into [PeerStats]. Keeps the previous byte counts to compute bitrates, so one object
+ * per peer; the first read has `kbps = 0`.
  */
 class StatsMeter {
     private var inBytes = -1L
@@ -85,8 +85,8 @@ class StatsMeter {
 
     companion object {
         /**
-         * Báo cáo dạng JSON `[{"id","type","ts" (micro giây),"values":{…}}]` (lớp Swift mẫu gửi thế này) → [StatEntry].
-         * Hỏng thì trả danh sách rỗng.
+         * A JSON report `[{"id","type","ts" (microseconds),"values":{…}}]` (what the Swift sample sends) → [StatEntry].
+         * Broken input → an empty list.
          */
         fun parseJson(json: String): List<StatEntry> = runCatching {
             Json.parseToJsonElement(json).jsonArray.mapNotNull { el ->
@@ -107,5 +107,5 @@ class StatsMeter {
     }
 }
 
-/** Chờ báo cáo số đo tối đa bấy nhiêu (peer đang đóng có thể không bao giờ gọi lại). */
+/** The longest wait for a stats report (a closing peer may never call back). */
 const val STATS_WAIT_MS = 3_000L

@@ -31,8 +31,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * MQTT qua WebSocket: một máy chủ WebSocket (Ktor) nối cầu từng khung nhị phân sang broker giả qua TCP, giống cách
- * mochi-mqtt phục vụ cổng WebSocket. Kiểm client gửi subprotocol `mqtt`, gói bị cắt/gộp qua khung vẫn ghép đúng.
+ * MQTT over WebSocket: a WebSocket server (Ktor) bridges every binary frame to the fake broker over TCP, the way
+ * mochi-mqtt serves its WebSocket port. Checks that the client sends the `mqtt` subprotocol and that packets split/merged across frames reassemble.
  */
 class WebSocketTest {
     private val broker = FakeBroker()
@@ -46,7 +46,7 @@ class WebSocketTest {
                 protocols += call.request.headers["Sec-WebSocket-Protocol"]
                 val tcp = withContext(Dispatchers.IO) { Socket("127.0.0.1", broker.port) }
                 val pump = launch(Dispatchers.IO) {
-                    val buf = ByteArray(7)                                      // mẩu nhỏ: gói bị cắt qua nhiều khung
+                    val buf = ByteArray(7)                                      // small chunks: packets split across many frames
                     val input = tcp.getInputStream()
                     while (true) { val n = input.read(buf); if (n < 0) break; send(Frame.Binary(true, buf.copyOf(n))) }
                 }
@@ -67,7 +67,7 @@ class WebSocketTest {
             a.awaitConnected(); b.awaitConnected()
             val got = scope.async { b.subscribe("cam/session/s1").take(1).toList() }
             while (broker.clients.none { it.clientId == "ws-b" && it.subs.isNotEmpty() }) delay(10)
-            val big = "x".repeat(20_000)                                        // độ dài 3 byte, nhiều khung
+            val big = "x".repeat(20_000)                                        // 3-byte length, many frames
             a.publish("cam/session/s1", big, qos = 1)
             assertEquals(big, got.await().single().text)
             assertEquals(listOf("mqtt", "mqtt"), protocols.toList())

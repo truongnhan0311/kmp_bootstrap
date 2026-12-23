@@ -32,23 +32,23 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** Thời gian tối đa chờ một kết nối đóng (xem `shut`). */
+/** The longest wait for a connection to close (see `shut`). */
 private val CLOSE_LIMIT = 1.seconds
 
 /*
- * Client MQTT 3.1.1 tự giữ kết nối:
- *   - start() rồi để đó: rớt mạng, broker khởi động lại, mật khẩu hết hạn… đều tự nối lại, giãn cách 1s, 2s, 4s… tối đa 30s (±20%).
- *   - Mật khẩu là HÀM, gọi lại MỖI lần nối (mật khẩu thiết bị kiểu Tuya có hạn 5 phút; vé phiên chỉ dùng một lần).
- *   - subscribe(filter) trả Flow: đang có người nghe thì broker đăng ký, nối lại thì đăng ký lại, ngừng nghe thì huỷ đăng ký.
- *   - publish QoS 1 treo tới khi broker xác nhận; rớt mạng giữa chừng thì gửi lại (cờ DUP) sau khi nối lại → "ít nhất một lần".
- *     Bên nhận phải chống trùng (appkit-iot DuplicateFilter).
- *   - stop() gửi DISCONNECT nên broker KHÔNG phát Last Will; rớt mạng thật thì broker phát.
- * Không có QoS 2, không giữ phiên giữa các lần nối (cleanSession = true là mặc định và là cách dùng được kiểm).
+ * An MQTT 3.1.1 client that keeps itself connected:
+ *   - start() and leave it: network drops, broker restarts, expired passwords… all reconnect, backing off 1s, 2s, 4s… up to 30s (±20%).
+ *   - The password is a FUNCTION, called on EVERY connect (Tuya-style device passwords expire in 5 minutes; session tickets are single use).
+ *   - subscribe(filter) returns a Flow: subscribed at the broker while someone listens, resubscribed after reconnect, unsubscribed when listening stops.
+ *   - QoS 1 publish suspends until the broker acknowledges; if the link drops midway it is resent (DUP flag) after reconnecting → "at least once".
+ *     Receivers must de-duplicate (appkit-iot DuplicateFilter).
+ *   - stop() sends DISCONNECT, so the broker does NOT publish the Last Will; a real network loss makes it publish.
+ * No QoS 2, no session kept between connections (cleanSession = true is the default and the tested mode).
  */
 data class MqttOptions(
     val clientId: String,
     val username: String? = null,
-    /** Gọi lại mỗi lần nối. Không bao giờ ghi log. */
+    /** Called on every connect. Never logged. */
     val password: (suspend () -> String?)? = null,
     val keepAlive: Duration = 30.seconds,
     val cleanSession: Boolean = true,
@@ -69,20 +69,20 @@ class MqttMessage(val topic: String, val payload: ByteArray, val qos: Int, val r
     override fun toString() = "MqttMessage($topic, ${payload.size} bytes, qos=$qos, retain=$retain)"
 }
 
-/** Vì sao kết nối hỏng. [code] là mã CONNACK khi broker từ chối (4 = sai tên/mật khẩu, 5 = không được phép). */
+/** Why the connection failed. [code] is the CONNACK code when the broker refused (4 = bad user/password, 5 = not authorized). */
 class MqttError(val kind: Kind, message: String, val code: Int? = null) : Exception(message) {
     enum class Kind { Network, Refused, Protocol, Timeout }
     val badCredentials: Boolean get() = kind == Kind.Refused && (code == 4 || code == 5)
 }
 
-/** Gọi publish/stop khi client đã dừng, hoặc publish QoS 0 khi đang mất kết nối. */
+/** publish/stop called after the client stopped, or a QoS 0 publish while disconnected. */
 class MqttNotConnectedException(message: String) : Exception(message)
 
 sealed interface MqttState {
     data object Idle : MqttState
     data class Connecting(val attempt: Int) : MqttState
     data object Connected : MqttState
-    /** Đang chờ nối lại sau [lastError]; [attempt] lần thất bại liên tiếp. */
+    /** Waiting to reconnect after [lastError]; [attempt] consecutive failures. */
     data class Waiting(val attempt: Int, val retryIn: Duration, val lastError: MqttError) : MqttState
     data object Stopped : MqttState
 }
@@ -97,9 +97,9 @@ class MqttClient(
     val state: StateFlow<MqttState> = _state.asStateFlow()
 
     private val incoming = MutableSharedFlow<MqttMessage>(extraBufferCapacity = 256)
-    private val lock = Mutex()                      // giữ các bảng dưới đây
-    private var transport: MqttTransport? = null   // đã nối xong (sau CONNACK): dùng để gửi
-    private var opening: MqttTransport? = null     // đang mở/chờ CONNACK: chỉ để stop() đóng được
+    private val lock = Mutex()                      // guards the tables below
+    private var transport: MqttTransport? = null   // fully connected (after CONNACK): used for sending
+    private var opening: MqttTransport? = null     // opening/waiting for CONNACK: only so stop() can close it
     private val subscriptions = LinkedHashMap<String, Sub>()
     private val pending = LinkedHashMap<Int, Pending>()
     private var nextId = 0
@@ -109,22 +109,22 @@ class MqttClient(
     private class Sub(val qos: Int, var listeners: Int)
     private class Pending(val packet: MqttPacket.Publish, val done: CompletableDeferred<Unit>)
 
-    /** Bắt đầu nối (và tự nối lại). Gọi nhiều lần không sao. */
+    /** Starts connecting (and reconnecting). Calling it again is harmless. */
     fun start() {
         if (loop != null) return
         loop = scope.launch { run() }
     }
 
-    /** Ngắt có chủ đích: gửi DISCONNECT (broker không phát Last Will), huỷ mọi publish đang chờ. Client không dùng lại được. */
+    /** Deliberate disconnect: sends DISCONNECT (the broker does not publish the Last Will), cancels pending publishes. The client cannot be reused. */
     suspend fun stop() {
         stopped = true
         val (t, half) = lock.withLock { transport to opening }
         if (t != null) {
-            // Có hạn: kết nối chết nửa vời thì một lệnh gửi khác có thể đang giữ khoá ghi mãi (stop() từng treo theo).
+            // Time-limited: on a half-dead connection another send may hold the write lock forever (stop() used to hang with it).
             runCatching { withTimeoutOrNull(1.seconds) { t.send(MqttCodec.encode(MqttPacket.Disconnect)) } }
-            t.shut()   // lệnh đọc đang chặn (TCP) chỉ thoát khi kết nối đóng; huỷ coroutine thôi là không đủ
+            t.shut()   // a blocking read (TCP) only exits when the connection closes; cancelling the coroutine is not enough
         }
-        half?.shut()   // đang chờ CONNACK: đóng luôn, khỏi chờ hết connectTimeout
+        half?.shut()   // waiting for CONNACK: close it now instead of waiting for connectTimeout
         loop?.cancel(); loop?.join()
         lock.withLock {
             pending.values.forEach { it.done.completeExceptionally(MqttNotConnectedException("client stopped")) }
@@ -133,15 +133,15 @@ class MqttClient(
         _state.value = MqttState.Stopped
     }
 
-    /** Chờ tới khi nối xong (hoặc hết [timeout] → TimeoutCancellationException). */
+    /** Waits until connected (or [timeout] → TimeoutCancellationException). */
     suspend fun awaitConnected(timeout: Duration = 30.seconds) {
         withTimeout(timeout) { state.first { it == MqttState.Connected || it == MqttState.Stopped } }
         if (state.value == MqttState.Stopped) throw MqttNotConnectedException("client stopped")
     }
 
     /**
-     * QoS 0: gửi ngay nếu đang nối, không thì ném [MqttNotConnectedException].
-     * QoS 1: treo tới khi broker xác nhận, kể cả qua các lần nối lại; huỷ coroutine gọi thì thôi chờ (tin có thể đã đi).
+     * QoS 0: sent at once if connected, otherwise throws [MqttNotConnectedException].
+     * QoS 1: suspends until the broker acknowledges, across reconnects; cancelling the caller stops waiting (the message may already be out).
      */
     suspend fun publish(topic: String, payload: ByteArray, qos: Int = 1, retain: Boolean = false) {
         require(qos in 0..1) { "qos must be 0 or 1" }
@@ -156,7 +156,7 @@ class MqttClient(
             val id = newId()
             Pending(MqttPacket.Publish(topic, payload, 1, retain, false, id), CompletableDeferred()).also { pending[id] = it } to transport
         }
-        if (t != null) runCatching { t.send(MqttCodec.encode(entry.packet)) }   // lỗi: sẽ gửi lại khi nối lại
+        if (t != null) runCatching { t.send(MqttCodec.encode(entry.packet)) }   // on error: resent after reconnecting
         try {
             entry.done.await()
         } finally {
@@ -168,8 +168,8 @@ class MqttClient(
         publish(topic, text.encodeToByteArray(), qos, retain)
 
     /**
-     * Tin đến khớp [filter]. Broker được đăng ký khi Flow bắt đầu được thu và huỷ khi người thu cuối cùng dừng.
-     * Nhiều nơi nghe cùng filter chỉ tạo một đăng ký.
+     * Incoming messages matching [filter]. Subscribed at the broker when the Flow starts being collected, unsubscribed when the last collector stops.
+     * Several listeners on the same filter share one subscription.
      */
     fun subscribe(filter: String, qos: Int = 1): Flow<MqttMessage> {
         require(MqttTopic.isValidFilter(filter)) { "invalid topic filter: $filter" }
@@ -180,7 +180,7 @@ class MqttClient(
             .filter { MqttTopic.matches(filter, it.topic) }
     }
 
-    // ---------------------------------------------------------------- nội bộ
+    // ---------------------------------------------------------------- internals
 
     private fun newId(): Int { nextId = nextId % 65535 + 1; while (pending.containsKey(nextId)) nextId = nextId % 65535 + 1; return nextId }
 
@@ -229,7 +229,7 @@ class MqttClient(
         }
     }
 
-    /** Một lần nối: mở, CONNECT, đăng ký lại, gửi lại QoS 1 dở, rồi đọc tới khi hỏng. */
+    /** One connection: open, CONNECT, resubscribe, resend pending QoS 1, then read until it breaks. */
     private suspend fun session(onConnected: () -> Unit) {
         val t = try {
             SerialTransport(withTimeout(options.connectTimeout) { connector.connect() })
@@ -263,15 +263,15 @@ class MqttClient(
             val clock = TimeSource.Monotonic
             var lastIn = clock.markNow()
             var lastOut = clock.markNow()
-            // Lần nối kết thúc khi MỘT trong các việc dưới đây hỏng; vòng nối lại KHÔNG chờ các việc còn lại dừng hẳn. Lệnh gửi của nền
-            // tảng có thể không nghe lệnh huỷ (iPhone camera của Recam 2026-12-19, kit 0.2.3: bộ canh đã đóng kết nối nhưng lần nối
-            // chờ PINGREQ treo mãi, đứng ở Connected 39 giờ, không có cả dòng "disconnected"). Việc kẹt bị huỷ rồi bỏ mặc.
+            // The connection ends when ONE of the tasks below fails; the reconnect loop does NOT wait for the others to stop. A platform send
+            // may ignore cancellation (Recam iPhone camera 2026-12-19, kit 0.2.3: the watchdog had closed the link but the connection
+            // waited forever on a stuck PINGREQ, sitting at Connected for 39 hours without even a "disconnected" line). Stuck tasks are cancelled and left behind.
             val ended = CompletableDeferred<Throwable>()
             val tasks = Job()
             val conn = CoroutineScope(currentCoroutineContext().minusKey(Job) + tasks)
             val step = (options.keepAlive / 4).coerceAtLeast(100.milliseconds)
-            // Canh im lặng RIÊNG, không bao giờ lấy khoá ghi: kết nối chết nửa vời làm lệnh gửi treo (publish của app đang giữ
-            // khoá, hay chính PINGREQ). Đóng kết nối gỡ được lệnh gửi/đọc biết nghe lời; lệnh không nghe lời thì bỏ mặc (ở trên).
+            // A SEPARATE silence watchdog that never takes the write lock: a half-dead connection makes sends hang (an app publish holding
+            // the lock, or the PINGREQ itself). Closing the connection releases sends/reads that obey; those that do not are left behind (above).
             conn.launch {
                 while (true) {
                     delay(step)
@@ -310,7 +310,7 @@ class MqttClient(
                 ended.await()
             } finally {
                 tasks.cancel()
-                // Không join: một việc không chịu dừng sẽ giữ lần nối này mãi. Chỉ ghi lại để biết nó có xảy ra trên máy thật.
+                // No join: a task that refuses to stop would hold this connection forever. Only logged, to learn whether it happens on real devices.
                 scope.launch {
                     if (withTimeoutOrNull(5.seconds) { tasks.join() } == null) AppLog.w("mqtt", "tasks of a closed connection still running after 5s (${options.clientId})")
                 }
@@ -325,26 +325,26 @@ class MqttClient(
     }
 
     /**
-     * Lỗi của một việc trong lần nối. Huỷ tới TRƯỚC khi lần nối kết thúc là do kết nối (Ktor huỷ phiên WebSocket khi nó chết),
-     * không phải do ai dừng client: đổi thành lỗi mạng, không thì vòng nối lại tưởng mình bị huỷ và dừng hẳn.
+     * A task failure inside a connection. A cancellation arriving BEFORE the connection ends comes from the link (Ktor cancels a dead WebSocket session),
+     * not from someone stopping the client: turn it into a network error, otherwise the reconnect loop thinks it was cancelled and stops for good.
      */
     private fun lost(e: Throwable): Throwable =
         if (e is CancellationException) MqttError(MqttError.Kind.Network, "connection cancelled: ${e.message}") else e
 
     /**
-     * Đóng có hạn, không bao giờ treo người gọi: close() của WebSocket gửi khung Close qua chính kết nối đã chết và chờ mãi.
-     * Bộ canh im lặng từng kẹt ở đây nên không bao giờ báo lỗi (camera iPhone của Recam đứng ở Connected 18 giờ, 2026-12-17).
+     * A time-limited close that never hangs the caller: a WebSocket close() sends a Close frame over the dead link and waits forever.
+     * The silence watchdog used to get stuck here and never report an error (a Recam iPhone camera sat at Connected for 18 hours, 2026-12-17).
      */
     private suspend fun MqttTransport.shut() {
         withContext(NonCancellable) { withTimeoutOrNull(CLOSE_LIMIT) { runCatching { close() } } }
     }
 
-    /** Như withTimeout nhưng ĐÓNG kết nối khi hết giờ: lệnh đọc chặn luồng (socket TCP) không huỷ được bằng cách khác. */
+    /** Like withTimeout but CLOSES the connection on timeout: a blocking read (TCP socket) cannot be cancelled any other way. */
     private suspend fun <T> closingAfter(t: MqttTransport, limit: Duration, what: String, block: suspend () -> T): T = coroutineScope {
         var fired = false
         val watchdog = launch {
             delay(limit); fired = true; t.shut()
-            throw MqttError(MqttError.Kind.Timeout, what)   // close() không gỡ được lệnh đọc (WebSocket chết): huỷ cả khối
+            throw MqttError(MqttError.Kind.Timeout, what)   // close() did not release the read (dead WebSocket): cancel the whole block
         }
         try {
             block()

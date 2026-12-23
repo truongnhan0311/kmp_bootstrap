@@ -1,13 +1,13 @@
 package kmp.bootstrap.appkit.mqtt
 
 /*
- * Gói MQTT 3.1.1 (OASIS, 2014) — chỉ những gói một client cần: CONNECT/CONNACK, PUBLISH/PUBACK (QoS 0 và 1),
- * SUBSCRIBE/SUBACK, UNSUBSCRIBE/UNSUBACK, PINGREQ/PINGRESP, DISCONNECT. Không có QoS 2.
- * Bộ giải mã nhận byte theo từng mẩu bất kỳ (WebSocket/TCP có thể cắt hay gộp gói) và trả từng gói khi đủ.
+ * MQTT 3.1.1 packets (OASIS, 2014) — only what a client needs: CONNECT/CONNACK, PUBLISH/PUBACK (QoS 0 and 1),
+ * SUBSCRIBE/SUBACK, UNSUBSCRIBE/UNSUBACK, PINGREQ/PINGRESP, DISCONNECT. No QoS 2.
+ * The decoder takes bytes in arbitrary chunks (WebSocket/TCP may split or merge packets) and returns each packet once complete.
  */
 class MqttProtocolException(message: String) : Exception(message)
 
-/** Lời trăng trối: broker gửi thay khi client rớt mạng mà không kịp DISCONNECT (vd hiện diện "offline"). */
+/** The Last Will: published by the broker when a client drops without a DISCONNECT (e.g. presence "offline"). */
 class MqttWill(val topic: String, val payload: ByteArray, val qos: Int = 1, val retain: Boolean = true) {
     init { require(qos in 0..1) { "will qos must be 0 or 1" } }
     override fun equals(other: Any?) = other is MqttWill && topic == other.topic && payload.contentEquals(other.payload) && qos == other.qos && retain == other.retain
@@ -49,7 +49,7 @@ sealed interface MqttPacket {
 }
 
 object MqttCodec {
-    /** Độ dài tối đa của phần sau đầu gói mà bộ giải mã chấp nhận (chống gói khổng lồ). Giới hạn của chuẩn là 268.435.455. */
+    /** The longest remaining length the decoder accepts (protection against huge packets). The standard's limit is 268,435,455. */
     const val DEFAULT_MAX_PACKET = 1 shl 20
 
     fun encode(p: MqttPacket): ByteArray {
@@ -88,13 +88,13 @@ object MqttCodec {
         return out.toByteArray()
     }
 
-    /** Giải mã luồng byte. Không an toàn cho nhiều luồng cùng lúc: mỗi kết nối một bộ. */
+    /** Decodes a byte stream. Not thread-safe: one decoder per connection. */
     class Decoder(private val maxPacket: Int = DEFAULT_MAX_PACKET) {
         private var buf = ByteArray(0)
 
         fun feed(bytes: ByteArray) { buf += bytes }
 
-        /** Gói kế tiếp, hoặc `null` nếu chưa đủ byte. Dữ liệu sai chuẩn → [MqttProtocolException]. */
+        /** The next packet, or `null` if there are not enough bytes yet. Invalid data → [MqttProtocolException]. */
         fun next(): MqttPacket? {
             if (buf.isEmpty()) return null
             var len = 0; var mul = 1; var i = 1
@@ -179,7 +179,7 @@ object MqttCodec {
     }
 }
 
-/** So khớp chủ đề với bộ lọc MQTT (`+` một tầng, `#` mọi tầng còn lại). Chủ đề bắt đầu bằng `$` không khớp ký tự đại diện ở tầng đầu. */
+/** Matches a topic against an MQTT filter (`+` one level, `#` all remaining levels). Topics starting with `$` do not match wildcards at the first level. */
 object MqttTopic {
     fun matches(filter: String, topic: String): Boolean {
         if (topic.startsWith("$") && (filter.startsWith("+") || filter.startsWith("#"))) return false
@@ -194,7 +194,7 @@ object MqttTopic {
         return f.size == t.size
     }
 
-    /** Bộ lọc hợp lệ: không rỗng, `#` chỉ đứng một mình ở tầng cuối, `+` đứng một mình trong tầng. */
+    /** A valid filter: not empty, `#` alone in the last level only, `+` alone within its level. */
     fun isValidFilter(filter: String): Boolean {
         if (filter.isEmpty()) return false
         val parts = filter.split('/')

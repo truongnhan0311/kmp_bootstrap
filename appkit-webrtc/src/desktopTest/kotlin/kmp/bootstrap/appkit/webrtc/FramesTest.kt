@@ -67,22 +67,22 @@ class FramesTest {
     }
 
     @Test fun decodeJpegAcceptsOnlyJpegBase64() {
-        // FF D8 FF E0 = đầu tệp JPEG; base64 viết bằng tay để không dùng chính hàm cần kiểm.
+        // FF D8 FF E0 = JPEG file start; base64 written by hand so the function under test is not used to build it.
         assertContentEquals(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()), decodeJpeg("/9j/4A=="))
         assertNull(decodeJpeg(null))
         assertNull(decodeJpeg(""))
         assertNull(decodeJpeg("not base64!"))
-        assertNull(decodeJpeg("iVBORw=="))     // PNG, không phải JPEG
-        assertNull(decodeJpeg("/9g="))         // chỉ 2 byte
+        assertNull(decodeJpeg("iVBORw=="))     // PNG, not JPEG
+        assertNull(decodeJpeg("/9g="))         // only 2 bytes
     }
 
     @Test fun decodeLumaNeedsExactSize() {
-        // "AAEC/w==" = 00 01 02 FF (viết tay).
+        // "AAEC/w==" = 00 01 02 FF (written by hand).
         assertContentEquals(byteArrayOf(0, 1, 2, -1), decodeLuma("AAEC/w==", 2, 2))
-        assertNull(decodeLuma("AAEC/w==", 3, 2))   // thiếu byte
-        assertNull(decodeLuma("AAEC/w==", 1, 2))   // thừa byte
+        assertNull(decodeLuma("AAEC/w==", 3, 2))   // missing bytes
+        assertNull(decodeLuma("AAEC/w==", 1, 2))   // extra bytes
         assertNull(decodeLuma("AAEC/w==", 0, 4))
-        assertNull(decodeLuma("AAEC/w==", -2, -2))  // tích = 4 nhưng cạnh âm
+        assertNull(decodeLuma("AAEC/w==", -2, -2))  // product = 4 but negative sides
         assertNull(decodeLuma("not base64!", 2, 2))
     }
 }

@@ -13,7 +13,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** Thời gian ẢO (runTest): các hạn 10–20 giây chạy tức thì và đo được chính xác. */
+/** VIRTUAL time (runTest): the 10–20 second limits run instantly and are measured exactly. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallSessionTest {
     private class Call(val caller: CallSession, val callee: CallSession, val viewer: FakePeer, val camera: FakePeer,
@@ -37,15 +37,15 @@ class CallSessionTest {
         val c = call()
         c.caller.state.first { it == CallState.Connected }
         c.callee.state.first { it == CallState.Connected }
-        assertIs<SignalMessage.Description>(c.toCamera.sent.first(), "offer đi trước mọi candidate")
-        assertIs<SignalMessage.Description>(c.toViewer.sent.first(), "answer đi trước mọi candidate")
-        assertTrue(c.toCamera.sent.any { it is SignalMessage.Candidate && it.candidate.isEnd }, "báo hết candidate")
+        assertIs<SignalMessage.Description>(c.toCamera.sent.first(), "the offer goes before any candidate")
+        assertIs<SignalMessage.Description>(c.toViewer.sent.first(), "the answer goes before any candidate")
+        assertTrue(c.toCamera.sent.any { it is SignalMessage.Candidate && it.candidate.isEnd }, "end of candidates reported")
         assertEquals(listOf("createOffer(restart=false)", "setLocal(Offer)", "setRemote(Answer)"), c.viewer.log.filterNot { it == "addIce" })
-        assertEquals(0.seconds, c.caller.setupTime)                                  // peer giả nối ngay, thời gian ảo
+        assertEquals(0.seconds, c.caller.setupTime)                                  // fake peers connect at once, virtual time
     }
 
     @Test fun slowSignalingStillSendsTheDescriptionFirst() = runTest {
-        // Gửi offer/answer mất 500 ms: trong lúc đó peer đã phát candidate. Chúng phải đợi, không được chen lên trước.
+        // Sending offer/answer takes 500 ms: meanwhile the peer emits candidates. They must wait, never jumping ahead.
         val net = FakeNetwork()
         val (v, c) = FakeSignaling.pair()
         listOf(v, c).forEach { s -> s.beforeSend = { if (it is SignalMessage.Description) kotlinx.coroutines.delay(500) } }
@@ -57,7 +57,7 @@ class CallSessionTest {
     }
 
     @Test fun candidatesArrivingBeforeTheOfferAreHeld() = runTest {
-        // Mạng đảo thứ tự: giữ offer lại, cho các candidate đi trước. Peer giả ném lỗi nếu nhận candidate trước SDP.
+        // The network reorders: hold the offer back and let candidates go first. The fake peer throws on candidates before the SDP.
         var held: SignalMessage? = null
         val c = call(startCallee = false)
         c.toCamera.route = { m ->
@@ -69,7 +69,7 @@ class CallSessionTest {
         }
         c.callee.start()
         c.callee.state.first { it == CallState.Connected }
-        assertEquals("setRemote(Offer)", c.camera.log.first(), "candidate sớm được giữ, không đưa vào peer trước SDP")
+        assertEquals("setRemote(Offer)", c.camera.log.first(), "early candidates are held, not given to the peer before the SDP")
     }
 
     @Test fun noAnswerEndsAfterTenSeconds() = runTest {
@@ -97,7 +97,7 @@ class CallSessionTest {
         val net = FakeNetwork()
         val c = call(net, viewer = FakePeer(net), startCallee = true)
         c.caller.state.first { it == CallState.Connected }
-        // bên gọi giả mạo/hỏng: offer không có fingerprint
+        // a forged/broken caller: an offer without a fingerprint
         val (_, cam) = FakeSignaling.pair()
         val callee = CallSession(CallRole.Callee, FakePeer(net), cam, backgroundScope).apply { start() }
         cam.inject(SignalMessage.Description(SessionDescription(SdpType.Offer, "v=0\r\na=ice-ufrag:g1\r\n")))
@@ -110,7 +110,7 @@ class CallSessionTest {
         val c = call(net, camera = FakePeer(net, withFingerprint = false))
         assertEquals(CallEnd.InsecureSdp, (c.caller.state.first { it is CallState.Ended } as CallState.Ended).reason)
         assertEquals(CallEnd.RemoteHangup, (c.callee.state.first { it is CallState.Ended } as CallState.Ended).reason)
-        assertTrue(c.viewer.log.none { it.startsWith("setRemote") }, "answer không an toàn không được đưa vào peer")
+        assertTrue(c.viewer.log.none { it.startsWith("setRemote") }, "an insecure answer is never applied to the peer")
     }
 
     @Test fun ownOfferWithoutDtlsIsNeverSent() = runTest {
@@ -125,7 +125,7 @@ class CallSessionTest {
         val c = call(restarts = restarts)
         c.caller.state.first { it == CallState.Connected }
         c.viewer.emitState(PeerState.Disconnected); runCurrent()
-        advanceTimeBy(2_000); c.viewer.emitState(PeerState.Connected); runCurrent()   // tự lành trong 3 giây
+        advanceTimeBy(2_000); c.viewer.emitState(PeerState.Connected); runCurrent()   // heals within 3 seconds
         advanceTimeBy(10_000); runCurrent()
         assertEquals(CallState.Connected, c.caller.state.value)
         assertEquals(1, offers(c.toCamera).size); assertTrue(restarts.isEmpty())
@@ -135,11 +135,11 @@ class CallSessionTest {
         val restarts = mutableListOf<Int>()
         val c = call(restarts = restarts)
         c.caller.state.first { it == CallState.Connected }
-        c.viewer.emitState(PeerState.Failed); c.camera.emitState(PeerState.Failed)        // đổi Wi-Fi → 4G
+        c.viewer.emitState(PeerState.Failed); c.camera.emitState(PeerState.Failed)        // Wi-Fi → 4G switch
         c.caller.state.first { it == CallState.Reconnecting(1) }
         c.caller.state.first { it == CallState.Connected }
         c.callee.state.first { it == CallState.Connected }
-        assertEquals(1, restarts.size, "xin lại TURN trước khi restart")
+        assertEquals(1, restarts.size, "fresh TURN fetched before the restart")
         assertEquals(listOf(false, true), offers(c.toCamera).map { Regex("g(\\d+)").find(it.description.sdp)!!.groupValues[1] != "1" })
         assertTrue("createOffer(restart=true)" in c.viewer.log)
     }
@@ -165,7 +165,7 @@ class CallSessionTest {
         assertTrue(c.viewer.closed && c.camera.closed)
     }
 
-    // Ai thấy Ended (vd mở lại camera để xem trước) phải thấy peer đã nhả camera: đóng peer TRƯỚC khi báo Ended.
+    // Whoever sees Ended (e.g. reopening the camera for a preview) must find the camera released: close the peer BEFORE reporting Ended.
     @Test fun thePeerIsClosedBeforeEndedIsSeen() = runTest {
         val c = call()
         c.caller.state.first { it == CallState.Connected }

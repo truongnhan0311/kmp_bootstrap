@@ -24,11 +24,11 @@ import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 
 /*
- * MỘT camera cho cả app: mọi peer gửi camera (mỗi người xem một peer, cộng peer xem trước / phát hiện chuyển động) dùng chung
- * capturer và VideoTrack này. Android chỉ cho một nơi mở camera: mở lần hai thì lần đầu bị cướp (hình người xem trước đứng).
- * Đếm tham chiếu: peer cuối cùng trả thì tắt camera.
+ * ONE camera for the whole app: every camera-sending peer (one per viewer, plus the preview / motion-detection peer) shares
+ * this capturer and VideoTrack. Android lets only one place open the camera: opening it twice steals it from the first (the first viewer's picture freezes).
+ * Reference counted: the last peer to release it turns the camera off.
  *
- * Trên cùng luồng khung hình còn có: xoay/phóng to, vòi độ sáng (phát hiện chuyển động), chụp JPEG, ghi MP4.
+ * The same frame stream also feeds: rotation/zoom, the luma tap (motion detection), JPEG snapshots, MP4 recording.
  */
 internal class SharedCamera(private val rtc: AndroidRtc, spec: PeerMedia.SendCamera) {
     private val capturer: CameraVideoCapturer
@@ -88,7 +88,7 @@ internal class SharedCamera(private val rtc: AndroidRtc, spec: PeerMedia.SendCam
         work.shutdown()
     }
 
-    /** Xoay (đổi nhãn) và phóng to (cắt giữa rồi co về cỡ cũ, làm trên GPU) mỗi khung; rồi cho các vòi xem khung đã chỉnh. */
+    /** Rotates (changes the tag) and zooms (crops the center, scales back, on the GPU) every frame; then lets the taps see the adjusted frame. */
     private inner class Adjust(private val next: CapturerObserver) : CapturerObserver {
         override fun onCapturerStarted(success: Boolean) = next.onCapturerStarted(success)
         override fun onCapturerStopped() = next.onCapturerStopped()
@@ -106,7 +106,7 @@ internal class SharedCamera(private val rtc: AndroidRtc, spec: PeerMedia.SendCam
         }
     }
 
-    /** Chạy trên luồng camera (khung texture chỉ đọc được ở đây): việc nặng (nén) đẩy sang luồng [work]. */
+    /** Runs on the camera thread (texture frames are only readable here): heavy work (compression) goes to the [work] thread. */
     private fun taps(frame: VideoFrame) {
         val buf = frame.buffer
         tap?.let { t ->
@@ -156,8 +156,8 @@ internal class SharedCamera(private val rtc: AndroidRtc, spec: PeerMedia.SendCam
 }
 
 /**
- * Ghi MP4 H.264 (không tiếng) từ khung I420, 15 khung/giây, ~1,2 Mbit/s (15 giây ≈ 2,3 MB). Mã hoá trên luồng riêng; hàng đợi
- * ngắn, đầy thì bỏ khung (không làm chậm luồng camera). [onDone] gọi đúng một lần.
+ * Records H.264 MP4 (no audio) from I420 frames, 15 fps, ~1.2 Mbit/s (15 seconds ≈ 2.3 MB). Encoding runs on its own thread; the queue
+ * is short and drops frames when full (never slowing the camera thread). [onDone] is called exactly once.
  */
 internal class Mp4Recorder(private val file: File, private val maxMs: Long, private val rotation: Int, private val onDone: (Boolean) -> Unit) {
     private val pacer = FramePacer(66)
@@ -173,7 +173,7 @@ internal class Mp4Recorder(private val file: File, private val maxMs: Long, priv
     private var width = 0; private var height = 0
 
     init {
-        // Camera ngừng gửi khung (máy ngủ, đổi camera): vẫn kết thúc đúng hạn.
+        // The camera stopped sending frames (device asleep, camera switched): still finishes on time.
         thread.schedule({ stopping = true; finish(frames > 0) }, maxMs + 1500, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
@@ -209,7 +209,7 @@ internal class Mp4Recorder(private val file: File, private val maxMs: Long, priv
             file.parentFile?.mkdirs()
             muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply { setOrientationHint(rotation) }
         }
-        if (b.width != width || b.height != height) return   // đổi chất lượng giữa chừng: bỏ khung khác cỡ
+        if (b.width != width || b.height != height) return   // quality changed midway: drop frames of another size
         val ptsUs = (ts - firstNs) / 1000
         if (ptsUs > maxMs * 1000) { stopping = true; finish(frames > 0); return }
         val c = codec!!

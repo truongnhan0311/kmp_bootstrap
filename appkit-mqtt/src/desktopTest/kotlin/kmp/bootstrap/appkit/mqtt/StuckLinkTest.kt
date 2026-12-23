@@ -17,19 +17,19 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Kết nối chết nửa vời (Recam, iPhone camera 2026-12-15): Wi-Fi chập, gói không đi mà mạng không báo lỗi, nên LỆNH GỬI treo
- * (publish của app đang giữ khoá ghi) và lệnh đọc chờ mãi. Trước đây bộ đếm keepalive cũng phải lấy khoá ghi để gửi PINGREQ nên
- * kẹt theo: client đứng ở Connected 7,5 giờ, không báo gì, không nối lại. Phải: phát hiện broker im lặng, đóng, nối lại.
+ * A half-dead connection (Recam, iPhone camera 2026-12-15): flaky Wi-Fi, packets do not flow but the network reports no error, so a SEND hangs
+ * (an app publish holding the write lock) and reads wait forever. The keepalive counter used to need the write lock to send PINGREQ, so
+ * it hung too: the client sat at Connected for 7.5 hours, reporting nothing, never reconnecting. Required: detect the silent broker, close, reconnect.
  */
 class StuckLinkTest {
-    /** Lần nối đầu: CONNECT đi được, sau đó mọi lệnh gửi treo tới khi kết nối bị đóng; broker không gửi gì nữa. Lần sau: bình thường. */
+    /** First connection: CONNECT goes out, then every send hangs until the connection closes; the broker sends nothing more. Later: normal. */
     private class Link(private val stuck: Boolean, private val closeHangs: Boolean = false, private val deaf: Boolean = false) : MqttTransport {
         private val closed = CompletableDeferred<Unit>()
         private var acked = false
         private var sends = 0
         override suspend fun send(bytes: ByteArray) {
             if (stuck && sends++ >= 1) {
-                // Lệnh gửi của nền tảng không nghe lệnh huỷ, đóng kết nối cũng không gỡ được (nó không bao giờ trả về).
+                // A platform send that ignores cancellation, and closing the connection does not release it either (it never returns).
                 if (deaf) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { CompletableDeferred<Unit>().await() }
                 closed.await(); throw java.io.IOException("closed")
             }
@@ -39,7 +39,7 @@ class StuckLinkTest {
             closed.await(); throw java.io.IOException("closed")
         }
         override suspend fun close() {
-            // WebSocket (iOS, Ktor): close() gửi khung Close qua chính kết nối chết nên treo mãi; đọc/gửi chỉ thoát khi bị huỷ.
+            // WebSocket (iOS, Ktor): close() sends a Close frame over the dead link and hangs forever; reads/sends exit only when cancelled.
             if (stuck && closeHangs) kotlinx.coroutines.awaitCancellation()
             closed.complete(Unit)
         }
@@ -48,15 +48,15 @@ class StuckLinkTest {
     @Test fun aStuckSendDoesNotHideADeadLink() = deadLinkIsReplaced(closeHangs = false)
 
     /**
-     * Recam, iPhone camera 2026-12-17: sau bản sửa trên, camera vẫn đứng ở Connected 18 giờ. Bộ canh thấy broker im lặng rồi gọi
-     * close() của WebSocket, và close() treo (gửi khung Close qua kết nối chết): bộ canh kẹt luôn, không bao giờ báo lỗi.
+     * Recam, iPhone camera 2026-12-17: after the fix above the camera still sat at Connected for 18 hours. The watchdog saw a silent broker and called
+     * the WebSocket close(), and close() hung (sending a Close frame over the dead link): the watchdog got stuck and never reported an error.
      */
     @Test fun aCloseThatHangsDoesNotHideADeadLink() = deadLinkIsReplaced(closeHangs = true)
 
     /**
-     * Recam, iPhone camera 2026-12-19, kit 0.2.3: kết nối thiết bị chết 39 giờ mà KHÔNG có cả dòng "disconnected". Bộ canh phát
-     * hiện và đóng kết nối, nhưng lần nối chờ mọi việc con của nó dừng hẳn; một lệnh gửi (PINGREQ) không chịu dừng làm vòng nối
-     * lại đứng mãi ở Connected. Phát hiện kết nối chết thì nối lại ngay, bỏ mặc việc con đang kẹt.
+     * Recam, iPhone camera 2026-12-19, kit 0.2.3: the device link was dead for 39 hours WITHOUT even a "disconnected" line. The watchdog
+     * detected it and closed the link, but the connection waited for all its child tasks to stop; a send (PINGREQ) that refused to stop kept the
+     * reconnect loop at Connected forever. A dead link must reconnect at once, leaving stuck child tasks behind.
      */
     @Test fun aSendThatIgnoresCancellationDoesNotHideADeadLink() = deadLinkIsReplaced(closeHangs = true, deaf = true)
 

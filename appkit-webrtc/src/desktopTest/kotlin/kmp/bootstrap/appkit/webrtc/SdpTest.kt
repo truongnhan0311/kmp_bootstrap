@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Offer dạng Chrome tạo ra (rút gọn): video VP8, VP9, hai biến thể H.264 kèm RTX, rồi audio Opus. */
+/** A Chrome-style offer (trimmed): video VP8, VP9, two H.264 variants with RTX, then Opus audio. */
 private val CHROME_OFFER = listOf(
     "v=0", "o=- 4611731400430051336 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0 1",
     "m=video 9 UDP/TLS/RTP/SAVPF 96 97 98 99 100 101 102 103",
@@ -34,7 +34,7 @@ class SdpTest {
 
     @Test fun fingerprintAndSetup() {
         assertTrue(Sdp.hasDtlsFingerprint(CHROME_OFFER)); assertEquals("actpass", Sdp.setupRole(CHROME_OFFER))
-        assertFalse(Sdp.hasDtlsFingerprint("v=0\r\na=fingerprint:\r\n"), "fingerprint rỗng không tính")
+        assertFalse(Sdp.hasDtlsFingerprint("v=0\r\na=fingerprint:\r\n"), "an empty fingerprint does not count")
         assertFalse(Sdp.hasDtlsFingerprint("v=0\na=setup:actpass\n"))
         assertNull(Sdp.setupRole("v=0\r\n"))
     }
@@ -42,13 +42,13 @@ class SdpTest {
     @Test fun preferConstrainedBaselineH264WithItsRtx() {
         val out = Sdp.preferCodec(CHROME_OFFER, "H264") { "profile-level-id=42e01f" in it }
         assertEquals("m=video 9 UDP/TLS/RTP/SAVPF 102 103 96 97 98 99 100 101", mLine(out, "video"))
-        assertEquals("m=audio 9 UDP/TLS/RTP/SAVPF 111", mLine(out, "audio"), "phần audio giữ nguyên")
-        assertEquals(CHROME_OFFER.lines().size, out.lines().size, "không thêm/bớt dòng nào")
-        assertTrue(out.contains("\r\n") && !out.replace("\r\n", "").contains("\n"), "giữ xuống dòng \\r\\n")
+        assertEquals("m=audio 9 UDP/TLS/RTP/SAVPF 111", mLine(out, "audio"), "the audio section is unchanged")
+        assertEquals(CHROME_OFFER.lines().size, out.lines().size, "no line added or removed")
+        assertTrue(out.contains("\r\n") && !out.replace("\r\n", "").contains("\n"), "keeps \\r\\n line endings")
         val anyH264 = Sdp.preferCodec(CHROME_OFFER, "h264")
-        assertEquals("m=video 9 UDP/TLS/RTP/SAVPF 100 101 102 103 96 97 98 99", mLine(anyH264, "video"), "giữ thứ tự gốc giữa các H.264")
-        assertEquals(CHROME_OFFER, Sdp.preferCodec(CHROME_OFFER, "AV1"), "không có codec thì trả nguyên văn")
-        assertEquals(CHROME_OFFER, Sdp.preferCodec(CHROME_OFFER, "opus", kind = "data"), "không có phần media đó")
+        assertEquals("m=video 9 UDP/TLS/RTP/SAVPF 100 101 102 103 96 97 98 99", mLine(anyH264, "video"), "keeps the original order among H.264 variants")
+        assertEquals(CHROME_OFFER, Sdp.preferCodec(CHROME_OFFER, "AV1"), "codec missing → returned unchanged")
+        assertEquals(CHROME_OFFER, Sdp.preferCodec(CHROME_OFFER, "opus", kind = "data"), "no such media section")
     }
 
     @Test fun bitrateLimitReplacesOldLinesAfterConnectionLine() {
@@ -56,14 +56,14 @@ class SdpTest {
         val twice = Sdp.limitBitrate(once, 500)
         val video = twice.lines().dropWhile { !it.startsWith("m=video") }.takeWhile { !it.startsWith("m=audio") }.map { it.trim() }
         assertEquals(listOf("c=IN IP4 0.0.0.0", "b=AS:500", "b=TIAS:500000"), video.subList(1, 4))
-        assertEquals(1, video.count { it.startsWith("b=AS:") }, "lần sau thay lần trước")
-        assertFalse(twice.lines().dropWhile { !it.startsWith("m=audio") }.any { it.startsWith("b=") }, "audio không bị giới hạn")
+        assertEquals(1, video.count { it.startsWith("b=AS:") }, "the second call replaces the first")
+        assertFalse(twice.lines().dropWhile { !it.startsWith("m=audio") }.any { it.startsWith("b=") }, "audio is not limited")
         assertFailsWith<IllegalArgumentException> { Sdp.limitBitrate(CHROME_OFFER, 0) }
     }
 
     @Test fun redactKeepsShapeButNoAddressesOrSecrets() {
         val r = Sdp.redact(CHROME_OFFER)
-        listOf("198.51.100.7", "192.168.1.20", "50123", "abcd", "secretsecret", "7B:8B").forEach { assertFalse(it in r, "lộ $it") }
+        listOf("198.51.100.7", "192.168.1.20", "50123", "abcd", "secretsecret", "7B:8B").forEach { assertFalse(it in r, "leaked $it") }
         assertTrue("a=candidate:udp typ srflx" in r && "a=candidate:tcp typ host" in r)
         assertTrue("m=video 9 UDP/TLS/RTP/SAVPF" in r && "a=rtpmap:102 H264/90000" in r && "a=recvonly" in r && "a=setup:actpass" in r)
     }
@@ -83,9 +83,9 @@ class IceConfigTest {
         val turn = IceServer(listOf("turn:relay.example.com:3478?transport=udp", "turns:relay.example.com:443?transport=tcp"), "1763366400:session-1", "c2VjcmV0")
         assertEquals(1_763_366_400_000, turn.expiresAt)
         val cfg = IceConfig.of(listOf(IceServer(listOf("stun:stun.example.com:3478"))), listOf(turn), listOf(turn))
-        assertEquals(2, cfg.servers.size, "bỏ trùng"); assertTrue(cfg.hasRelay)
-        assertTrue(cfg.isFresh(now)); assertFalse(cfg.isFresh(1_763_366_400_000 - 3_599_000), "còn dưới 1 giờ thì coi như hết")
-        assertTrue(IceConfig(listOf(IceServer(listOf("stun:s:3478")))).isFresh(Long.MAX_VALUE / 2), "STUN không hết hạn")
+        assertEquals(2, cfg.servers.size, "duplicates dropped"); assertTrue(cfg.hasRelay)
+        assertTrue(cfg.isFresh(now)); assertFalse(cfg.isFresh(1_763_366_400_000 - 3_599_000), "less than 1 hour left counts as expired")
+        assertTrue(IceConfig(listOf(IceServer(listOf("stun:s:3478")))).isFresh(Long.MAX_VALUE / 2), "STUN never expires")
     }
 
     @Test fun badServersAreRejected() {
@@ -99,12 +99,12 @@ class IceConfigTest {
         var clock = now; var fetches = 0
         val source = IceConfigSource(fetch = {
             fetches++
-            IceConfig(listOf(IceServer(listOf("turn:r:3478"), "${clock / 1000 + 86_400}:s", "c")))   // sống 24 giờ
+            IceConfig(listOf(IceServer(listOf("turn:r:3478"), "${clock / 1000 + 86_400}:s", "c")))   // valid for 24 hours
         }, nowMillis = { clock })
         (1..5).map { async { source.get() } }.awaitAll()
-        assertEquals(1, fetches, "nhiều nơi gọi cùng lúc chỉ xin một lần")
+        assertEquals(1, fetches, "concurrent callers fetch only once")
         clock += 22 * 3_600_000L; source.get(); assertEquals(1, fetches)
-        clock += 1 * 3_600_000L + 1; source.get(); assertEquals(2, fetches, "còn dưới 1 giờ thì xin lại")
+        clock += 1 * 3_600_000L + 1; source.get(); assertEquals(2, fetches, "less than 1 hour left → fetched again")
         source.invalidate(); source.get(); assertEquals(3, fetches)
     }
 }

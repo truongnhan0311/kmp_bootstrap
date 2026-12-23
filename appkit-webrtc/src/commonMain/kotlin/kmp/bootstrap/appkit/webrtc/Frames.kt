@@ -1,11 +1,11 @@
 package kmp.bootstrap.appkit.webrtc
 
 /*
- * Phép tính thuần trên khung hình, dùng chung cho các bản RtcPeer (chụp ảnh, phát hiện chuyển động, ghi clip).
- * Không phụ thuộc thư viện nền tảng nên test được trên JVM.
+ * Pure frame math shared by the RtcPeer implementations (snapshots, motion detection, clip recording).
+ * No platform library dependency, so it is testable on the JVM.
  */
 
-/** Cỡ đích giữ tỉ lệ, cạnh dài ≤ [maxSide], cả hai cạnh chẵn (bộ mã hoá YUV 4:2:0 cần) và ≥ 2. Không phóng to. */
+/** Target size keeping the aspect ratio, long side ≤ [maxSide], both sides even (YUV 4:2:0 encoders need it) and ≥ 2. Never upscales. */
 fun fitSize(width: Int, height: Int, maxSide: Int): Pair<Int, Int> {
     require(width > 0 && height > 0 && maxSide >= 2)
     val scale = minOf(1.0, maxSide.toDouble() / maxOf(width, height))
@@ -14,8 +14,8 @@ fun fitSize(width: Int, height: Int, maxSide: Int): Pair<Int, Int> {
 }
 
 /**
- * Thu nhỏ kênh độ sáng [src] (cỡ [srcW]×[srcH], mỗi hàng cách [stride] byte) về [dstW]×[dstH] bằng trung bình ô
- * (lọc nhiễu cảm biến tốt hơn lấy mẫu điểm). Kết quả hàng liền nhau.
+ * Shrinks the luma plane [src] ([srcW]×[srcH], rows [stride] bytes apart) to [dstW]×[dstH] with block averages
+ * (filters sensor noise better than point sampling). Rows in the result are packed.
  */
 fun scaleLuma(src: ByteArray, srcW: Int, srcH: Int, stride: Int, dstW: Int, dstH: Int): ByteArray {
     require(stride >= srcW && src.size >= stride * (srcH - 1) + srcW && dstW in 1..srcW && dstH in 1..srcH)
@@ -36,8 +36,8 @@ fun scaleLuma(src: ByteArray, srcW: Int, srcH: Int, stride: Int, dstW: Int, dstH
 }
 
 /**
- * I420 (ba mặt Y, U, V có stride riêng) → NV21 (Y rồi V,U xen kẽ), dạng mà Android `YuvImage` nén JPEG được.
- * [width], [height] phải chẵn.
+ * I420 (three planes Y, U, V with their own strides) → NV21 (Y then interleaved V,U), the form Android `YuvImage` can compress to JPEG.
+ * [width] and [height] must be even.
  */
 fun i420ToNv21(
     width: Int, height: Int,
@@ -57,23 +57,23 @@ fun i420ToNv21(
 }
 
 /**
- * Lấy khung đều đặn: [take] trả true nếu khung tại [timestampNs] cách khung đã lấy trước ≥ [intervalMs].
- * Dùng cho vòi độ sáng (5 khung/giây) và ghi clip (15 khung/giây từ camera 30).
+ * Takes frames at a steady rate: [take] returns true if the frame at [timestampNs] is ≥ [intervalMs] after the last frame taken.
+ * Used for the luma tap (5 fps) and clip recording (15 fps from a 30 fps camera).
  */
 class FramePacer(private val intervalMs: Long) {
     private var last = Long.MIN_VALUE
     fun take(timestampNs: Long): Boolean {
-        if (last != Long.MIN_VALUE && timestampNs - last < intervalMs * 1_000_000 - 2_000_000) return false   // chừa 2 ms cho khung đến hơi sớm
+        if (last != Long.MIN_VALUE && timestampNs - last < intervalMs * 1_000_000 - 2_000_000) return false   // 2 ms slack for frames arriving slightly early
         last = timestampNs
         return true
     }
     fun reset() { last = Long.MIN_VALUE }
 }
 
-/** Thời gian tối đa chờ ảnh chụp từ nền tảng (Swift tự bỏ sau 3 giây; phần dư cho mã hoá JPEG). */
+/** The longest wait for a platform snapshot (Swift gives up after 3 seconds; the rest is for JPEG encoding). */
 const val SNAPSHOT_WAIT_MS = 5_000L
 
-/** Ảnh base64 từ Swift → byte JPEG; null nếu rỗng, sai base64 hoặc không mở đầu bằng dấu JPEG (FF D8). */
+/** A base64 image from Swift → JPEG bytes; null if empty, bad base64, or not starting with the JPEG marker (FF D8). */
 @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
 fun decodeJpeg(base64: String?): ByteArray? {
     if (base64.isNullOrEmpty()) return null
@@ -81,7 +81,7 @@ fun decodeJpeg(base64: String?): ByteArray? {
     return b.takeIf { it.size > 2 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
 }
 
-/** Ảnh độ sáng base64 từ Swift → byte; null nếu sai base64 hoặc không đúng [width]×[height] byte (bỏ khung, không đoán). */
+/** A base64 luma image from Swift → bytes; null if bad base64 or not exactly [width]×[height] bytes (frame dropped, never guessed). */
 @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
 fun decodeLuma(base64: String, width: Int, height: Int): ByteArray? {
     val b = try { kotlin.io.encoding.Base64.Default.decode(base64) } catch (e: IllegalArgumentException) { return null }

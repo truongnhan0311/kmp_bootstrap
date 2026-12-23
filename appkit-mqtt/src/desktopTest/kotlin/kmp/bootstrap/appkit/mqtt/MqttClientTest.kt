@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** Client thật + broker giả qua socket TCP thật. Thời gian thật nhưng ngắn (giãn cách 50 ms). */
+/** A real client + a fake broker over real TCP sockets. Real but short times (50 ms backoff). */
 class MqttClientTest {
     private val broker = FakeBroker()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -44,7 +44,7 @@ class MqttClientTest {
         val got = scope.async { b.subscribe("cam/+/out").take(2).toList() }
         waitUntil { broker.clients.any { it.clientId == "b" && "cam/+/out" in it.subs } }
         a.publish("cam/1/out", "zero", qos = 0)
-        a.publish("cam/2/out", "one", qos = 1)                 // treo tới PUBACK
+        a.publish("cam/2/out", "one", qos = 1)                 // suspends until PUBACK
         val msgs = got.await()
         assertEquals(listOf("cam/1/out" to "zero", "cam/2/out" to "one"), msgs.map { it.topic to it.text })
         assertEquals(listOf(0, 1), msgs.map { it.qos })
@@ -71,7 +71,7 @@ class MqttClientTest {
         broker.kickAll()
         sub.state.first { it is MqttState.Waiting }
         sub.awaitConnected(); pub.awaitConnected()
-        waitUntil { broker.clients.any { it.clientId == "sub" && "x/#" in it.subs } }   // đăng ký lại sau khi nối lại
+        waitUntil { broker.clients.any { it.clientId == "sub" && "x/#" in it.subs } }   // resubscribed after reconnecting
         pub.publish("x/2", "after")
         waitUntil { got.size == 2 }
         assertEquals(listOf("before", "after"), got.toList())
@@ -79,12 +79,12 @@ class MqttClientTest {
 
     @Test fun qos1IsResentWithDupAfterReconnectUntilAcked() = run {
         val c = client("c"); c.awaitConnected()
-        broker.dropPubAcks = 1                                 // broker nhận nhưng "mất" xác nhận
+        broker.dropPubAcks = 1                                 // the broker receives but "loses" the acknowledgement
         val sending = scope.async { c.publish("t/1", "important", qos = 1) }
         waitUntil { broker.publishes().size == 1 }
-        assertTrue(sending.isActive, "chưa có PUBACK thì publish chưa xong")
+        assertTrue(sending.isActive, "the publish is not done without a PUBACK")
         broker.kickAll()
-        sending.await()                                        // nối lại → gửi lại → được xác nhận
+        sending.await()                                        // reconnect → resend → acknowledged
         val sent = broker.publishes().filter { it.topic == "t/1" }
         assertEquals(2, sent.size); assertEquals(listOf(false, true), sent.map { it.dup }); assertEquals(sent[0].packetId, sent[1].packetId)
     }
@@ -96,9 +96,9 @@ class MqttClientTest {
         val clean = client("clean", will = MqttWill("presence/clean", "offline".encodeToByteArray()))
         val crash = client("crash", will = MqttWill("presence/crash", "offline".encodeToByteArray()))
         clean.awaitConnected(); crash.awaitConnected()
-        clean.stop()                                           // DISCONNECT → không có will
+        clean.stop()                                           // DISCONNECT → no will
         delay(200)
-        broker.acceptConnections = false                       // "crash" không nối lại được để mọi thứ rõ ràng
+        broker.acceptConnections = false                       // a "crash" that cannot reconnect, to keep things clear
         broker.clients.first { it.clientId == "crash" }.kill()
         assertEquals(listOf("presence/crash"), wills.await().map { it.topic })
     }
@@ -106,7 +106,7 @@ class MqttClientTest {
     @Test fun silentBrokerIsDetectedByKeepAlive() = runBlocking {
         withTimeout(25.seconds) {
             val c = client("k", keepAlive = 1.seconds)
-            repeat(3) {                                        // 3 vòng: lý do phải LUÔN là Timeout, không phải lỗi mạng của lệnh đọc
+            repeat(3) {                                        // 3 rounds: the reason must ALWAYS be Timeout, not a read network error
                 c.awaitConnected()
                 broker.answerPings = false
                 val w = c.state.first { it is MqttState.Waiting } as MqttState.Waiting
@@ -128,18 +128,18 @@ class MqttClientTest {
 
     @Test fun idleConnectionIsKeptAliveByPings() = run {
         val c = client("idle", keepAlive = 1.seconds); c.awaitConnected()
-        delay(3_000)                                           // gấp 2 lần ngưỡng 1,5 giây mà không gửi gì
+        delay(3_000)                                           // twice the 1.5-second threshold without sending anything
         assertEquals(MqttState.Connected, c.state.value)
         assertTrue(broker.received.count { it == MqttPacket.PingReq } >= 2)
-        assertEquals(1, broker.connects().size, "không bị nối lại")
+        assertEquals(1, broker.connects().size, "not reconnected")
     }
 
     @Test fun stopWhileWaitingForConnAckReturnsAtOnce() = run {
         broker.answerConnect = false
-        val c = client("halfway")                              // connectTimeout 2 giây
+        val c = client("halfway")                              // connectTimeout 2 seconds
         waitUntil { broker.connects().isNotEmpty() }
         val took = kotlin.time.measureTime { c.stop() }
-        assertTrue(took < 1.seconds, "stop() phải đóng kết nối đang chờ CONNACK, không chờ hết hạn (mất $took)")
+        assertTrue(took < 1.seconds, "stop() must close a connection waiting for CONNACK, not wait for the timeout (took $took)")
         assertEquals(MqttState.Stopped, c.state.value)
     }
 
@@ -149,10 +149,10 @@ class MqttClientTest {
         val two = scope.launch { c.subscribe("a/b").collect {} }
         waitUntil { broker.clients.any { "a/b" in it.subs } }
         one.cancel(); delay(150)
-        assertTrue(broker.clients.any { "a/b" in it.subs }, "còn người nghe thì giữ đăng ký")
+        assertTrue(broker.clients.any { "a/b" in it.subs }, "keeps the subscription while someone listens")
         two.cancel()
         waitUntil { broker.clients.none { "a/b" in it.subs } }
-        assertEquals(1, broker.received.filterIsInstance<MqttPacket.Subscribe>().size, "hai người nghe chỉ một lần SUBSCRIBE")
+        assertEquals(1, broker.received.filterIsInstance<MqttPacket.Subscribe>().size, "two listeners, one SUBSCRIBE")
     }
 
     @Test fun stoppedClientRefusesWorkAndQos0NeedsAConnection() = run {

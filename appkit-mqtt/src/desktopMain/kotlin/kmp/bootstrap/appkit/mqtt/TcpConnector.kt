@@ -6,7 +6,7 @@ import java.io.EOFException
 import java.net.InetSocketAddress
 import java.net.Socket
 
-/** MQTT qua TCP thường (không TLS) — chỉ có trên JVM desktop, dùng cho test và công cụ. App điện thoại dùng [WebSocketConnector]. */
+/** MQTT over plain TCP (no TLS) — JVM desktop only, for tests and tools. Phone apps use [WebSocketConnector]. */
 class TcpConnector(private val host: String, private val port: Int, private val connectTimeoutMillis: Int = 10_000) : MqttConnector {
     override suspend fun connect(): MqttTransport = withContext(Dispatchers.IO) {
         val s = Socket()

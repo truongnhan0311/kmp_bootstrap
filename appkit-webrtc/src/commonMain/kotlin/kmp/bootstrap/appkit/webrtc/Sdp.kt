@@ -1,20 +1,20 @@
 package kmp.bootstrap.appkit.webrtc
 
 /*
- * Xử lý SDP dạng chữ (RFC 8866), không cần thư viện WebRTC: kiểm DTLS, sắp lại codec, giới hạn bitrate, che khi ghi log.
- * Chỉ sắp lại hay thêm dòng, không bao giờ xoá codec: bên kia vẫn chọn được nếu không hỗ trợ lựa chọn ưu tiên.
+ * Text SDP handling (RFC 8866) without a WebRTC library: DTLS check, codec reordering, bitrate limits, redaction for logs.
+ * Only reorders or adds lines, never removes codecs: the other side can still pick one if it does not support the preferred choice.
  */
 object Sdp {
-    /** Có `a=fingerprint:` không rỗng (DTLS-SRTP). Thiếu thì media không được mã hoá đúng chuẩn: phải từ chối. Giống hàm của server Go. */
+    /** A non-empty `a=fingerprint:` is present (DTLS-SRTP). Without it media is not properly encrypted: refuse. Same as the Go server's function. */
     fun hasDtlsFingerprint(sdp: String): Boolean =
         lines(sdp).any { it.startsWith("a=fingerprint:") && it.length > "a=fingerprint:".length }
 
-    /** Giá trị `a=setup:` đầu tiên (`actpass`, `active`, `passive`) hoặc `null`. */
+    /** The first `a=setup:` value (`actpass`, `active`, `passive`) or `null`. */
     fun setupRole(sdp: String): String? = lines(sdp).firstOrNull { it.startsWith("a=setup:") }?.substringAfter(':')
 
     /**
-     * Đưa codec [codec] (vd "H264") lên đầu danh sách của phần `m=<kind>`, kèm gói RTX của nó. [fmtp] lọc thêm theo tham số
-     * (vd chỉ lấy H.264 Constrained Baseline: `{ "profile-level-id=42e01f" in it }`). Không có codec đó → trả nguyên văn.
+     * Moves [codec] (e.g. "H264") to the front of the `m=<kind>` section, with its RTX payload. [fmtp] filters further by parameters
+     * (e.g. only H.264 Constrained Baseline: `{ "profile-level-id=42e01f" in it }`). Codec missing → returned unchanged.
      */
     fun preferCodec(sdp: String, codec: String, kind: String = "video", fmtp: (String) -> Boolean = { true }): String =
         editSection(sdp, kind) { section ->
@@ -29,7 +29,7 @@ object Sdp {
             listOf((m.take(3) + front + m.drop(3).filterNot { it in front }).joinToString(" ")) + section.drop(1)
         }
 
-    /** Giới hạn băng thông của phần `m=<kind>`: thay `b=AS`/`b=TIAS` cũ bằng [kbps] (đặt sau dòng `c=`, như RFC yêu cầu). */
+    /** Bandwidth limit of the `m=<kind>` section: replaces old `b=AS`/`b=TIAS` with [kbps] (placed after the `c=` line, as the RFC requires). */
     fun limitBitrate(sdp: String, kbps: Int, kind: String = "video"): String {
         require(kbps > 0) { "kbps must be positive" }
         return editSection(sdp, kind) { section ->
@@ -40,8 +40,8 @@ object Sdp {
     }
 
     /**
-     * Bản an toàn để ghi log: giữ dòng `m=`, codec (`a=rtpmap`), hướng media, `a=setup`, và mỗi candidate chỉ còn giao thức + loại.
-     * Bỏ địa chỉ IP, cổng của candidate, ufrag/pwd, dấu vân tay.
+     * A copy safe for logs: keeps `m=` lines, codecs (`a=rtpmap`), media direction, `a=setup`, and only protocol + type of each candidate.
+     * Drops IP addresses, candidate ports, ufrag/pwd, fingerprints.
      */
     fun redact(sdp: String): String = lines(sdp).mapNotNull { line ->
         when {
@@ -53,14 +53,14 @@ object Sdp {
         }
     }.joinToString("\r\n")
 
-    // ------------------------------------------------------------ nội bộ
+    // ------------------------------------------------------------ internals
 
     private fun lines(sdp: String) = sdp.split("\n").map { it.trimEnd('\r') }.filter { it.isNotEmpty() }
 
     private fun rtpmaps(section: List<String>): Map<String, String> = section.filter { it.startsWith("a=rtpmap:") }
         .associate { it.substringAfter("a=rtpmap:").substringBefore(' ') to it.substringAfter(' ').substringBefore('/') }
 
-    /** Sửa phần media ĐẦU TIÊN thuộc [kind]; giữ kiểu xuống dòng của SDP gốc (\r\n theo chuẩn). */
+    /** Edits the FIRST media section of [kind]; keeps the original SDP's line endings (\r\n per the standard). */
     private fun editSection(sdp: String, kind: String, edit: (List<String>) -> List<String>): String {
         val eol = if ("\r\n" in sdp) "\r\n" else "\n"
         val all = lines(sdp)
@@ -72,9 +72,9 @@ object Sdp {
     }
 }
 
-/** Phần hữu ích của một dòng candidate ICE (RFC 8839): `candidate:<f> <c> <proto> <prio> <ip> <port> typ <type> …`. */
+/** The useful part of an ICE candidate line (RFC 8839): `candidate:<f> <c> <proto> <prio> <ip> <port> typ <type> …`. */
 data class IceCandidateInfo(val protocol: String, val address: String, val port: Int, val type: String, val tcpType: String?) {
-    /** Đi vòng qua TURN. */
+    /** Goes through TURN. */
     val isRelay: Boolean get() = type == "relay"
 
     companion object {
