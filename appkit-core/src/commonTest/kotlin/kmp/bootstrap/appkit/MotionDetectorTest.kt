@@ -12,7 +12,7 @@ class MotionDetectorTest {
     private val h = 48
     private val rnd = Random(7)
 
-    /** Một căn phòng: nền có vân (không phẳng) + nhiễu cảm biến ±[noise]; thêm một khối sáng [box] nếu có. */
+    /** A room: a textured (not flat) background + sensor noise ±[noise]; plus a bright block [box] if given. */
     private fun frame(brightness: Int = 0, noise: Int = 4, box: IntArray? = null, boxLevel: Int = 200): ByteArray =
         ByteArray(w * h) { i ->
             val x = i % w; val y = i / w
@@ -32,7 +32,7 @@ class MotionDetectorTest {
     @Test fun personWalkingAcrossIsMotion() {
         val d = MotionDetector()
         warm(d)
-        // Khối 10×20 (≈6,5% khung) đi ngang qua phòng.
+        // A 10×20 block (≈6.5% of the frame) walks across the room.
         val hits = (0 until 40).map { step -> d.feed(frame(box = intArrayOf(step, 14, 10, 20))).motion }
         assertTrue(hits.any { it }, "a person crossing the room is detected")
         assertFalse(hits[0], "one frame is not enough (confirmFrames = 2)")
@@ -56,15 +56,15 @@ class MotionDetectorTest {
     @Test fun cameraBumpedRebasesInsteadOfAlarming() {
         val d = MotionDetector()
         warm(d)
-        val shifted = { ByteArray(w * h) { i -> (((i * 37) % 200) + 20).toByte() } }   // cảnh khác hẳn, cùng độ sáng trung bình gần đúng
+        val shifted = { ByteArray(w * h) { i -> (((i * 37) % 200) + 20).toByte() } }   // a completely different scene with about the same mean brightness
         val r = d.feed(shifted())
         assertFalse(r.motion)
         repeat(5) { assertFalse(d.feed(shifted()).motion, "new scene is the new background") }
     }
 
     @Test fun tinyChangeOnlyCountsAtHighSensitivity() {
-        // Khối 3×5 = 15 điểm ≈ 0,49% khung: dưới ngưỡng Medium (1,5%), Low; trên High thì phải 0,7% → cũng không.
-        // Khối 5×5 = 25 điểm ≈ 0,81%: chỉ High bắt.
+        // A 3×5 block = 15 pixels ≈ 0.49% of the frame: below Medium (1.5%) and Low; High needs 0.7% → not caught either.
+        // A 5×5 block = 25 pixels ≈ 0.81%: only High catches it.
         fun run(s: Sensitivity, size: Int): Boolean {
             val d = MotionDetector(sensitivity = s)
             warm(d)
@@ -89,7 +89,7 @@ class MotionDetectorTest {
     }
 
     @Test fun downscaleAveragesBlocksAndHonoursStride() {
-        // Nguồn 128×96 có hàng dài 130 byte (2 byte đệm), nửa trái 0, nửa phải 200.
+        // A 128×96 source with 130-byte rows (2 padding bytes), left half 0, right half 200.
         val src = ByteArray(130 * 96) { i -> if (i % 130 >= 64 && i % 130 < 128) 200.toByte() else 0 }
         val out = MotionDetector.downscale(src, 128, 96, rowStride = 130)
         assertEquals(64 * 48, out.size)

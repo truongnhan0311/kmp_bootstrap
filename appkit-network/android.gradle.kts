@@ -1,8 +1,8 @@
-// Cấu hình Android của module, nạp bằng `apply(from = ...)` từ build.gradle.kts (chỉ khi KHÔNG phải desktopOnly).
+// The module's Android setup, loaded with `apply(from = ...)` from build.gradle.kts (only when NOT desktopOnly).
 //
-// KHÔNG viết `extensions.configure<com.android.build.gradle.LibraryExtension>(...)`: script nạp kiểu này không thấy lớp của Android Gradle
-// Plugin lúc biên dịch ("Unresolved reference: android" trên CI/Mac), nên cấu hình qua tên thuộc tính (động), không phụ thuộc lớp AGP.
-// Khối lồng lấy bằng getter rồi đặt thuộc tính: `"defaultConfig" { }` không dùng được vì nó nhận Action có tham số.
+// Do NOT write `extensions.configure<com.android.build.gradle.LibraryExtension>(...)`: a script loaded this way cannot see the Android Gradle
+// Plugin classes at compile time ("Unresolved reference: android" on CI/Mac), so configure through (dynamic) property names, with no AGP class dependency.
+// Nested blocks are fetched with a getter and then set: `"defaultConfig" { }` does not work because it takes an Action with a parameter.
 extensions.getByName("android").withGroovyBuilder {
     setProperty("namespace", "kmp.bootstrap.appkit.network")
     setProperty("compileSdk", 36)

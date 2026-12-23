@@ -55,12 +55,12 @@ class SessionTest {
     }
 
     @Test fun offlineRestoreUsesTheSavedUserInsteadOfKickingToLogin() = runTest {
-        val prefs = MemoryKeyValueStore(); val (s1, _) = session(prefs = prefs); s1.restore()      // lần mở trước: online
+        val prefs = MemoryKeyValueStore(); val (s1, _) = session(prefs = prefs); s1.restore()      // previous launch: online
         offline = true
         val (s2, _) = session(prefs = prefs); s2.restore()
-        assertEquals(SessionState.SignedIn(Me("Nhan")), s2.state.value, "mất mạng mà đã có phiên → vào app với người dùng đã lưu")
+        assertEquals(SessionState.SignedIn(Me("Nhan")), s2.state.value, "offline with a session → into the app with the saved user")
         val (s3, _) = session(prefs = MemoryKeyValueStore()); s3.restore()
-        assertEquals(SessionState.SignedOut, s3.state.value, "chưa từng lưu người dùng thì không có gì để hiện")
+        assertEquals(SessionState.SignedOut, s3.state.value, "no user was ever saved, nothing to show")
     }
 
     @Test fun signInStoresTokensLoadsTheUserAndFailedLoginIsReportedNotThrown() = runTest {
@@ -73,7 +73,7 @@ class SessionTest {
         val tokens = MemoryTokenStore("a", "r"); val prefs = MemoryKeyValueStore(); val (s, _) = session(tokens, prefs); s.restore()
         val order = mutableListOf<String>()
         s.signOut(beforeLogout = { order += "cleanup(" + (tokens.access() ?: "no-token") + ")" })
-        assertEquals(listOf("cleanup(a)"), order, "việc dọn chạy khi còn token"); assertEquals(SessionState.SignedOut, s.state.value)
+        assertEquals(listOf("cleanup(a)"), order, "cleanup runs while the token is still valid"); assertEquals(SessionState.SignedOut, s.state.value)
         assertNull(tokens.access()); assertNull(prefs.get("session.user")); assertTrue(seen.any { it.endsWith("/logout") })
     }
 
@@ -83,7 +83,7 @@ class SessionTest {
 
     @Test fun expiredRefreshTokenAnywhereInTheAppSignsOut() = runTest {
         val (s, c) = session(); s.restore(); assertTrue(s.state.value is SessionState.SignedIn<*>)
-        meStatus = HttpStatusCode.Unauthorized                      // access token bị từ chối → thử làm mới → refresh chết → sessionExpired
+        meStatus = HttpStatusCode.Unauthorized                      // access token rejected → refresh tried → refresh dead → sessionExpired
         assertFailsWith<ApiError> { c.get<Me>("/api/me") }
         assertEquals(SessionState.SignedOut, s.state.value)
     }

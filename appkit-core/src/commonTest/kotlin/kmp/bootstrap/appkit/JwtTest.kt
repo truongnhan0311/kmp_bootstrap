@@ -26,14 +26,14 @@ class JwtTest {
     }
 
     @Test fun paddedAndUnpaddedBase64AreBothAccepted() {
-        // Payload có độ dài khiến base64 có đệm `=` ở bản có đệm.
+        // A payload length that makes padded base64 end in `=`.
         val payload = """{"exp":2000,"sub":"ab"}"""
         assertEquals(1000, Jwt.secondsLeft(jwt(payload, padded = false), 1000))
         assertEquals(1000, Jwt.secondsLeft(jwt(payload, padded = true), 1000))
     }
 
     @Test fun urlSafeCharactersDecode() {
-        // Chuỗi sinh ra ký tự `-` / `_` trong base64url (bytes 0xfb 0xff…) nằm trong một claim.
+        // A string producing `-` / `_` in base64url (bytes 0xfb 0xff…) inside a claim.
         val payload = """{"exp":900,"note":"???>>>~~~"}"""
         assertEquals(800, Jwt.secondsLeft(jwt(payload), 100))
     }
@@ -47,7 +47,7 @@ class JwtTest {
 
     @Test fun garbageInTheMiddleGivesNullInsteadOfThrowing() {
         assertNull(Jwt.secondsLeft("a.@@@.c", 0))
-        assertNull(Jwt.secondsLeft("a.${b64("không phải json")}.c", 0))
+        assertNull(Jwt.secondsLeft("a.${b64("not json")}.c", 0))
         assertNull(Jwt.secondsLeft("a.${b64("[1,2]")}.c", 0))
     }
 

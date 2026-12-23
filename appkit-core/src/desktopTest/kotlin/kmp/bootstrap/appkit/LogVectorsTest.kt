@@ -17,8 +17,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Vector khoá của chuẩn dòng log (docs/log-vectors.json): server Go của app chép file này và phải ra đúng từng byte.
- * Dòng mong đợi được sinh bằng một bản cài đặt tham chiếu độc lập (không phải bằng code Kotlin này).
+ * Test vectors of the log line format (docs/log-vectors.json): the app's Go server copies this file and must match byte for byte.
+ * Expected lines were produced by an independent reference implementation (not by this Kotlin code).
  */
 class LogVectorsTest {
     private val cases = Json.parseToJsonElement(File("../docs/log-vectors.json").readText()).jsonObject["cases"]!!.jsonArray
@@ -42,7 +42,7 @@ class LogVectorsTest {
                 pairs(e["context"]), pairs(e["fields"]), (e["err"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
             )
             assertEquals(o["line"]!!.jsonPrimitive.content, LogLine.encode(event), o["name"]!!.jsonPrimitive.content)
-            Json.parseToJsonElement(LogLine.encode(event))   // và là JSON hợp lệ
+            Json.parseToJsonElement(LogLine.encode(event))   // and it is valid JSON
         }
     }
 }

@@ -5,39 +5,39 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /*
- * Ngăn xếp điều hướng KHÔNG dính Compose (nên test được trên JVM), dùng cho mọi app. Route của app là một sealed interface bất kỳ:
+ * A navigation stack with NO Compose dependency (so it is testable on the JVM), for every app. App routes are any sealed interface:
  *
  *     sealed interface Route { data object Home : Route; data class Detail(val id: String) : Route }
  *     val nav = Navigator<Route>(Route.Home)
- *     nav.push(Route.Detail("42"))     // vào màn con
- *     nav.back()                        // lùi; false nếu đã ở gốc (để hệ điều hành thoát app)
- *     nav.reset(Route.Home)             // đổi tab gốc / sau đăng nhập: xoá cả ngăn xếp
- *     nav.current.collect { … }         // StateFlow — Compose đọc bằng collectAsState (xem NavHost ở appkit-ui)
+ *     nav.push(Route.Detail("42"))     // open a child screen
+ *     nav.back()                        // go back; false at the root (let the OS close the app)
+ *     nav.reset(Route.Home)             // switch the root tab / after sign-in: clears the stack
+ *     nav.current.collect { … }         // StateFlow — Compose reads it with collectAsState (see NavHost in appkit-ui)
  */
 class Navigator<R : Any>(start: R) {
     private val _stack = MutableStateFlow(listOf(start))
-    /** Cả ngăn xếp, gốc ở đầu. */
+    /** The whole stack, root first. */
     val stack: StateFlow<List<R>> = _stack.asStateFlow()
     val current: R get() = _stack.value.last()
     val canGoBack: Boolean get() = _stack.value.size > 1
 
-    /** Vào màn con. Đang ở đúng route đó rồi thì không xếp thêm (bấm đúp không mở hai lần). */
+    /** Opens a child screen. Already on that exact route → nothing is added (a double tap does not open it twice). */
     fun push(route: R) { if (current != route) _stack.value = _stack.value + route }
 
-    /** Thay màn hiện tại bằng [route] (không để lại trong lịch sử). */
+    /** Replaces the current screen with [route] (not kept in history). */
     fun replace(route: R) { _stack.value = _stack.value.dropLast(1) + route }
 
-    /** Xoá cả ngăn xếp, chỉ còn [route]: đổi tab gốc, hoặc sang luồng khác (đăng nhập xong). */
+    /** Clears the stack, leaving only [route]: switching the root tab, or moving to another flow (after sign-in). */
     fun reset(route: R) { _stack.value = listOf(route) }
 
-    /** Lùi một màn. Trả false khi đã ở gốc — khi đó để hệ điều hành xử lý nút lùi (thoát app). */
+    /** Goes back one screen. Returns false at the root — then let the OS handle the back button (close the app). */
     fun back(): Boolean {
         if (!canGoBack) return false
         _stack.value = _stack.value.dropLast(1)
         return true
     }
 
-    /** Lùi về route gần nhất thoả [predicate] (giữ route đó). Không có thì không đổi gì và trả false. */
+    /** Goes back to the nearest route matching [predicate] (keeping it). If none, nothing changes and it returns false. */
     fun popTo(predicate: (R) -> Boolean): Boolean {
         val i = _stack.value.indexOfLast(predicate)
         if (i < 0) return false
@@ -47,7 +47,7 @@ class Navigator<R : Any>(start: R) {
 }
 
 /**
- * Đổi liên kết (deep link, link chia sẻ) thành route, theo mẫu đường dẫn có tham số `{ten}`:
+ * Turns links (deep links, share links) into routes, by path patterns with `{name}` parameters:
  *
  *     val links = DeepLinks<Route> {
  *         route("/s/{token}") { Route.PublicActivity(it["token"]!!) }
@@ -55,7 +55,7 @@ class Navigator<R : Any>(start: R) {
  *     }
  *     links.resolve("https://app.example.com/s/abc123?x=1")   // → Route.PublicActivity("abc123")
  *
- * Bỏ qua tên miền của link web (http/https), query và dấu `/` thừa (link `myapp://s/abc` coi `s/abc` là đường dẫn); mẫu khớp theo từng đoạn, nên `/s/{token}` không khớp `/s/a/b`. Không khớp mẫu nào thì null.
+ * Ignores the host of web links (http/https), the query and extra `/` (a `myapp://s/abc` link treats `s/abc` as the path); patterns match segment by segment, so `/s/{token}` does not match `/s/a/b`. No match → null.
  */
 class DeepLinks<R : Any>(build: Builder<R>.() -> Unit) {
     class Builder<R : Any> {
@@ -86,7 +86,7 @@ class DeepLinks<R : Any>(build: Builder<R>.() -> Unit) {
             if ("://" !in noQuery) return "/" + noQuery
             val scheme = noQuery.substringBefore("://").lowercase()
             val rest = noQuery.substringAfter("://")
-            // http(s)://tên-miền/đường/dẫn → bỏ tên miền;  myapp://đường/dẫn → "tên miền" của scheme riêng chính là đoạn đầu của đường dẫn, giữ nguyên.
+            // http(s)://host/some/path → drop the host;  myapp://some/path → the "host" of a custom scheme is really the first path segment, keep it.
             return "/" + if (scheme == "http" || scheme == "https") rest.substringAfter('/', "") else rest
         }
     }

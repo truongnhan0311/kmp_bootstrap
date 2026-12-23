@@ -48,7 +48,7 @@ class EventBatcherTest {
         b.add(1); b.add(2)
         val f = async { b.flush() }
         runCurrent()
-        b.add(3)                     // vào lúc lô [1, 2] đang gửi
+        b.add(3)                     // arrives while batch [1, 2] is being sent
         gate.complete(Unit)
         assertEquals(3, f.await())
         assertEquals(listOf(1, 2, 3), got)

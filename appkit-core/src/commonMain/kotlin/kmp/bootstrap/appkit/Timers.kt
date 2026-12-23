@@ -10,16 +10,16 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 /*
- * Hẹn giờ trong tiến trình (chạy khi app đang mở) — đổi chữ "timer" thành hai dòng:
+ * In-process timers (run while the app is open) — "timer" in two lines:
  *
  *     val timers = AppTimers()
- *     timers.after(5.seconds) { showHint() }                          // một lần
- *     val poll = timers.every(15.minutes, immediately = true) { sync() }   // lặp, không bao giờ chồng lên nhau
+ *     timers.after(5.seconds) { showHint() }                          // once
+ *     val poll = timers.every(15.minutes, immediately = true) { sync() }   // repeating, never overlapping
  *     poll.cancel()
- *     val search = Debouncer(timers.scope, 300.milliseconds); search.submit { query(text) }   // gõ xong 300 ms mới gọi
+ *     val search = Debouncer(timers.scope, 300.milliseconds); search.submit { query(text) }   // called 300 ms after typing stops
  *
- * Việc cần chạy KHI APP ĐÃ TẮT (nhắc giờ, thông báo) thì dùng module appkit-reminder, không phải cái này.
- * Lỗi trong khối chạy chỉ được ghi log, timer vẫn sống (một lần sync hỏng không giết cả vòng lặp).
+ * Work that must run WHEN THE APP IS CLOSED (reminders, notifications) belongs to appkit-reminder, not here.
+ * Errors inside a block are only logged and the timer keeps running (one failed sync does not kill the loop).
  */
 class TimerHandle internal constructor(private val job: Job) {
     val isActive: Boolean get() = job.isActive
@@ -27,14 +27,14 @@ class TimerHandle internal constructor(private val job: Job) {
 }
 
 class AppTimers(val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
-    /** Chạy [block] một lần sau [delay]. */
+    /** Runs [block] once after [delay]. */
     fun after(delay: Duration, block: suspend () -> Unit): TimerHandle = TimerHandle(scope.launch {
         delay(delay); runSafely("after", block)
     })
 
     /**
-     * Chạy [block] mỗi [interval]. Lần kế tiếp chỉ bắt đầu SAU KHI lần trước xong (không chồng lấn), nên khối chạy lâu hơn chu kỳ
-     * cũng không dồn việc. [immediately] = chạy ngay một lần rồi mới chờ.
+     * Runs [block] every [interval]. The next run starts only AFTER the previous one ends (no overlap), so a block slower than the period
+     * does not pile up work. [immediately] = run once right away, then wait.
      */
     fun every(interval: Duration, immediately: Boolean = false, block: suspend () -> Unit): TimerHandle {
         require(interval.isPositive()) { "interval must be positive" }
@@ -48,11 +48,11 @@ class AppTimers(val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dis
         try { block() } catch (e: CancellationException) { throw e } catch (e: Throwable) { AppLog.w("timer", "$what task failed", e) }
     }
 
-    /** Huỷ mọi timer đã tạo bằng đối tượng này (khi đóng màn hình/thoát). */
+    /** Cancels every timer created by this object (when a screen closes/the app exits). */
     fun cancelAll() { scope.coroutineContext[Job]?.children?.forEach { it.cancel() } }
 }
 
-/** Gộp nhiều lần gọi liên tiếp thành MỘT lần, sau khi im lặng [delay] (ô tìm kiếm, lưu nháp tự động). Lần gọi mới huỷ lần chờ cũ. */
+/** Collapses a burst of calls into ONE, after [delay] of quiet (search box, draft autosave). A new call cancels the pending one. */
 class Debouncer(private val scope: CoroutineScope, private val delay: Duration) {
     private var pending: Job? = null
     fun submit(block: suspend () -> Unit) {

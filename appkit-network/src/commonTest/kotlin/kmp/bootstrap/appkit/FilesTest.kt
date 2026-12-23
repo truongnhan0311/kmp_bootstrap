@@ -83,6 +83,6 @@ class FilesTest {
         }
         val client = AuthedClient("https://x.test", MemoryTokenStore("old", "r1"), PlainJsonContract(TEST_PLAIN), "app", engine, refreshMarginSeconds = 0)
         val r = client.upload("POST", "/api/me/avatar", listOf(FormPart("avatar", byteArrayOf(1, 2), "a.png", "image/png")))
-        assertEquals(200, r.status); assertEquals(1, refreshes); assertTrue(sawMultipart, "phải gửi multipart/form-data")
+        assertEquals(200, r.status); assertEquals(1, refreshes); assertTrue(sawMultipart, "must send multipart/form-data")
     }
 }

@@ -1,10 +1,10 @@
 package kmp.bootstrap.appkit
 
 /*
- * Đọc SVG thành dữ liệu để vẽ (không phụ thuộc Compose nên test được trên JVM). Hỗ trợ đúng phần icon cần:
- * <svg viewBox fill stroke stroke-width …> chứa path, line, polyline, polygon, circle, ellipse, rect (kể cả bo góc rx/ry).
- * Mọi hình được đổi thành đường path ("d") để một bộ vẽ duy nhất xử lý. Không hỗ trợ: gradient, transform, <g transform>, text, style CSS —
- * gặp thì bỏ qua phần đó (không ném lỗi). Icon kiểu Lucide / Heroicons / Feather / Tabler đều nằm trong phạm vi này.
+ * Reads SVG into drawable data (no Compose dependency, so it is testable on the JVM). Supports exactly what icons need:
+ * <svg viewBox fill stroke stroke-width …> containing path, line, polyline, polygon, circle, ellipse, rect (including rounded rx/ry).
+ * Every shape becomes a path ("d") so a single renderer handles all. Not supported: gradients, transform, <g transform>, text, CSS styles —
+ * those parts are skipped (no exception). Lucide / Heroicons / Feather / Tabler style icons are all within this scope.
  *
  *     val icon = SvgParser.parse("""<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14"/></svg>""")
  */
@@ -31,7 +31,7 @@ object SvgParser {
         val elements = tag.findAll(svg).mapNotNull { m ->
             val a = attrs(m.groupValues[2])
             val d = shapeToPath(m.groupValues[1].lowercase(), a) ?: return@mapNotNull null
-            // Quy tắc SVG: không khai fill thì tô đen (currentColor); không khai stroke thì không viền.
+            // SVG rule: no fill declared → filled black (currentColor); no stroke declared → no outline.
             val fill = (a["fill"] ?: root["fill"] ?: "currentColor") != "none"
             val strokeRaw = a["stroke"] ?: root["stroke"]
             SvgElement(

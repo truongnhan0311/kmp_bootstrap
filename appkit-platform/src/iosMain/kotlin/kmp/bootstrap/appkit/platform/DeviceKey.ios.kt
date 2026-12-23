@@ -1,12 +1,12 @@
 package kmp.bootstrap.appkit.platform
 
 /**
- * Secure Enclave + Face ID / Touch ID / passcode viết bằng Swift (Security, LocalAuthentication dùng từ Swift gọn và an toàn
- * hơn cinterop CFDictionary). App gán một lần lúc khởi động, trước khi dùng DeviceKeyLogin:
+ * Secure Enclave + Face ID / Touch ID / passcode written in Swift (Security and LocalAuthentication are shorter and safer from Swift
+ * than through CFDictionary cinterop). The app sets it once at startup, before using DeviceKeyLogin:
  *
  *     IosDeviceKeys.shared.store = SecureEnclaveDeviceKeyStore()
  *
- * Mẫu `SecureEnclaveDeviceKeyStore.swift` ở docs/platform.md, mục "Đăng nhập bằng khuôn mặt / vân tay / mật mã máy".
+ * The `SecureEnclaveDeviceKeyStore.swift` sample is in docs/platform.md, section "Signing in with face / fingerprint / device passcode".
  */
 object IosDeviceKeys {
     @kotlin.concurrent.Volatile

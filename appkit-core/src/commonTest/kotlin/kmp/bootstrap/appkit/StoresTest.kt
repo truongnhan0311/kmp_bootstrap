@@ -18,7 +18,7 @@ class StoresTest {
     }
 
     @Test fun savingWithoutARefreshTokenKeepsTheOldOne() {
-        // Server không xoay vòng refresh token: làm mới chỉ trả access mới, refresh cũ vẫn phải còn.
+        // The server does not rotate refresh tokens: a refresh returns only a new access token, the old refresh token must stay.
         val t = MemoryTokenStore("a1", "r1")
         t.save("a2", null)
         assertEquals("a2", t.access()); assertEquals("r1", t.refresh())
@@ -37,10 +37,10 @@ class StoresTest {
         t.save("a", "r")
         assertEquals("a", kv.get("auth.access")); assertEquals("r", kv.get("auth.refresh"))
         t.save("a2", null)
-        assertEquals("r", t.refresh(), "refresh null giữ cái cũ")
+        assertEquals("r", t.refresh(), "null refresh keeps the old one")
         t.clear()
         assertNull(t.access()); assertNull(t.refresh())
-        assertEquals("dark", kv.get("theme"), "xoá phiên không đụng tới khoá khác trong cùng kho")
+        assertEquals("dark", kv.get("theme"), "clearing the session does not touch other keys in the same store")
     }
 
     @Test fun twoPrefixesDoNotCollide() {
@@ -57,15 +57,15 @@ class StoresTest {
         s.putBool("f", true); s.putInt("n", 42)
         assertTrue(s.getBool("f")); assertEquals(42, s.getInt("n"))
         s.putBool("f", false); assertFalse(s.getBool("f", default = true))
-        s.put("n", "không phải số"); assertEquals(5, s.getInt("n", 5))
+        s.put("n", "not a number"); assertEquals(5, s.getInt("n", 5))
     }
 
     @Test fun jsonHelpersRoundTripAndNeverThrowOnOldData() {
         val s = MemoryKeyValueStore()
         s.putJson("p", Prefs.serializer(), Prefs(1, "y"))
         assertEquals(Prefs(1, "y"), s.getJson("p", Prefs.serializer()))
-        s.put("p", """{"a":2,"unknown":true}"""); assertEquals(Prefs(2), s.getJson("p", Prefs.serializer()), "bỏ qua trường lạ")
-        s.put("p", "{hỏng"); assertNull(s.getJson("p", Prefs.serializer()))
+        s.put("p", """{"a":2,"unknown":true}"""); assertEquals(Prefs(2), s.getJson("p", Prefs.serializer()), "unknown fields ignored")
+        s.put("p", "{broken"); assertNull(s.getJson("p", Prefs.serializer()))
         s.putJson("p", Prefs.serializer(), null); assertNull(s.get("p"))
     }
 
@@ -80,7 +80,7 @@ class StoresTest {
         val u = StoredServerUrl(kv, "https://default.test")
         assertEquals("https://default.test", u.get())
         u.set("dev.test:3000/"); assertEquals("https://dev.test:3000", u.get())
-        u.set("  "); assertEquals("https://default.test", u.get(), "xoá ô nhập thì quay về mặc định")
-        kv.put("server_url", "   "); assertEquals("https://default.test", u.get(), "giá trị trắng coi như chưa đặt")
+        u.set("  "); assertEquals("https://default.test", u.get(), "clearing the field returns to the default")
+        kv.put("server_url", "   "); assertEquals("https://default.test", u.get(), "a blank value counts as unset")
     }
 }

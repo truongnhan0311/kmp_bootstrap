@@ -1,5 +1,5 @@
-// Thêm Google Maven khi chạy -PdesktopOnly=true để test RUNTIME + ảnh chụp của appkit-ui / appkit-hig chạy được
-// (runtime Compose desktop cần androidx.collection, androidx.arch.core — chỉ có trên Google Maven).
+// Adds Google Maven under -PdesktopOnly=true so the RUNTIME + screenshot tests of appkit-ui / appkit-hig can run
+// (the Compose desktop runtime needs androidx.collection, androidx.arch.core — only on Google Maven).
 //   ./gradlew -PdesktopOnly=true -I tools/google-maven.init.gradle.kts :appkit-hig:desktopTest :appkit-ui:desktopTest
-// Mạng phải cho phép dl.google.com. Không có init script thì hai module này chỉ biên dịch được (compileTestKotlinDesktop).
+// The network must allow dl.google.com. Without this init script those two modules only compile (compileTestKotlinDesktop).
 settingsEvaluated { dependencyResolutionManagement { repositories { google() } } }

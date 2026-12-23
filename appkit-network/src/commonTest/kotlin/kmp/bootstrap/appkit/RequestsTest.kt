@@ -29,9 +29,9 @@ class RequestsTest {
     }
 
     @Test fun notFoundIsAKindAndGetOrNullTurnsItIntoNull() = runTest {
-        val c = client { respond("""{"message":"không có"}""", HttpStatusCode.NotFound, json) }
+        val c = client { respond("""{"message":"missing"}""", HttpStatusCode.NotFound, json) }
         val e = assertFailsWith<ApiError> { c.get<Item>("/i/9") }
-        assertEquals(ErrorKind.NotFound, e.kind); assertEquals("không có", e.message); assertTrue(e.isNotFound)
+        assertEquals(ErrorKind.NotFound, e.kind); assertEquals("missing", e.message); assertTrue(e.isNotFound)
         assertNull(c.getOrNull<Item>("/i/9"))
     }
 
@@ -59,9 +59,9 @@ class RequestsTest {
             if (req.method.value == "GET") { gets++; if (gets < 3) respond("{}", HttpStatusCode.ServiceUnavailable, json) else respond("""{"id":1,"name":"ok"}""", HttpStatusCode.OK, json) }
             else { posts++; respond("{}", HttpStatusCode.InternalServerError, json) }
         }
-        assertEquals("ok", c.get<Item>("/i").name); assertEquals(3, gets, "thử lại 2 lần rồi thành công")
+        assertEquals("ok", c.get<Item>("/i").name); assertEquals(3, gets, "2 retries, then success")
         assertFailsWith<ApiError> { c.post<Item>("/i", buildJsonObject { put("a", 1) }) }
-        assertEquals(1, posts, "ghi không bao giờ tự thử lại (tránh ghi trùng)")
+        assertEquals(1, posts, "writes are never retried automatically (no duplicate writes)")
     }
 
     @Test fun timeoutAndNetworkAreDistinguishedAndRetryable() = runTest {
@@ -103,7 +103,7 @@ class TypedBodyTest {
         c.delete("/i/7")
         c.sendNoContent("POST", "/i/7/archive")
         assertEquals(listOf("POST", "PUT", "PATCH", "DELETE", "POST"), seen.map { it.first })
-        assertTrue(seen.all { it.second == "Bearer jwt1" }, "JWT được gắn ở mọi lời gọi, không phải truyền tay")
+        assertTrue(seen.all { it.second == "Bearer jwt1" }, "the JWT is attached to every call without passing it by hand")
         assertTrue(seen[0].third.contains("\"name\":\"x\"") && seen[0].third.contains("\"tags\":[\"a\"]"), seen[0].third)
         assertEquals(7, a.id + b.id - 7 + p.id - 7 + 0 * 0)
     }
@@ -119,7 +119,7 @@ class TypedBodyTest {
         }
         val c = AuthedClient(HttpTransport("https://x.test", "app", engine), MemoryTokenStore("expired", "r1"), PlainJsonContract(TEST_PLAIN), refreshMarginSeconds = 0)
         val saved: Item = c.post("/items", NewItem("x"))
-        assertEquals("saved", saved.name); assertEquals(1, refreshes); assertEquals(1, posts, "ghi đúng một lần sau khi làm mới")
+        assertEquals("saved", saved.name); assertEquals(1, refreshes); assertEquals(1, posts, "written exactly once after the refresh")
     }
 }
 

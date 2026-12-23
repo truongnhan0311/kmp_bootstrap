@@ -5,15 +5,15 @@ import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.Properties
 
-/** Thư mục dữ liệu; đổi bằng `-Dappkit.storage.dir=…` (test dùng thư mục tạm). */
+/** Data folder; change it with `-Dappkit.storage.dir=…` (tests use a temp folder). */
 private fun baseDir(): File = File(System.getProperty("appkit.storage.dir") ?: (System.getProperty("user.home") + "/.appkit")).also { it.mkdirs() }
 
 actual fun platformPrefs(name: String): KeyValueStore = FileKeyValueStore(File(baseDir(), "$name.prefs"), secret = false)
 
-/** Desktop KHÔNG mã hoá: file chỉ chủ sở hữu đọc được (0600). Đủ để chạy thử, không phải két sắt. */
+/** Desktop does NOT encrypt: an owner-only (0600) file. Fine for local runs, not a vault. */
 actual fun platformSecrets(name: String): KeyValueStore = FileKeyValueStore(File(baseDir(), "$name.secrets"), secret = true)
 
-/** Lưu cặp khoá–giá trị vào một file .properties; ghi qua file tạm rồi đổi tên để không bao giờ để lại file ghi dở. */
+/** Key–value pairs in a .properties file; written to a temp file and renamed so a half-written file is never left behind. */
 class FileKeyValueStore(private val file: File, private val secret: Boolean) : KeyValueStore {
     private val lock = Any()
     private val props = Properties().also { p -> if (file.exists()) file.inputStream().use { runCatching { p.load(it) } } }

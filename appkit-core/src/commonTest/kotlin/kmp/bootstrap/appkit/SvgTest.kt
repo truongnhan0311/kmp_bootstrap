@@ -22,7 +22,7 @@ class SvgTest {
 
     @Test fun svgSpecDefaultsApplyWhenNothingIsDeclared() {
         val e = SvgParser.parse("""<svg viewBox="0 0 16 16"><path d="M0 0h4v4z"/></svg>""").elements.single()
-        assertTrue(e.fill, "không khai fill = tô"); assertFalse(e.stroke, "không khai stroke = không viền")
+        assertTrue(e.fill, "no fill declared = filled"); assertFalse(e.stroke, "no stroke declared = no outline")
         assertEquals(16f, SvgParser.parse("""<svg viewBox="0 0 16 16"/>""").viewBox)
     }
 
@@ -36,7 +36,7 @@ class SvgTest {
     }
 
     @Test fun unsupportedOrBrokenInputIsIgnoredNotFatal() {
-        assertTrue(SvgParser.parse("không phải svg").elements.isEmpty())
+        assertTrue(SvgParser.parse("not svg").elements.isEmpty())
         val icon = SvgParser.parse("""$lucide<text>x</text><circle r="0"/><polyline points="1 2"/><path d=""/><path d="M0 0h1"/></svg>""")
         assertEquals(listOf("M0 0h1"), icon.elements.map { it.pathData })
     }

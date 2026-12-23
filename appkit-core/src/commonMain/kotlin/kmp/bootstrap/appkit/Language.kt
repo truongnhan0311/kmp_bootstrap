@@ -1,14 +1,14 @@
 package kmp.bootstrap.appkit
 
 /*
- * Chữ hiện cho NGƯỜI DÙNG do kit sinh ra (lỗi mạng, lỗi định dạng, giải mã thất bại…) theo ngôn ngữ:
- *   1. ngôn ngữ app đặt:        Language.current = "vi"
- *   2. nếu chưa đặt → ngôn ngữ hệ thống của máy (Android/iOS/desktop)
- *   3. nếu chưa có bản dịch cho ngôn ngữ đó → tiếng Anh ("en"), luôn đầy đủ
+ * USER-facing text produced by the kit (network errors, format errors, failed decryption…) in the user's language:
+ *   1. the language set by the app:   Language.current = "vi"
+ *   2. if not set → the device's system language (Android/iOS/desktop)
+ *   3. if there is no translation for it → English ("en"), always complete
  *
- * App có chuỗi riêng thì thêm/ghi đè:  Language.register("fr", mapOf(Msg.Timeout to "Délai dépassé"))
- * Chỉ chuỗi hướng tới NGƯỜI DÙNG được dịch. Dòng log và thông báo cho lập trình viên (require/check) cố định bằng tiếng Anh: log do người
- * phát triển/hỗ trợ đọc và grep, nên cùng một sự kiện phải ra cùng một câu trên mọi máy, bất kể ngôn ngữ người dùng.
+ * Apps with their own strings add/override:  Language.register("fr", mapOf(Msg.Timeout to "Délai dépassé"))
+ * Only USER-facing text is translated. Log lines and developer messages (require/check) are fixed English: logs are read and grepped by
+ * developers/support, so the same event must produce the same sentence on every device, whatever the user's language.
  */
 enum class Msg {
     NetworkUnreachable, Timeout, Unauthorized, Forbidden, NotFound, Conflict, Invalid, RateLimited, Server, Parse, Other,
@@ -16,22 +16,22 @@ enum class Msg {
     DecryptFailed, BadFormat,
     NotificationChannel,
     UnlockPrompt,
-    // Ô mật khẩu và quên mật khẩu (appkit-ui: AppField, PasswordResetPage)
+    // Password fields and forgotten password (appkit-ui: AppField, PasswordResetPage)
     ShowPassword, HidePassword, ForgotPassword, ResetPasswordTitle, ResetPasswordIntro, SendCode, CodeSent,
     ResetCode, NewPassword, SetNewPassword, PasswordChanged, ResendCode, BackToSignIn,
-    /** Có chỗ `{n}`: số ký tự tối thiểu. */
+    /** Contains `{n}`: the minimum number of characters. */
     PasswordTooShort,
-    // Component chung của appkit-ui (hộp thoại, tìm kiếm, danh sách, form, lịch)
+    // Shared appkit-ui components (dialogs, search, lists, forms, calendar)
     UiCancel, UiConfirm, UiClose, UiDone, UiSearch, UiNoResults, UiClear, UiLoadMore, UiLoading, UiRefresh, UiToday,
     UiPrevious, UiNext, UiSelect, UiMore, UiRequired,
-    /** Thứ viết tắt, bắt đầu từ thứ Hai. */
+    /** Short weekday names, starting on Monday. */
     UiMon, UiTue, UiWed, UiThu, UiFri, UiSat, UiSun,
     UiMonth1, UiMonth2, UiMonth3, UiMonth4, UiMonth5, UiMonth6, UiMonth7, UiMonth8, UiMonth9, UiMonth10, UiMonth11, UiMonth12,
-    /** Có chỗ `{month}` (tên tháng) và `{year}`. */
+    /** Contains `{month}` (month name) and `{year}`. */
     UiMonthYear,
 }
 
-/** Mã ngôn ngữ ISO 639-1 viết thường của máy ("vi", "en", "zh"…). Nền tảng cài; Language tự chuẩn hoá và rơi về "en". */
+/** The device's lowercase ISO 639-1 language code ("vi", "en", "zh"…). Platforms implement it; Language normalizes it and falls back to "en". */
 expect fun systemLanguage(): String
 
 object Language {
@@ -39,12 +39,12 @@ object Language {
     private var tables = builtIn()
     private var override: String? = null
 
-    /** Ngôn ngữ đang dùng. Chưa đặt thì theo máy; đặt `null` để quay lại theo máy. */
+    /** The language in use. When unset it follows the device; set `null` to follow the device again. */
     var current: String
         get() = override ?: normalise(systemLanguage())
         set(value) { override = value.takeIf { it.isNotBlank() }?.let(::normalise) }
 
-    /** Thêm hoặc ghi đè bản dịch (gộp với bảng sẵn có; khoá thiếu sẽ rơi về tiếng Anh). */
+    /** Adds or overrides translations (merged with the built-in table; missing keys fall back to English). */
     fun register(language: String, messages: Map<Msg, String>) {
         val key = normalise(language)
         tables[key] = (tables[key] ?: emptyMap()) + messages
@@ -55,7 +55,7 @@ object Language {
     /** "vi-VN" → "vi", "zh_Hans_CN" → "zh", "EN" → "en". */
     fun normalise(raw: String): String = raw.trim().lowercase().split('-', '_').firstOrNull().orEmpty().ifEmpty { "en" }
 
-    /** Quay về theo ngôn ngữ hệ thống và bảng dịch gốc (dùng trong test, hoặc khi người dùng chọn "theo máy"). */
+    /** Back to the system language and the built-in tables (for tests, or when the user picks "follow the device"). */
     fun reset() { override = null; tables = builtIn() }
 }
 

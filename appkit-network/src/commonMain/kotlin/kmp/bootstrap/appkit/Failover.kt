@@ -7,12 +7,12 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
- * Danh sách địa chỉ máy chủ theo thứ tự ưu tiên (tên chính, rồi dự phòng). Lỗi CHƯA TỚI được máy chủ (DNS, kết nối, SSL)
- * thì thử địa chỉ kế tiếp; thành công ở đâu nhớ ở đó, sau [retryPrimaryAfter] thử lại tên chính.
- * Một địa chỉ duy nhất = không làm gì.
+ * Server addresses in priority order (primary, then backups). Errors BEFORE reaching the server (DNS, connection, SSL)
+ * try the next address; a working address is remembered, and the primary is tried again after [retryPrimaryAfter].
+ * A single address = nothing happens.
  */
 class Failover(private val source: () -> List<String>, private val retryPrimaryAfter: Duration = 15.minutes) {
-    /** Danh sách cố định (trường hợp thường gặp). */
+    /** A fixed list (the common case). */
     constructor(baseUrls: List<String>, retryPrimaryAfter: Duration = 15.minutes) : this({ baseUrls }, retryPrimaryAfter)
 
     @Volatile private var active = 0
@@ -20,8 +20,8 @@ class Failover(private val source: () -> List<String>, private val retryPrimaryA
     @Volatile private var known: List<String> = emptyList()
 
     /**
-     * Danh sách địa chỉ HIỆN TẠI. Nguồn có thể đổi lúc chạy (app cho người dùng tự nhập địa chỉ máy chủ): đổi thì quên địa chỉ đang chạy
-     * tốt và quay về địa chỉ đầu danh sách mới — phiên (token) không liên quan tới địa chỉ nên giữ nguyên.
+     * The CURRENT address list. The source may change at runtime (apps that let users type a server address): a change forgets the working
+     * address and returns to the head of the new list — the session (tokens) is unrelated to addresses, so it stays.
      */
     val baseUrls: List<String> get() {
         val list = source()
@@ -40,7 +40,7 @@ class Failover(private val source: () -> List<String>, private val retryPrimaryA
         return urls[active.coerceAtMost(urls.lastIndex)].trimEnd('/')
     }
 
-    /** `url` tuyệt đối có nằm dưới một địa chỉ máy chủ của mình không? Dùng để KHÔNG gửi token tới URL của bên thứ ba. */
+    /** Is the absolute `url` under one of our server addresses? Used to NEVER send tokens to third-party URLs. */
     fun owns(url: String): Boolean = baseUrls.any { val base = it.trimEnd('/'); url == base || url.startsWith("$base/") }
 
     fun markWorking(url: String) {
@@ -56,7 +56,7 @@ class Failover(private val source: () -> List<String>, private val retryPrimaryA
     }
 }
 
-/** Lỗi xảy ra TRƯỚC khi request tới server — gửi lại sang địa chỉ khác an toàn với mọi method. */
+/** An error that happened BEFORE the request reached the server — resending to another address is safe for every method. */
 internal fun isUnreachableError(error: Throwable): Boolean {
     var e: Throwable? = error
     var depth = 0

@@ -21,10 +21,10 @@ import java.security.spec.ECGenParameterSpec
 actual fun deviceKeyStore(): DeviceKeyStore? = AndroidDeviceKeyStore
 
 /**
- * Android Keystore, EC P-256, mỗi lần ký đều phải xác thực (CryptoObject trong BiometricPrompt).
- * Mật mã máy ([allowPasscode]) chỉ có từ Android 11 (API 30): khoá ký kèm CryptoObject không nhận DEVICE_CREDENTIAL ở bản cũ hơn,
- * nên trên Android 10 trở xuống chỉ dùng sinh trắc học mạnh.
- * MainActivity phải là FragmentActivity và đã gọi AppKitPlatform.attach(this).
+ * Android Keystore, EC P-256, every signature requires authentication (CryptoObject in BiometricPrompt).
+ * The device passcode ([allowPasscode]) only from Android 11 (API 30): keys signing with a CryptoObject do not accept DEVICE_CREDENTIAL on older versions,
+ * so Android 10 and older use strong biometrics only.
+ * MainActivity must be a FragmentActivity that called AppKitPlatform.attach(this).
  */
 object AndroidDeviceKeyStore : DeviceKeyStore {
     private const val KEYSTORE = "AndroidKeyStore"
@@ -46,11 +46,11 @@ object AndroidDeviceKeyStore : DeviceKeyStore {
             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
             .setDigests(KeyProperties.DIGEST_SHA256)
             .setUserAuthenticationRequired(true)
-            // Thêm khuôn mặt / vân tay mới trong cài đặt máy → khoá mất hiệu lực (phải bật lại).
+            // Adding a new face / fingerprint in the device settings invalidates the key (must be turned on again).
             .setInvalidatedByBiometricEnrollment(true)
             .apply {
                 if (passcodeSupported) {
-                    // 0 giây = mỗi lần ký đều phải xác thực.
+                    // 0 seconds = every signature requires authentication.
                     val types = if (allowPasscode) KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL else KeyProperties.AUTH_BIOMETRIC_STRONG
                     setUserAuthenticationParameters(0, types)
                 }
@@ -58,7 +58,7 @@ object AndroidDeviceKeyStore : DeviceKeyStore {
             .build()
         val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, KEYSTORE)
         generator.initialize(spec)
-        // X.509 SubjectPublicKeyInfo — đúng dạng server đọc.
+        // X.509 SubjectPublicKeyInfo — the form the server reads.
         Base64.encodeToString(generator.generateKeyPair().public.encoded, Base64.NO_WRAP)
     }.getOrNull()
 
@@ -95,7 +95,7 @@ object AndroidDeviceKeyStore : DeviceKeyStore {
                     else -> DeviceKeyStore.ERROR_FAILED
                 })
             }
-            // onAuthenticationFailed (một lần không khớp): hộp thoại vẫn mở cho thử lại.
+            // onAuthenticationFailed (one non-match): the dialog stays open to retry.
         })
         val allowed = authenticators(allowPasscode)
         val info = BiometricPrompt.PromptInfo.Builder()

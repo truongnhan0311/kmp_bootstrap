@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 object Jwt {
-    /** Số giây còn lại của JWT (đọc `exp`, không kiểm chữ ký); null nếu không phải JWT. */
+    /** Seconds left on a JWT (reads `exp`, does not verify the signature); null if it is not a JWT. */
     @OptIn(ExperimentalEncodingApi::class)
     fun secondsLeft(jwt: String, nowEpochSeconds: Long): Long? {
         val parts = jwt.removePrefix("Bearer ").trim().split('.')

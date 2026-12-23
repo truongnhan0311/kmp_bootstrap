@@ -15,7 +15,7 @@ class PlatformServicesTest {
     @Test fun openLinkAllowsOnlySafeSchemes() {
         val p = FakePlatformServices()
         assertTrue(p.openLink("https://example.com/x")); assertTrue(p.openLink("mailto:a@b.c")); assertTrue(p.openLink("TEL:+84123"))
-        assertFalse(p.openLink("javascript:alert(1)")); assertFalse(p.openLink("file:///etc/passwd")); assertFalse(p.openLink("không phải link"))
+        assertFalse(p.openLink("javascript:alert(1)")); assertFalse(p.openLink("file:///etc/passwd")); assertFalse(p.openLink("not a link"))
         assertEquals(listOf("https://example.com/x", "mailto:a@b.c", "TEL:+84123"), p.openedUrls)
     }
 

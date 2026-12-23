@@ -3,5 +3,5 @@ package kmp.bootstrap.appkit
 import platform.Foundation.NSLocale
 import platform.Foundation.preferredLanguages
 
-/** `preferredLanguages` là danh sách theo thứ tự ưu tiên của người dùng, ví dụ "vi-VN" — lấy phần ngôn ngữ đầu tiên. */
+/** `preferredLanguages` lists the user's languages by preference, e.g. "vi-VN" — take the language part of the first. */
 actual fun systemLanguage(): String = (NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en"

@@ -15,8 +15,8 @@ import kotlin.coroutines.resume
 actual fun deviceAuth(): DeviceAuth = IosDeviceAuth()
 
 /**
- * LocalAuthentication, chính sách deviceOwnerAuthentication: Face ID / Touch ID, hệ thống tự cho nhập passcode.
- * Info.plist PHẢI có NSFaceIDUsageDescription, không thì app bị dừng khi gọi Face ID.
+ * LocalAuthentication, deviceOwnerAuthentication policy: Face ID / Touch ID, and the system offers the passcode.
+ * Info.plist MUST have NSFaceIDUsageDescription, otherwise the app is killed when Face ID is used.
  */
 @OptIn(ExperimentalForeignApi::class)
 class IosDeviceAuth : DeviceAuth {

@@ -7,9 +7,9 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 
 /*
- * Data point (DP) kiểu Tuya: mỗi tính năng của thiết bị là một mã số (`"101"`) có kiểu cố định. Thiết bị báo `{"dps":{"101":true}}`,
- * app ra lệnh cùng dạng. DpSchema kiểm kiểu và giới hạn TRƯỚC khi dùng hay gửi, để một giá trị sai không làm hỏng màn hình
- * hay đến được thiết bị. Danh sách DP cụ thể (101 đèn, 103 số người xem…) là của app, không nằm trong kit.
+ * Tuya-style data points (DP): every device feature is a number code (`"101"`) with a fixed type. Devices report `{"dps":{"101":true}}`,
+ * apps send commands the same way. DpSchema checks types and limits BEFORE values are used or sent, so a bad value never breaks a screen
+ * or reaches the device. The concrete DP list (101 light, 103 viewer count…) belongs to the app, not the kit.
  */
 sealed interface DpType {
     data object Bool : DpType
@@ -22,7 +22,7 @@ sealed interface DpType {
     data class Text(val maxLength: Int) : DpType
 }
 
-/** [writable] = app được phép ra lệnh đổi DP này; `false` = chỉ thiết bị báo (vd nhiệt độ). */
+/** [writable] = the app may send commands changing this DP; `false` = reported by the device only (e.g. temperature). */
 data class DpSpec(val id: String, val code: String, val type: DpType, val writable: Boolean = true)
 
 sealed interface DpValue {
@@ -35,7 +35,7 @@ sealed interface DpValue {
 data class DpError(val id: String, val reason: String)
 
 sealed interface DpResult {
-    /** Giá trị hợp lệ theo `id`. */
+    /** Valid values by `id`. */
     data class Ok(val values: Map<String, DpValue>) : DpResult
     data class Invalid(val errors: List<DpError>) : DpResult
 }
@@ -52,8 +52,8 @@ class DpSchema(specs: List<DpSpec>) {
     fun spec(idOrCode: String): DpSpec? = byId[idOrCode] ?: byCode[idOrCode]
 
     /**
-     * Kiểm một khối `dps`. Báo cáo từ thiết bị ([forWrite] = false): DP lạ bị BỎ QUA (thiết bị mới hơn app vẫn chạy).
-     * Lệnh gửi đi ([forWrite] = true): DP lạ hoặc chỉ-đọc là LỖI. Có lỗi nào thì trả [DpResult.Invalid] với đủ mọi lỗi.
+     * Checks a `dps` block. Device reports ([forWrite] = false): unknown DPs are IGNORED (a newer device still works with an older app).
+     * Outgoing commands ([forWrite] = true): unknown or read-only DPs are ERRORS. Any error → [DpResult.Invalid] listing every error.
      */
     fun validate(dps: JsonObject, forWrite: Boolean = false): DpResult {
         val out = LinkedHashMap<String, DpValue>()
@@ -70,7 +70,7 @@ class DpSchema(specs: List<DpSpec>) {
         return if (errors.isEmpty()) DpResult.Ok(out) else DpResult.Invalid(errors)
     }
 
-    /** Dựng khối `dps` cho một lệnh từ cặp (mã hoặc tên, giá trị Kotlin), có kiểm: sai thì ném [IllegalArgumentException]. */
+    /** Builds a command's `dps` block from (code or name, Kotlin value) pairs, checked: errors throw [IllegalArgumentException]. */
     fun command(vararg values: Pair<String, Any>): JsonObject {
         val dps = values.associate { (key, v) ->
             val spec = requireNotNull(spec(key)) { "unknown dp $key" }
@@ -86,7 +86,7 @@ class DpSchema(specs: List<DpSpec>) {
         return JsonObject(dps)
     }
 
-    /** Trả DpValue, hoặc chuỗi lý do lỗi. */
+    /** A DpValue, or the error reason as a string. */
     private fun parse(type: DpType, raw: JsonElement): Any {
         val p = raw as? JsonPrimitive ?: return "expected a primitive value"
         return when (type) {

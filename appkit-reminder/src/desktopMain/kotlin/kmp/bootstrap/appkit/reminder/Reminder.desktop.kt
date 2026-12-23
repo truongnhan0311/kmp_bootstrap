@@ -7,8 +7,8 @@ import kotlinx.datetime.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Desktop: nhắc chạy trong tiến trình (chỉ khi app đang mở) — đủ để thử logic và dùng cho app desktop. [onFire] nhận nhắc khi nổ;
- * app gọi tiếp `reminders.onFired(id)` để đặt lần kế/xoá một lần (Android và iOS tự làm bước đó).
+ * Desktop: reminders run in-process (only while the app is open) — enough to test the logic and for desktop apps. [onFire] receives a reminder when it fires;
+ * the app then calls `reminders.onFired(id)` to set the next one/remove a one-time one (Android and iOS do that step themselves).
  */
 class DesktopReminderBackend(private val onFire: (Reminder) -> Unit = { AppLog.i("reminder", "fired '${it.id}': ${it.title}") }) : ReminderBackend {
     private val timers = AppTimers()

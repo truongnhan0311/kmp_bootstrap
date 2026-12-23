@@ -12,9 +12,9 @@ plugins {
     alias(libs.plugins.composeMultiplatform) apply false
 }
 
-// Phát hành dạng nhị phân (app khác dùng lại mà không cần mã nguồn kit): mỗi module đăng vào một kho Maven trong
-// build/kit-repo; workflow .github/workflows/release.yml nén kho đó thành kit-repo.zip và đính vào GitHub Release của tag.
-// App tải zip của phiên bản mình ghim, giải nén rồi khai báo `maven { url = uri(".kit-repo") }`.
+// Binary releases (other apps reuse the kit without its sources): every module publishes into a Maven repo in
+// build/kit-repo; the .github/workflows/release.yml workflow zips it as kit-repo.zip and attaches it to the tag's GitHub Release.
+// Apps download the zip of their pinned version, unpack it and declare `maven { url = uri(".kit-repo") }`.
 subprojects {
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         apply(plugin = "maven-publish")

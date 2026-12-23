@@ -6,31 +6,31 @@ import kmp.bootstrap.appkit.Msg
 import kotlinx.coroutines.CancellationException
 
 /*
- * Đăng nhập bằng khuôn mặt / vân tay / mật mã máy, có máy chủ xác nhận (khác AppLock chỉ mở khoá trên máy):
+ * Signing in with face / fingerprint / device passcode, confirmed by the server (unlike AppLock, which only unlocks on the device):
  *
  *     val login = DeviceKeyLogin(deviceKeyStore(), backend, AppKit.storage.prefs, deviceId = { installId })
- *     login.enable(userId, "iPhone của Minh", "ios")   // sau khi đăng nhập mật khẩu, ở màn Tài khoản
- *     login.lastUser                                    // màn đăng nhập: có thì hiện nút "Đăng nhập bằng Face ID"
- *     when (val r = login.login(userId)) { is Success -> lưu r.session; Disabled -> về mật khẩu; ... }
- *     login.disable(userId)                             // tắt; server thu hồi khoá của máy này
+ *     login.enable(userId, "Ann's iPhone", "ios")      // after a password sign-in, on the Account screen
+ *     login.lastUser                                    // sign-in screen: if set, show a "Sign in with Face ID" button
+ *     when (val r = login.login(userId)) { is Success -> store r.session; Disabled -> back to password; ... }
+ *     login.disable(userId)                             // turn off; the server revokes this device's key
  *
- * Mỗi tài khoản một khoá riêng trên máy (nhiều tài khoản trên một máy → nhiều khoá).
- * Máy chủ trả "khoá chưa đăng ký" (đã thu hồi) → backend ném [DeviceKeyNotRegistered]: kit xoá khoá trên máy, trả [Outcome.Disabled].
+ * One key per account on the device (several accounts on one device → several keys).
+ * When the server answers "key not registered" (revoked) → the backend throws [DeviceKeyNotRegistered]: the kit deletes the key on the device and returns [Outcome.Disabled].
  */
 
-/** Phía máy chủ; app cài bằng client HTTP của mình. [S] là phiên (cặp token) máy chủ trả khi đăng nhập. */
+/** The server side; apps implement it with their HTTP client. [S] is the session (token pair) the server returns on sign-in. */
 interface DeviceKeyBackend<S> {
-    /** Đang đăng nhập: lưu khoá công khai cho (tài khoản, [deviceId]). Gửi lại thì thay khoá cũ. */
+    /** Signed in: stores the public key for (account, [deviceId]). Sending again replaces the old key. */
     suspend fun register(deviceId: String, publicKey: String, name: String, platform: String)
-    /** Không cần đăng nhập: xin challenge (ngắn hạn, dùng một lần). */
+    /** No sign-in needed: asks for a challenge (short-lived, single use). */
     suspend fun challenge(userId: String, deviceId: String): String
-    /** Đổi challenge + chữ ký lấy phiên. */
+    /** Exchanges challenge + signature for a session. */
     suspend fun login(challenge: String, signature: String): S
-    /** Đang đăng nhập: thu hồi khoá của [deviceId]. */
+    /** Signed in: revokes the key of [deviceId]. */
     suspend fun unregister(deviceId: String)
 }
 
-/** Máy chủ nói máy này chưa bật hoặc đã bị thu hồi (Recam: `401 device_key_not_registered`). */
+/** The server says this device is not enabled or was revoked (Recam: `401 device_key_not_registered`). */
 class DeviceKeyNotRegistered(message: String = "device key not registered") : Exception(message)
 
 class DeviceKeyLogin<S>(
@@ -38,37 +38,37 @@ class DeviceKeyLogin<S>(
     private val backend: DeviceKeyBackend<S>,
     private val prefs: KeyValueStore,
     private val deviceId: () -> String,
-    /** Cho dùng mật mã máy khi không có / không muốn dùng sinh trắc học. iOS `.userPresence`; Android 11+ `DEVICE_CREDENTIAL`. */
+    /** Allows the device passcode when biometrics are missing / not wanted. iOS `.userPresence`; Android 11+ `DEVICE_CREDENTIAL`. */
     val allowPasscode: Boolean = true,
     private val prefix: String = "appkit.devicekey.",
 ) {
     sealed interface Outcome<out S> {
         data class Success<S>(val session: S) : Outcome<S>
-        /** Người dùng bấm huỷ: ở lại màn đăng nhập. */
+        /** The user cancelled: stay on the sign-in screen. */
         data object Cancelled : Outcome<Nothing>
-        /** Không còn bật cho tài khoản này (máy chủ thu hồi, đổi khuôn mặt / vân tay): đăng nhập mật khẩu rồi bật lại. */
+        /** No longer enabled for this account (revoked by the server, faces / fingerprints changed): sign in with the password and turn it on again. */
         data object Disabled : Outcome<Nothing>
-        /** Máy không có cách xác thực, hoặc chưa bật trên máy này. */
+        /** The device has no authentication method, or it is not enabled on this device. */
         data object Unavailable : Outcome<Nothing>
-        /** Sai quá nhiều lần: dùng mật khẩu. */
+        /** Too many failures: use the password. */
         data object LockedOut : Outcome<Nothing>
-        /** Lỗi mạng / máy chủ; [cause] để ghi log, thử lại được. */
+        /** Network / server error; [cause] for logs, can be retried. */
         data class Error(val cause: Throwable?) : Outcome<Nothing>
     }
 
     fun alias(userId: String) = "$prefix$userId"
 
-    /** Máy có cách xác thực phù hợp (để hiện công tắc "Đăng nhập bằng Face ID"). */
+    /** The device has a suitable authentication method (to show a "Sign in with Face ID" switch). */
     fun available(): Boolean = runCatching { store?.isAvailable(allowPasscode) == true }.getOrDefault(false)
 
-    /** Đã bật cho [userId] trên máy này. */
+    /** Enabled for [userId] on this device. */
     fun enabledFor(userId: String): Boolean =
         prefs.get(flag(userId)) == "1" && runCatching { store?.hasKey(alias(userId)) == true }.getOrDefault(false)
 
-    /** Tài khoản bật gần nhất trên máy này (màn đăng nhập dùng để hiện nút). null nếu không còn bật. */
+    /** The account enabled most recently on this device (the sign-in screen shows a button for it). null if none is enabled. */
     val lastUser: String? get() = prefs.get(lastKey)?.takeIf { enabledFor(it) }
 
-    /** Bật cho [userId] (đang đăng nhập). Lỗi máy chủ → ném lại, khoá trên máy được xoá. false nếu máy không hỗ trợ. */
+    /** Enables it for [userId] (signed in). Server errors are rethrown and the device key is deleted. false if the device has no support. */
     suspend fun enable(userId: String, name: String, platform: String): Boolean {
         val s = store ?: return false
         if (!available()) return false
@@ -85,7 +85,7 @@ class DeviceKeyLogin<S>(
         return true
     }
 
-    /** Đăng nhập [userId] bằng lời nhắc của hệ điều hành. */
+    /** Signs [userId] in through the OS prompt. */
     suspend fun login(userId: String, reason: String = Language.text(Msg.UnlockPrompt)): Outcome<S> {
         val s = store ?: return Outcome.Unavailable
         if (!enabledFor(userId)) return Outcome.Unavailable
@@ -117,7 +117,7 @@ class DeviceKeyLogin<S>(
         }
     }
 
-    /** Tắt cho [userId]: xoá khoá trên máy, rồi báo máy chủ nếu [signedIn] (lỗi mạng bỏ qua: khoá đã mất, không ký được nữa). */
+    /** Disables it for [userId]: deletes the device key, then tells the server if [signedIn] (network errors ignored: the key is gone and can no longer sign). */
     suspend fun disable(userId: String, signedIn: Boolean = true) {
         forget(userId)
         if (!signedIn) return
@@ -129,7 +129,7 @@ class DeviceKeyLogin<S>(
         }
     }
 
-    /** Chỉ xoá phía máy (vd máy chủ đã thu hồi). */
+    /** Device side only (e.g. the server already revoked it). */
     fun forget(userId: String) {
         runCatching { store?.deleteKey(alias(userId)) }
         prefs.put(flag(userId), null)

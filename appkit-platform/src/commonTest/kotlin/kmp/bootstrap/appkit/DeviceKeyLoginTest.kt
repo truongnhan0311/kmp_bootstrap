@@ -14,7 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Máy chủ giả làm đúng như Recam (PROTOCOL.md 3.5): một khoá cho mỗi (tài khoản, máy), challenge dùng một lần. */
+/** A fake server behaving exactly like Recam (PROTOCOL.md 3.5): one key per (account, device), single-use challenges. */
 private class FakeServer : DeviceKeyBackend<String> {
     val keys = mutableMapOf<String, String>()          // deviceId → public key
     val issued = mutableSetOf<String>()
@@ -47,14 +47,14 @@ class DeviceKeyLoginTest {
 
     @Test fun enableThenLogin() = runTest {
         val l = login()
-        assertNull(l.lastUser); assertEquals(Outcome.Unavailable, l.login("7"), "chưa bật")
+        assertNull(l.lastUser); assertEquals(Outcome.Unavailable, l.login("7"), "not enabled")
         assertTrue(l.enable("7", "Pixel 7", "android"))
-        assertEquals(store.keys[l.alias("7")], server.keys["install-1"], "máy chủ nhận đúng khoá công khai")
+        assertEquals(store.keys[l.alias("7")], server.keys["install-1"], "the server got the right public key")
         assertEquals("7", l.lastUser)
-        assertEquals(Outcome.Success("session-for-7"), l.login("7", reason = "Đăng nhập Recam"))
-        assertEquals(listOf("Đăng nhập Recam"), store.prompts)
-        assertTrue(server.issued.isEmpty(), "challenge đã dùng")
-        assertEquals("7", login().lastUser, "nhớ qua lần mở app sau")
+        assertEquals(Outcome.Success("session-for-7"), l.login("7", reason = "Sign in to the app"))
+        assertEquals(listOf("Sign in to the app"), store.prompts)
+        assertTrue(server.issued.isEmpty(), "challenge used up")
+        assertEquals("7", login().lastUser, "remembered across launches")
     }
 
     @Test fun cancelAndLockoutKeepItEnabled() = runTest {
@@ -68,14 +68,14 @@ class DeviceKeyLoginTest {
 
     @Test fun invalidatedKeyDisables() = runTest {
         val l = login(); l.enable("7", "", "")
-        store.next = DeviceKeyStore.ERROR_INVALIDATED            // người dùng thêm khuôn mặt / vân tay mới
+        store.next = DeviceKeyStore.ERROR_INVALIDATED            // the user added a new face / fingerprint
         assertEquals(Outcome.Disabled, l.login("7"))
         assertFalse(l.enabledFor("7")); assertNull(l.lastUser); assertTrue(store.keys.isEmpty())
     }
 
     @Test fun serverRevokedDisables() = runTest {
         val l = login(); l.enable("7", "", "")
-        server.keys.clear()                                       // thu hồi từ máy khác
+        server.keys.clear()                                       // revoked from another device
         assertEquals(Outcome.Disabled, l.login("7"))
         assertFalse(l.enabledFor("7")); assertTrue(store.keys.isEmpty())
     }
@@ -84,7 +84,7 @@ class DeviceKeyLoginTest {
         val l = login(); l.enable("7", "", "")
         server.down = true
         assertTrue(l.login("7") is Outcome.Error)
-        assertTrue(l.enabledFor("7"), "lỗi mạng không tắt tính năng")
+        assertTrue(l.enabledFor("7"), "network errors do not turn the feature off")
         server.down = false
         assertTrue(l.login("7") is Outcome.Success)
     }
@@ -100,7 +100,7 @@ class DeviceKeyLoginTest {
         l.disable("7")
         assertTrue(server.keys.isEmpty()); assertTrue(store.keys.isEmpty()); assertNull(l.lastUser)
         l.enable("7", "", ""); server.down = true
-        l.disable("7")                                            // mạng hỏng: vẫn tắt trên máy
+        l.disable("7")                                            // network down: still turned off on the device
         assertFalse(l.enabledFor("7"))
     }
 
@@ -108,7 +108,7 @@ class DeviceKeyLoginTest {
         assertFalse(login(null).available())
         assertFalse(login(null).enable("7", "", ""))
         val noAuth = FakeDeviceKeyStore(availableBiometric = false, availablePasscode = true)
-        assertTrue(DeviceKeyLogin(noAuth, server, prefs, { "d" }, allowPasscode = true).available(), "chỉ có mật mã máy vẫn dùng được")
+        assertTrue(DeviceKeyLogin(noAuth, server, prefs, { "d" }, allowPasscode = true).available(), "a device passcode alone is enough")
         assertFalse(DeviceKeyLogin(noAuth, server, prefs, { "d" }, allowPasscode = false).available())
     }
 
@@ -117,6 +117,6 @@ class DeviceKeyLoginTest {
         server.userId = "8"; l.enable("8", "", "")
         assertEquals(2, store.keys.size); assertEquals("8", l.lastUser)
         l.forget("8")
-        assertTrue(l.enabledFor("7")); assertNull(l.lastUser, "người bật gần nhất đã tắt")
+        assertTrue(l.enabledFor("7")); assertNull(l.lastUser, "the most recent user turned it off")
     }
 }

@@ -22,24 +22,24 @@ class AppLockTest {
         val l = lock(auth)
         assertEquals(State.Off, l.state.value)
         assertEquals(DeviceAuthResult.Cancelled, l.enable())
-        assertFalse(l.enabled, "huỷ lúc bật thì không bật")
+        assertFalse(l.enabled, "cancelling while turning on does not turn it on")
         auth.next = DeviceAuthResult.Success
         Language.current = "vi"
         try {
             assertEquals(DeviceAuthResult.Success, l.enable())
         } finally { Language.reset() }
         assertTrue(l.enabled); assertEquals(State.Unlocked, l.state.value)
-        assertEquals(listOf("Unlock to continue", "Mở khoá để tiếp tục"), auth.prompts, "lời nhắc theo ngôn ngữ đang chọn")
+        assertEquals(listOf("Unlock to continue", "Mở khoá để tiếp tục"), auth.prompts, "the prompt follows the chosen language (en, then vi)")
     }
 
     @Test fun startsLockedAfterRestartAndUnlocks() = runTest {
         val auth = FakeDeviceAuth()
         lock(auth).enable()
-        val afterRestart = lock(auth)                         // app mở lại: đọc lựa chọn đã lưu
+        val afterRestart = lock(auth)                         // app reopened: reads the saved choice
         assertEquals(State.Locked, afterRestart.state.value)
         auth.next = DeviceAuthResult.Cancelled
         afterRestart.unlock()
-        assertEquals(State.Locked, afterRestart.state.value, "huỷ thì vẫn khoá")
+        assertEquals(State.Locked, afterRestart.state.value, "cancelling stays locked")
         auth.next = DeviceAuthResult.Success
         afterRestart.unlock()
         assertEquals(State.Unlocked, afterRestart.state.value)
@@ -49,9 +49,9 @@ class AppLockTest {
         val l = lock(FakeDeviceAuth())
         l.enable()
         l.onBackground(); now += 4.minutes.inWholeMilliseconds; l.onForeground()
-        assertEquals(State.Unlocked, l.state.value, "4 phút: chưa khoá")
+        assertEquals(State.Unlocked, l.state.value, "4 minutes: not locked yet")
         l.onBackground(); now += 5.minutes.inWholeMilliseconds; l.onForeground()
-        assertEquals(State.Locked, l.state.value, "5 phút: khoá lại")
+        assertEquals(State.Locked, l.state.value, "5 minutes: locked again")
         l.onForeground()
         assertEquals(State.Locked, l.state.value)
     }
@@ -59,7 +59,7 @@ class AppLockTest {
     @Test fun deviceWithoutLockScreenFallsBackToPassword() = runTest {
         val auth = FakeDeviceAuth()
         lock(auth).enable()
-        auth.kind = DeviceAuthKind.None                       // người dùng gỡ hết khoá màn hình
+        auth.kind = DeviceAuthKind.None                       // the user removed every screen lock
         val l = lock(auth)
         assertEquals(State.NeedsPassword, l.state.value)
         assertEquals(DeviceAuthResult.NotAvailable, l.unlock())
@@ -77,6 +77,6 @@ class AppLockTest {
         assertEquals(State.NeedsPassword, l.state.value)
         l.signedOut()
         assertFalse(l.enabled); assertEquals(State.Off, l.state.value)
-        assertEquals(State.Off, lock(auth).state.value, "tắt được lưu lại")
+        assertEquals(State.Off, lock(auth).state.value, "turning it off is remembered")
     }
 }

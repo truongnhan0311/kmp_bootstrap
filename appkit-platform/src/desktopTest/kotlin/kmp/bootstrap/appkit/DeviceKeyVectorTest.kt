@@ -12,9 +12,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Vector khoá dùng chung với server Recam (`server/app/recam/device_login_test.go`, tạo bằng OpenSSL).
- * Kiểm đúng thứ máy làm: Android Keystore SHA256withECDSA trên chuỗi challenge UTF-8, khoá công khai SPKI;
- * iOS gửi điểm 65 byte = 65 byte cuối của SPKI.
+ * Test vectors shared with the Recam server (`server/app/recam/device_login_test.go`, made with OpenSSL).
+ * Checks exactly what devices do: Android Keystore SHA256withECDSA over the UTF-8 challenge string, an SPKI public key;
+ * iOS sends the 65-byte point = the last 65 bytes of the SPKI.
  */
 class DeviceKeyVectorTest {
     private val pub = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEw4z8Rw2tCg2E8/Mol7m4nSEVTPOEY+aetMJQjGI+JfE2DwUzDgHZUZNc6S6F9iXb4Abc+mtU1t1jdejqqay3sA=="
@@ -29,7 +29,7 @@ class DeviceKeyVectorTest {
 
     @Test fun serverVectorVerifies() {
         assertTrue(verify(pub, challenge, sig))
-        assertFalse(verify(pub, challenge + "x", sig), "chữ ký gắn với đúng chuỗi challenge")
+        assertFalse(verify(pub, challenge + "x", sig), "the signature is bound to the exact challenge string")
     }
 
     @Test fun iosRawPointIsSpkiTail() {
@@ -38,7 +38,7 @@ class DeviceKeyVectorTest {
     }
 
     @Test fun javaSignatureFormatIsWhatServerExpects() {
-        // Cùng API JCA mà Android Keystore dùng: SPKI + DER, base64 chuẩn.
+        // The same JCA API Android Keystore uses: SPKI + DER, standard base64.
         val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
         val s = Signature.getInstance("SHA256withECDSA").run { initSign(kp.private); update(challenge.encodeToByteArray()); sign() }
         assertTrue(s[0] == 0x30.toByte(), "ASN.1 DER SEQUENCE")

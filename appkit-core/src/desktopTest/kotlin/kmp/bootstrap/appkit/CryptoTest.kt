@@ -11,13 +11,13 @@ import kotlin.test.assertTrue
 
 class CryptoTest {
     @Test fun passwordRoundTrip() = runTest {
-        val box = AppCrypto.encryptText("xin chào — nội dung bí mật 🔐", "mật khẩu mạnh")
+        val box = AppCrypto.encryptText("xin chào — nội dung bí mật 🔐", "mật khẩu mạnh")   // non-ASCII on purpose: UTF-8 round trip
         assertEquals("xin chào — nội dung bí mật 🔐", AppCrypto.decryptText(box, "mật khẩu mạnh"))
         assertFalse(box.contains("bí mật"))
     }
 
     @Test fun sameTextEncryptsDifferentlyEachTime() = runTest {
-        assertNotEquals(AppCrypto.encryptText("a", "p"), AppCrypto.encryptText("a", "p"), "salt + IV ngẫu nhiên")
+        assertNotEquals(AppCrypto.encryptText("a", "p"), AppCrypto.encryptText("a", "p"), "random salt + IV")
     }
 
     @Test fun wrongPasswordOrTamperingFailsInsteadOfReturningGarbage() = runTest {
@@ -25,7 +25,7 @@ class CryptoTest {
         assertFailsWith<CryptoError> { AppCrypto.decryptText(box, "wrong") }
         val bytes = box.toCharArray(); bytes[bytes.size - 3] = if (bytes[bytes.size - 3] == 'A') 'B' else 'A'
         assertFailsWith<CryptoError> { AppCrypto.decryptText(String(bytes), "right") }
-        assertFailsWith<CryptoError> { AppCrypto.decryptText("không phải base64!!", "right") }
+        assertFailsWith<CryptoError> { AppCrypto.decryptText("not base64!!", "right") }
     }
 
     @Test fun rawKeyRoundTripAndKeyLengthIsChecked() = runTest {
@@ -42,7 +42,7 @@ class CryptoTest {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", hex)
     }
 
-    // RFC 4231, test case 1 và 2 (khoá ngắn hơn khối, khoá là chữ).
+    // RFC 4231, test cases 1 and 2 (key shorter than a block, text key).
     @Test fun hmacSha256Rfc4231() = runTest {
         assertEquals("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
             Hex.encode(AppCrypto.hmacSha256(ByteArray(20) { 0x0b }, "Hi There".encodeToByteArray())))
@@ -50,7 +50,7 @@ class CryptoTest {
             Hex.encode(AppCrypto.hmacSha256("Jefe".encodeToByteArray(), "what do ya want for nothing?".encodeToByteArray())))
     }
 
-    // RFC 4231 test case 6: khoá 131 byte, dài hơn khối 64 byte (phải băm khoá trước).
+    // RFC 4231 test case 6: a 131-byte key, longer than the 64-byte block (the key must be hashed first).
     @Test fun hmacSha256LongKey() = runTest {
         assertEquals("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
             Hex.encode(AppCrypto.hmacSha256(ByteArray(131) { 0xaa.toByte() }, "Test Using Larger Than Block-Size Key - Hash Key First".encodeToByteArray())))
@@ -74,12 +74,12 @@ class CryptoTest {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         assertEquals(8, AppCrypto.randomString(8, alphabet).length)
         assertEquals("", AppCrypto.randomString(0, alphabet))
-        // Bảng 200 ký tự: 256 % 200 = 56, nên lấy dư ngây thơ cho 56 ký tự đầu xác suất GẤP ĐÔI (43,75% thay vì 28%).
+        // A 200-character alphabet: 256 % 200 = 56, so a naive modulo makes the first 56 characters TWICE as likely (43.75% instead of 28%).
         val wide = (0 until 200).map { Char(0x100 + it) }.joinToString("")
         val sample = AppCrypto.randomString(20_000, wide)
         assertTrue(sample.all { it in wide })
         val firstPart = sample.count { wide.indexOf(it) < 56 }
-        assertTrue(firstPart in 5_000..6_200, "lệch phân bố: $firstPart / 20000 rơi vào 56 ký tự đầu (mong đợi ~5600)")
+        assertTrue(firstPart in 5_000..6_200, "biased distribution: $firstPart / 20000 fell in the first 56 characters (expected ~5600)")
         assertFailsWith<IllegalArgumentException> { AppCrypto.randomString(4, "a") }
     }
 }

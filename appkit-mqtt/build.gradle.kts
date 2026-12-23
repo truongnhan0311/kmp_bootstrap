@@ -1,15 +1,15 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// appkit-mqtt: client MQTT 3.1.1 viết bằng Kotlin — tự nối lại, Last Will, QoS 0/1 (QoS 1 gửi lại sau khi nối lại), nhận tin dạng Flow.
-// Đường truyền: MQTT qua WebSocket bằng Ktor (Android, iOS, desktop; TLS do engine lo) và TCP thường (chỉ JVM, để test/công cụ).
+// appkit-mqtt: an MQTT 3.1.1 client in Kotlin — auto-reconnect, Last Will, QoS 0/1 (QoS 1 resent after reconnect), messages as a Flow.
+// Transports: MQTT over WebSocket with Ktor (Android, iOS, desktop; TLS by the engine) and plain TCP (JVM only, for tests/tools).
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.kotlinSerialization)
 }
 
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
-group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-mqtt` bằng module này
-version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
+group = "kmp.bootstrap"   // lets includeBuild substitute `kmp.bootstrap:appkit-mqtt` with this module
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // releases: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {
@@ -29,7 +29,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":appkit-core"))
-            api(libs.ktor.client.core)   // gồm plugin WebSockets
+            api(libs.ktor.client.core)   // includes the WebSockets plugin
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -40,12 +40,12 @@ kotlin {
             dependencies {
                 implementation(libs.ktor.server.cio)
                 implementation(libs.ktor.server.websockets)
-                implementation(project(":appkit-iot"))   // thử với broker thật của Recam: mật khẩu thiết bị
+                implementation(project(":appkit-iot"))   // tests against Recam's real broker: device password
             }
         }
         if (!desktopOnly) {
             val androidMain by getting { dependencies { implementation(libs.ktor.client.okhttp) } }
-            // Source set THEO TỪNG TARGET (xem ghi chú ở appkit-network/build.gradle.kts).
+            // PER-TARGET source sets (see the note in appkit-network/build.gradle.kts).
             listOf("iosX64Main", "iosArm64Main", "iosSimulatorArm64Main").forEach { name ->
                 getByName(name).dependencies { implementation(libs.ktor.client.darwin) }
             }

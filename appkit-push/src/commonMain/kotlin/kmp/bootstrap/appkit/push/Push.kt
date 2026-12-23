@@ -14,49 +14,49 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlin.random.Random
 
 /*
- * Thông báo đẩy (FCM). Phần dùng chung viết một lần ở đây; chỉ có hai thứ phụ thuộc nền tảng (lấy token, hiện thông báo)
- * và một thứ phụ thuộc backend (PushContract). Bài học từ các app đã chạy thật đã gói sẵn:
+ * Push notifications (FCM). The shared part is written once here; only two things are platform-specific (getting the token, showing notifications)
+ * and one is backend-specific (PushContract). Lessons from apps in production are built in:
  *
- *  1. Khoá của máy là `deviceId` (id lần cài app, giữ qua đăng xuất), KHÔNG phải token FCM — token tự đổi được.
- *  2. Đăng ký sau khi đăng nhập VÀ mỗi khi token đổi; chỉ gọi server khi có gì mới (không gọi lặp mỗi lần mở app).
- *  3. Gỡ đăng ký TRƯỚC khi xoá token đăng nhập (sau đó không còn quyền gọi nữa).
- *  4. Server nên gửi payload CHỈ có `data` (không trường `notification` cấp cao nhất) — nếu không, Android ở nền tự hiện
- *     thông báo mà KHÔNG gọi onMessageReceived, app không chạy được code nào (kể cả tải trước dữ liệu).
- *  5. Mỗi thông báo một id riêng (theo id đối tượng) — dùng chung một id thì thông báo mới ĐÈ thông báo cũ, và PendingIntent
- *     trùng requestCode bị ghi đè extras khiến bấm thông báo A mở nhầm B.
- *  6. Nội dung thông báo không chứa bí mật (màn hình khoá + máy chủ Google/Apple đều thấy).
+ *  1. The device key is `deviceId` (the install id, kept across sign-out), NOT the FCM token — tokens change by themselves.
+ *  2. Register after sign-in AND whenever the token changes; call the server only when something changed (not on every launch).
+ *  3. Unregister BEFORE clearing the sign-in tokens (afterwards there is no permission to call).
+ *  4. Servers should send DATA-ONLY payloads (no top-level `notification` field) — otherwise Android shows the notification by itself in
+ *     the background WITHOUT calling onMessageReceived, and no app code runs (not even prefetching).
+ *  5. One notification id per object id — a shared id makes new notifications OVERWRITE old ones, and PendingIntents
+ *     with the same requestCode get their extras overwritten, so tapping notification A opens B.
+ *  6. Notification content holds no secrets (the lock screen + Google/Apple servers can see it).
  */
 
-/** Thông tin máy gửi lên server khi đăng ký. */
+/** Device info sent to the server when registering. */
 data class DeviceInfo(val name: String, val model: String, val os: String, val platform: String)
 expect fun platformDeviceInfo(): DeviceInfo
 
-/** Nguồn token theo nền tảng: Android = FirebaseMessaging; iOS = Swift ghi vào [PushTokens] (Firebase iOS chỉ có Swift). */
+/** Platform token source: Android = FirebaseMessaging; iOS = Swift writes into [PushTokens] (Firebase iOS is Swift-only). */
 fun interface PushTokenSource { suspend fun token(): String? }
 expect fun platformPushTokenSource(): PushTokenSource
 
-/** Token hiện có, để nền tảng đẩy vào khi Firebase cấp token mới (Android `onNewToken`, iOS `didReceiveRegistrationToken`). */
+/** The current token, pushed in by the platform when Firebase issues a new one (Android `onNewToken`, iOS `didReceiveRegistrationToken`). */
 object PushTokens {
     private val _token = MutableStateFlow<String?>(null)
     val token: StateFlow<String?> = _token.asStateFlow()
-    /** Gọi từ code nền tảng khi có token mới. */
+    /** Called from platform code when a new token arrives. */
     fun set(token: String?) { _token.value = token?.takeIf { it.isNotBlank() } }
 }
 
-/** Nền tảng cài để xin quyền hiện thông báo. Dùng interface (không phải lambda) để Swift cài được: lambda trả Unit sang Swift thành `KotlinUnit`. */
+/** Implemented by the platform to ask for notification permission. An interface (not a lambda) so Swift can implement it: a Unit lambda becomes `KotlinUnit` in Swift. */
 interface PushPermissionRequester { fun request() }
 
 /**
- * Xin quyền thông báo ĐÚNG LÚC cần (sau đăng nhập), không phải lúc mở app. [PushManager.registerIfNeeded] gọi [ensure] trước khi thiết bị
- * đăng ký lần đầu. Android cài bằng `AppKitPush.requestPermission(activity)`; iOS cài ở Swift (`UNUserNotificationCenter.requestAuthorization`
- * rồi `registerForRemoteNotifications`). Token đến muộn hơn lời gọi — app nên gọi lại `registerIfNeeded` khi [PushTokens.token] đổi.
+ * Asks for notification permission WHEN it is needed (after sign-in), not at launch. [PushManager.registerIfNeeded] calls [ensure] before the device
+ * registers the first time. Android implements it with `AppKitPush.requestPermission(activity)`; iOS in Swift (`UNUserNotificationCenter.requestAuthorization`
+ * then `registerForRemoteNotifications`). The token arrives after the call — apps should call `registerIfNeeded` again when [PushTokens.token] changes.
  */
 object PushPermission {
     var requester: PushPermissionRequester? = null
     fun ensure() { runCatching { requester?.request() } }
 }
 
-/** Id cố định của LẦN CÀI app: tự sinh lần đầu, lưu bền, không xoá khi đăng xuất. */
+/** A fixed id per app INSTALL: generated the first time, stored durably, kept across sign-out. */
 class DeviceId(private val prefs: KeyValueStore, private val key: String = "push.device_id") {
     fun get(): String = prefs.get(key)?.takeIf { it.isNotBlank() } ?: run {
         val hex = "0123456789abcdef"
@@ -66,18 +66,18 @@ class DeviceId(private val prefs: KeyValueStore, private val key: String = "push
 
 data class PushRegistration(val deviceId: String, val token: String, val device: DeviceInfo, val appVersion: String, val enabled: Boolean = true)
 
-/** Một lời gọi HTTP mô tả bằng dữ liệu — để PushContract không phải biết AuthedClient. */
+/** An HTTP call described as data — so PushContract does not need to know AuthedClient. */
 data class PushCall(val method: String, val path: String, val body: JsonObject?)
 
-/** Chỗ DUY NHẤT hai backend khác nhau: đường dẫn và thân request đăng ký/gỡ. */
+/** The ONLY place where two backends differ: paths and bodies for register/unregister. */
 interface PushContract {
     fun register(r: PushRegistration): PushCall
     fun unregister(deviceId: String): PushCall
 }
 
 /**
- * Hợp đồng của Taper: `PUT {endpoints.devices} {device_id, token, platform, device_name, app_version, enabled}`,
- * gỡ bằng `DELETE {endpoints.devices}/{device_id}`. Khoá theo `(app, device_id)` ở server.
+ * Taper's contract: `PUT {endpoints.devices} {device_id, token, platform, device_name, app_version, enabled}`,
+ * unregister with `DELETE {endpoints.devices}/{device_id}`. Keyed by `(app, device_id)` on the server.
  */
 class DevicesPushContract(private val endpoints: Endpoints) : PushContract {
     private val base get() = endpoints.requireDevices()
@@ -90,8 +90,8 @@ class DevicesPushContract(private val endpoints: Endpoints) : PushContract {
 }
 
 /**
- * Hợp đồng kiểu "một lần POST": `POST {endpoints.devices}` với `{token, device_name, device_model, os, version, platform, app_name, app_version,
- * build_number, app, device_id}`; không có endpoint gỡ riêng (server gỡ khi `/logout` nhận `device_id`) nên `unregister` là no-op.
+ * A "single POST" contract: `POST {endpoints.devices}` with `{token, device_name, device_model, os, version, platform, app_name, app_version,
+ * build_number, app, device_id}`; there is no separate removal endpoint (the server unregisters when `/logout` receives `device_id`), so `unregister` is a no-op.
  */
 class PostPushContract(private val endpoints: Endpoints, private val appKey: String, private val appName: String, private val buildNumber: String = "") : PushContract {
     override fun register(r: PushRegistration) = PushCall("POST", endpoints.requireDevices(), buildJsonObject {
@@ -103,10 +103,10 @@ class PostPushContract(private val endpoints: Endpoints, private val appKey: Str
 }
 
 /**
- * Đăng ký thiết bị với server khi cần. Dùng:
+ * Registers the device with the server when needed. Usage:
  *     val push = PushManager(AppKit.client, AppKit.storage.prefs, DevicesPushContract(), appVersion = "1.0")
- *     push.registerIfNeeded()      // sau đăng nhập, và mỗi lần mở app (không gọi server nếu chưa có gì đổi)
- *     push.unregister()            // TRƯỚC khi đăng xuất
+ *     push.registerIfNeeded()      // after sign-in, and on every launch (no server call if nothing changed)
+ *     push.unregister()            // BEFORE signing out
  */
 class PushManager(
     private val client: AuthedClient,
@@ -116,16 +116,16 @@ class PushManager(
     private val tokenSource: PushTokenSource = platformPushTokenSource(),
     private val device: () -> DeviceInfo = ::platformDeviceInfo,
     /**
-     * Số build của bản cài (Android versionCode, iOS CFBundleVersion). Nằm trong dấu so sánh: cài bản mới thì đăng ký lại MỘT lần,
-     * để server biết máy đang chạy bản nào. Không có nó, `appVersion` cố định (vd "0.1.0") làm bản mới không gửi lại gì (lỗi thật ở Recam).
+     * The install's build number (Android versionCode, iOS CFBundleVersion). Part of the comparison key: installing a new build registers again ONCE,
+     * so the server knows which build the device runs. Without it a fixed `appVersion` (e.g. "0.1.0") made new builds send nothing (a real Recam bug).
      */
     private val buildNumber: () -> String = { "" },
 ) {
     private val deviceId = DeviceId(prefs)
 
-    /** Đăng ký nếu có token và token/người dùng khác lần đăng ký trước. Trả true nếu server đã nhận (hoặc không cần gửi lại). */
+    /** Registers if there is a token and the token/user differs from the last registration. True if the server accepted it (or no resend was needed). */
     suspend fun registerIfNeeded(userKey: String = ""): Boolean {
-        if (prefs.get(KEY_REGISTERED) == null) PushPermission.ensure()   // lần đầu: xin quyền (không hỏi lại khi đã đăng ký)
+        if (prefs.get(KEY_REGISTERED) == null) PushPermission.ensure()   // first time: ask for permission (never again once registered)
         val token = PushTokens.token.value ?: tokenSource.token()?.also { PushTokens.set(it) } ?: return false
         val fingerprint = "$userKey|$token|$appVersion|${buildNumber()}"
         if (prefs.get(KEY_REGISTERED) == fingerprint) return true
@@ -135,7 +135,7 @@ class PushManager(
         return ok
     }
 
-    /** Gỡ thiết bị khỏi thông báo — gọi TRƯỚC khi xoá token đăng nhập. Lỗi mạng không chặn đăng xuất. */
+    /** Removes the device from notifications — call BEFORE clearing the sign-in tokens. Network errors never block sign-out. */
     suspend fun unregister() {
         prefs.put(KEY_REGISTERED, null)
         val call = contract.unregister(deviceId.get())

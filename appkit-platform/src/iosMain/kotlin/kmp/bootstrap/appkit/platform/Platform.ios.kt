@@ -30,7 +30,7 @@ import platform.posix.memcpy
 
 actual fun platformServices(): PlatformServices = IosPlatformServices()
 
-/** iOS: dùng UIKit trực tiếp từ Kotlin/Native. Cần một view controller đang hiện để trình bày hộp thoại chia sẻ/chọn ảnh. */
+/** iOS: UIKit used directly from Kotlin/Native. Needs a visible view controller to present share sheets/pickers. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class IosPlatformServices : PlatformServices {
     private fun top(): UIViewController? {
@@ -47,7 +47,7 @@ class IosPlatformServices : PlatformServices {
         vc.presentViewController(UIActivityViewController(listOf(text), null), true, null); return true
     }
 
-    /** Ghi vào thư mục tạm rồi mở hộp thoại chia sẻ (Lưu vào Tệp, AirDrop…). */
+    /** Writes into the temp folder, then opens the share sheet (Save to Files, AirDrop…). */
     override fun shareFile(filename: String, bytes: ByteArray, mimeType: String): Boolean {
         if (bytes.isEmpty()) return false
         val vc = top() ?: return false
@@ -55,7 +55,7 @@ class IosPlatformServices : PlatformServices {
         val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
         if (!data.writeToFile(path, atomically = true)) return false
         val sheet = UIActivityViewController(listOf(NSURL.fileURLWithPath(path)), null)
-        sheet.popoverPresentationController?.sourceView = vc.view   // iPad bắt buộc có điểm neo, thiếu là crash
+        sheet.popoverPresentationController?.sourceView = vc.view   // iPad requires an anchor, crashes without one
         vc.presentViewController(sheet, true, null)
         return true
     }

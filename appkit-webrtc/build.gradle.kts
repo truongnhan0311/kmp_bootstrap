@@ -1,16 +1,16 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// appkit-webrtc: phần CHUNG của WebRTC — cấu hình ICE/TURN có hạn, xử lý SDP, các bước nối cuộc gọi (offer/answer/candidate, hết giờ, ICE restart).
-// Thư viện WebRTC thật (Android/iOS) gắn vào qua interface RtcPeer. Chỉ cần appkit-core.
+// appkit-webrtc: the SHARED half of WebRTC — expiring ICE/TURN config, SDP handling, call setup steps (offer/answer/candidate, timeouts, ICE restart).
+// The real WebRTC library (Android/iOS) plugs in through the RtcPeer interface. Needs only appkit-core.
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.kotlinSerialization)
 }
 
-// -PdesktopOnly=true: chỉ dựng JVM (CI, sandbox không có Android SDK/Xcode). Mặc định dựng Android + iOS + desktop.
+// -PdesktopOnly=true: build the JVM target only (CI, sandboxes without Android SDK/Xcode). By default builds Android + iOS + desktop.
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
-group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-webrtc` bằng module này
-version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
+group = "kmp.bootstrap"   // lets includeBuild substitute `kmp.bootstrap:appkit-webrtc` with this module
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // releases: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {
@@ -34,7 +34,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
         if (!desktopOnly) {
-            // libwebrtc của Google, bản dựng sẵn trên Maven Central (gói org.webrtc như bản gốc).
+            // Google's libwebrtc, prebuilt on Maven Central (org.webrtc package like the original).
             val androidMain by getting { dependencies { api(libs.stream.webrtc.android) } }
         }
     }

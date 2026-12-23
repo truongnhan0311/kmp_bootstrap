@@ -3,18 +3,18 @@ package kmp.bootstrap.appkit
 import io.ktor.client.engine.HttpClientEngine
 
 /**
- * Cửa vào toàn cục, để gọi từ BẤT KỲ ĐÂU trong app mà không phải truyền đối tượng qua từng màn:
+ * A global entry point, callable from ANYWHERE in the app without passing objects through every screen:
  *
- *     // một lần, lúc khởi động
+ *     // once, at startup
  *     AppKit.start(AppKitConfig(name = "my-app", baseUrls = listOf("https://api.example.com"), contract = PlainJsonContract(Endpoints.taper())))
  *
- *     // ở đâu cũng được
+ *     // anywhere
  *     AppKit.client.send("GET", "/api/me") { … }
- *     AppKit.refreshSession()          // làm mới phiên ngay
+ *     AppKit.refreshSession()          // refresh the session now
  *     AppKit.storage.prefs.putBool("dark", true)
  *     AppLog.i("home", "opened")
  *
- * Test hoặc app muốn tự quản lý thì bỏ qua `AppKit`, dùng thẳng `AuthedClient` / `AppStorage`.
+ * Tests, or apps that want to manage things themselves, skip `AppKit` and use `AuthedClient` / `AppStorage` directly.
  */
 class AppKitConfig(
     val name: String,
@@ -23,13 +23,13 @@ class AppKitConfig(
     val appId: String = name,
     val engine: HttpClientEngine? = null,
     val logToFile: Boolean = true,
-    /** Địa chỉ máy chủ lấy lúc chạy (app cho người dùng tự đổi máy chủ). Có thì thay cho [baseUrls]; phiên đăng nhập giữ nguyên khi địa chỉ đổi. */
+    /** Server addresses read at runtime (apps that let users change the server). When set they replace [baseUrls]; the session survives an address change. */
     val baseUrlsProvider: (() -> List<String>)? = null,
-    /** Làm mới access token SỚM khi còn ít hơn chừng này giây (đọc `exp` của JWT); 0 = chỉ làm mới sau khi bị từ chối. */
+    /** Refresh the access token EARLY when fewer than this many seconds are left (reads the JWT `exp`); 0 = only refresh after a rejection. */
     val refreshMarginSeconds: Long = 120,
-    /** Số lần tự thử lại request ĐỌC (GET) khi gặp timeout/5xx/429; 0 = tắt. Request ghi không bao giờ tự thử lại. */
+    /** Automatic retries for READ (GET) requests on timeout/5xx/429; 0 = off. Writes are never retried automatically. */
     val getRetries: Int = 1,
-    /** Thời gian chờ tối đa cho một request (ms). Tăng cho app có lời gọi chậm (ví dụ AI trả lời hàng chục giây). */
+    /** Maximum time for one request (ms). Raise it for apps with slow calls (e.g. AI answers taking tens of seconds). */
     val requestTimeoutMs: Long = 30_000,
 )
 
@@ -40,7 +40,7 @@ object AppKit {
     private var _endpoints: Endpoints? = null
 
     val client: AuthedClient get() = _client ?: error("Call AppKit.start(...) first")
-    /** Đường dẫn API của app — lấy từ đây thay vì gõ chuỗi ở từng nơi. */
+    /** The app's API paths — take them from here instead of typing strings everywhere. */
     val endpoints: Endpoints get() = _endpoints ?: error("Call AppKit.start(...) first")
     val storage: AppStorage get() = _storage ?: error("Call AppKit.start(...) first")
 
@@ -58,12 +58,12 @@ object AppKit {
         )
     }
 
-    /** Làm mới phiên ngay — xem [AuthedClient.refreshNow]. */
+    /** Refresh the session now — see [AuthedClient.refreshNow]. */
     suspend fun refreshSession(): Boolean = client.refreshNow()
 
-    /** Gọi khi app sắp thoát để dòng log cuối kịp xuống đĩa. */
+    /** Call when the app is about to exit so the last log lines reach the disk. */
     suspend fun flushLogs() { _fileLog?.flush() }
 
-    /** Toàn bộ log trong file xoay vòng (tệp mới nhất trước) để gom gửi hỗ trợ (`LogExport.bundle`); "" nếu không ghi file. */
+    /** All logs in the rotating files (newest file first) to bundle for support (`LogExport.bundle`); "" when no file is written. */
     suspend fun readLogs(): String { val f = _fileLog ?: return ""; f.flush(); return f.readAll() }
 }

@@ -17,9 +17,9 @@ import kotlin.coroutines.resume
 actual fun deviceAuth(): DeviceAuth = AndroidDeviceAuth()
 
 /**
- * BiometricPrompt với BIOMETRIC_WEAK | DEVICE_CREDENTIAL: khuôn mặt hoặc vân tay, hệ thống tự cho chọn PIN/hình vẽ/mật khẩu máy.
- * (Tổ hợp này chạy từ API 23 trở lên; BIOMETRIC_STRONG | DEVICE_CREDENTIAL thì không chạy trên API 28–29.)
- * MainActivity phải là FragmentActivity (vd AppCompatActivity) và đã gọi AppKitPlatform.attach(this).
+ * BiometricPrompt with BIOMETRIC_WEAK | DEVICE_CREDENTIAL: face or fingerprint, and the system offers the device PIN/pattern/password.
+ * (This combination works from API 23; BIOMETRIC_STRONG | DEVICE_CREDENTIAL does not work on API 28–29.)
+ * MainActivity must be a FragmentActivity (e.g. AppCompatActivity) that called AppKitPlatform.attach(this).
  */
 class AndroidDeviceAuth : DeviceAuth {
     private val ctx: Context get() = AppKitAndroid.context()
@@ -52,7 +52,7 @@ class AndroidDeviceAuth : DeviceAuth {
                             },
                         )
                     }
-                    // onAuthenticationFailed: một lần không khớp, hộp thoại vẫn mở để thử lại — không kết thúc ở đây.
+                    // onAuthenticationFailed: one non-match, the dialog stays open to retry — not the end.
                 })
                 val info = BiometricPrompt.PromptInfo.Builder()
                     .setTitle(reason)

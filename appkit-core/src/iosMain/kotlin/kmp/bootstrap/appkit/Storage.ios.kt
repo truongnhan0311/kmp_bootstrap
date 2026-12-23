@@ -47,13 +47,13 @@ private class DefaultsStore(private val prefix: String) : KeyValueStore {
 
 actual fun platformPrefs(name: String): KeyValueStore = DefaultsStore("$name.")
 
-/** Keychain (genericPassword), chỉ đọc được sau lần mở khoá đầu tiên và không sang máy khác. */
+/** Keychain (genericPassword), readable only after the first unlock and never moved to another device. */
 actual fun platformSecrets(name: String): KeyValueStore = KeychainStore(service = name)
 
 /**
- * Keychain bằng API CoreFoundation THUẦN (từ điển CF + `CFDictionaryAddValue`), không qua `NSMutableDictionary.setObject`: các hằng `kSec*` là `CFStringRef`,
- * ép sang `NSCopyingProtocol` không biên dịch được ở Kotlin/Native (lỗi "Argument type mismatch: Any? / NSCopyingProtocol" trên Codemagic) và
- * `CFBridgingRelease` lên hằng số dùng chung là nhả nhầm. Chuỗi/dữ liệu của mình thì `CFBridgingRetain` (+1) rồi `CFRelease` sau khi từ điển đã giữ bản của nó.
+ * Keychain with PLAIN CoreFoundation APIs (CF dictionaries + `CFDictionaryAddValue`), not `NSMutableDictionary.setObject`: the `kSec*` constants are `CFStringRef`s,
+ * casting them to `NSCopyingProtocol` does not compile on Kotlin/Native ("Argument type mismatch: Any? / NSCopyingProtocol" on Codemagic) and
+ * `CFBridgingRelease` on shared constants releases them by mistake. Our own strings/data get `CFBridgingRetain` (+1) and `CFRelease` once the dictionary holds its copy.
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private class KeychainStore(private val service: String) : KeyValueStore {
@@ -63,7 +63,7 @@ private class KeychainStore(private val service: String) : KeyValueStore {
         CFRelease(cf)
     }
 
-    /** Truy vấn chung: lớp genericPassword + dịch vụ + tài khoản (= khoá). Người gọi phải `CFRelease`. */
+    /** The shared query: genericPassword class + service + account (= key). The caller must `CFRelease` it. */
     private fun newQuery(key: String): CFMutableDictionaryRef? {
         val dict = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
         CFDictionaryAddValue(dict, kSecClass, kSecClassGenericPassword)
@@ -80,7 +80,7 @@ private class KeychainStore(private val service: String) : KeyValueStore {
         val status = SecItemCopyMatching(query, out.ptr)
         CFRelease(query)
         if (status != errSecSuccess) return@memScoped null
-        val data = CFBridgingRelease(out.value) as? NSData ?: return@memScoped null // kết quả của SecItemCopyMatching là +1: nhận quyền sở hữu
+        val data = CFBridgingRelease(out.value) as? NSData ?: return@memScoped null // SecItemCopyMatching returns +1: take ownership
         NSString.create(data = data, encoding = NSUTF8StringEncoding)?.toString()
     }
 
@@ -92,7 +92,7 @@ private class KeychainStore(private val service: String) : KeyValueStore {
         val data = (value as NSString).dataUsingEncoding(NSUTF8StringEncoding) ?: return
         val query = newQuery(key)
         addOwned(query, kSecValueData, data)
-        // Chỉ đọc được sau lần mở khoá đầu tiên và không sang máy khác (không vào bản sao lưu iCloud).
+        // Readable only after the first unlock and never moved to another device (not in iCloud backups).
         CFDictionaryAddValue(query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
         SecItemAdd(query, null)
         CFRelease(query)

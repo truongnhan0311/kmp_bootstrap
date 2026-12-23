@@ -8,21 +8,21 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /*
- * Xác thực của THIẾT BỊ với cloud, theo kiểu Tuya: sau khi kích hoạt, thiết bị giữ `devid` + `seckey` (bí mật riêng, cất bằng
- * AppStorage.secrets) và ký mọi request bằng HMAC-SHA256 thay vì giữ JWT.
+ * DEVICE authentication with the cloud, Tuya style: after activation the device keeps `devid` + `seckey` (its own secret, kept in
+ * AppStorage.secrets) and signs every request with HMAC-SHA256 instead of holding a JWT.
  *
- *   Chữ ký request = hex(HMAC-SHA256(seckey, METHOD + "\n" + PATH + "\n" + X-Time + "\n" + hex(SHA-256(body))))
- *   X-Time         = mili-giây Unix dạng chuỗi; server từ chối nếu lệch quá maxSkew (mặc định 5 phút) → chống gửi lại.
- *   Mật khẩu MQTT  = ts + ":" + hex(HMAC-SHA256(seckey, devid + ":" + ts)), ts là GIÂY Unix; lệch tối đa 300 giây.
+ *   Request signature = hex(HMAC-SHA256(seckey, METHOD + "\n" + PATH + "\n" + X-Time + "\n" + hex(SHA-256(body))))
+ *   X-Time            = Unix milliseconds as a string; the server rejects more than maxSkew (5 minutes by default) of skew → replay protection.
+ *   MQTT password     = ts + ":" + hex(HMAC-SHA256(seckey, devid + ":" + ts)), ts in Unix SECONDS; at most 300 seconds of skew.
  *
- * Hai công thức này khớp từng byte với server Go của Recam (test dùng vector sinh từ chính mã Go).
- * PATH là đường dẫn KHÔNG kèm query string, đúng như server nhìn thấy. Body rỗng (GET) băm như mảng rỗng.
+ * Both formulas match Recam's Go server byte for byte (the tests use vectors generated from the Go code).
+ * PATH is the path WITHOUT the query string, exactly as the server sees it. An empty body (GET) hashes as an empty array.
  */
 
-/** Kết quả kiểm chữ ký. [Ok] là trường hợp duy nhất được chấp nhận. */
+/** Signature check result. [Ok] is the only accepted case. */
 enum class SignCheck { Ok, BadSignature, ClockSkew, Malformed }
 
-/** Tên header mang thông tin ký. Đổi nếu server dùng tên khác. */
+/** Header names carrying the signature. Change them if the server uses other names. */
 data class SignHeaders(val device: String = "X-Devid", val time: String = "X-Time", val signature: String = "X-Sign")
 
 class DeviceSigner(
@@ -33,20 +33,20 @@ class DeviceSigner(
 ) {
     init { require(seckey.isNotEmpty()) { "seckey must not be empty" } }
 
-    /** Chữ ký hex chữ thường cho một request. [method] không phân biệt hoa thường. */
+    /** Lowercase hex signature for a request. [method] is case-insensitive. */
     suspend fun signature(method: String, path: String, timeMillis: Long, body: ByteArray = ByteArray(0)): String {
         require(path.startsWith("/") && '?' !in path) { "path must start with '/' and must not contain a query string" }
         val canonical = method.uppercase() + "\n" + path + "\n" + timeMillis + "\n" + Hex.encode(AppCrypto.sha256(body))
         return Hex.encode(AppCrypto.hmacSha256(seckey.encodeToByteArray(), canonical.encodeToByteArray()))
     }
 
-    /** Ba header cần gắn vào request của thiết bị (`X-Devid`, `X-Time`, `X-Sign`), ký ở thời điểm hiện tại. */
+    /** The three headers to add to a device request (`X-Devid`, `X-Time`, `X-Sign`), signed now. */
     suspend fun headers(devid: String, method: String, path: String, body: ByteArray = ByteArray(0)): Map<String, String> {
         val t = nowMillis()
         return mapOf(names.device to devid, names.time to t.toString(), names.signature to signature(method, path, t, body))
     }
 
-    /** Kiểm một request (phía server, hoặc test). Chữ ký hoa/thường đều nhận; so sánh không lộ thời gian. */
+    /** Verifies a request (server side, or tests). Upper/lower case signatures accepted; constant-time comparison. */
     suspend fun verify(method: String, path: String, timeHeader: String, body: ByteArray, sig: String): SignCheck {
         val t = timeHeader.toLongOrNull() ?: return SignCheck.Malformed
         if ((nowMillis() - t).let { if (it < 0) -it else it } > maxSkew.inWholeMilliseconds) return SignCheck.ClockSkew
@@ -56,7 +56,7 @@ class DeviceSigner(
     }
 }
 
-/** Mật khẩu MQTT của thiết bị: tên đăng nhập là `devid`, mật khẩu do hàm này sinh, sống [MqttDeviceAuth.MAX_SKEW]. */
+/** The device MQTT password: the username is `devid`, the password comes from this function and lives [MqttDeviceAuth.MAX_SKEW]. */
 object MqttDeviceAuth {
     val MAX_SKEW: Duration = 300.seconds
 

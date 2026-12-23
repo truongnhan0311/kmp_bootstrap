@@ -13,18 +13,18 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 /*
- * Cache phản hồi GET, BẬT THEO TỪNG LỜI GỌI (mặc định tắt — không ai bị dữ liệu cũ bất ngờ):
+ * GET response cache, ENABLED PER CALL (off by default — nobody gets surprised by stale data):
  *
- *     client.get<Profile>("/api/me", cache = CachePolicy(ttl = 1.hours))      // trong 1 giờ không gọi lại server
+ *     client.get<Profile>("/api/me", cache = CachePolicy(ttl = 1.hours))      // no server call within 1 hour
  *     client.get<Feed>("/api/feed", cache = CachePolicy.minutes(5))
- *     client.get<Profile>("/api/me", cache = CachePolicy(1.hours, refresh = true))   // bỏ qua cache lần này, rồi lưu bản mới
+ *     client.get<Profile>("/api/me", cache = CachePolicy(1.hours, refresh = true))   // bypass the cache this time, then store the new copy
  *
- * Quy tắc:
- *  - Chỉ cache GET thành công (2xx). Lỗi không bao giờ vào cache.
- *  - `staleIfError` (mặc định bật): hết hạn mà server lỗi/mất mạng thì trả bản cũ thay vì báo lỗi — app dùng được khi offline.
- *  - Mỗi người dùng một ngăn riêng (`cache.scope = userId`): đổi tài khoản không thấy dữ liệu của người trước.
- *  - Ghi thành công (POST/PUT/PATCH/DELETE) tự xoá cache của tài nguyên đó (xem [ResponseCache.prefixesToInvalidate]).
- *  - Đăng xuất hoặc hết phiên xoá sạch cache của mọi người dùng.
+ * Rules:
+ *  - Only successful GETs (2xx) are cached. Errors never are.
+ *  - `staleIfError` (on by default): expired + server error/offline → the stale copy instead of an error — the app works offline.
+ *  - One partition per user (`cache.scope = userId`): switching accounts never shows the previous user's data.
+ *  - A successful write (POST/PUT/PATCH/DELETE) clears that resource's cache (see [ResponseCache.prefixesToInvalidate]).
+ *  - Sign-out or session end wipes the cache of every user.
  */
 data class CachePolicy(val ttl: Duration, val staleIfError: Boolean = true, val refresh: Boolean = false) {
     companion object {
@@ -36,7 +36,7 @@ data class CachePolicy(val ttl: Duration, val staleIfError: Boolean = true, val 
 @Serializable
 data class CacheEntry(val key: String, val path: String, val status: Int, val body: String, val requestId: String?, val storedAtMs: Long)
 
-/** Nơi lưu thật. [MemoryCacheStore] (mất khi tắt app) hoặc [FileCacheStore] (còn sau khi mở lại app). */
+/** The real store. [MemoryCacheStore] (gone when the app closes) or [FileCacheStore] (survives relaunch). */
 interface CacheStore {
     suspend fun get(key: String): CacheEntry?
     suspend fun put(entry: CacheEntry)
@@ -45,7 +45,7 @@ interface CacheStore {
     suspend fun clear()
 }
 
-/** Trong bộ nhớ, giữ tối đa [maxEntries] mục; đầy thì bỏ mục dùng lâu nhất (LRU). */
+/** In memory, at most [maxEntries] entries; when full the least recently used goes (LRU). */
 class MemoryCacheStore(private val maxEntries: Int = 200) : CacheStore {
     private val map = LinkedHashMap<String, CacheEntry>()
     private val lock = Mutex()
@@ -60,7 +60,7 @@ class MemoryCacheStore(private val maxEntries: Int = 200) : CacheStore {
     override suspend fun clear() = lock.withLock { map.clear() }
 }
 
-/** Mỗi mục một file JSON trong [dir] (xem [platformCacheDir]); còn sau khi mở lại app. File hỏng bị bỏ qua, không làm app đổ. */
+/** One JSON file per entry in [dir] (see [platformCacheDir]); survives relaunch. Corrupt files are skipped, never crashing the app. */
 class FileCacheStore(private val dir: Path, private val fs: FileSystem = platformFileSystem, private val maxEntries: Int = 500) : CacheStore {
     private val lock = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
@@ -84,19 +84,19 @@ class FileCacheStore(private val dir: Path, private val fs: FileSystem = platfor
     override suspend fun clear() = lock.withLock { fs.list(dir).forEach { fs.delete(it) } }
 }
 
-/** Thư mục cache theo nền tảng (Android: cacheDir · iOS: Library/Caches · desktop: ~/.appkit/cache). Hệ điều hành được phép dọn. */
+/** Cache folder per platform (Android: cacheDir · iOS: Library/Caches · desktop: ~/.appkit/cache). The OS may clean it. */
 expect fun platformCacheDir(appName: String): Path
 
 class ResponseCache(
     private val store: CacheStore = MemoryCacheStore(),
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
-    /** Ngăn riêng cho từng người dùng — đặt `cache.scope = user.id` sau đăng nhập. */
+    /** A partition per user — set `cache.scope = user.id` after sign-in. */
     var scope: String = ""
 
     private fun keyOf(path: String) = "$scope|GET|$path"
 
-    /** Bản cache còn trong hạn (hoặc, với [allowStale], kể cả đã hết hạn). */
+    /** The cached copy if fresh (or, with [allowStale], even if expired). */
     suspend fun lookup(path: String, policy: CachePolicy, allowStale: Boolean = false): CacheEntry? {
         val e = store.get(keyOf(path)) ?: return null
         val fresh = now() - e.storedAtMs < policy.ttl.inWholeMilliseconds
@@ -108,15 +108,15 @@ class ResponseCache(
         store.put(CacheEntry(keyOf(path), path, r.status, r.body, r.requestId, now()))
     }
 
-    /** Xoá mọi mục của người dùng hiện tại có đường dẫn bắt đầu bằng [prefix]. */
+    /** Removes every entry of the current user whose path starts with [prefix]. */
     suspend fun invalidate(prefix: String) = store.all().filter { it.key.startsWith("$scope|GET|") && it.path.startsWith(prefix) }.forEach { store.remove(it.key) }
 
-    /** Xoá sạch cache của MỌI người dùng (đăng xuất / hết phiên). */
+    /** Wipes the cache of EVERY user (sign-out / session end). */
     suspend fun clear() = store.clear()
 
     /**
-     * Ghi vào `/api/items/9/archive` thì xoá cache của `/api/items` (cả danh sách lẫn chi tiết): lấy phần đường dẫn đến trước đoạn đầu tiên trông như
-     * một ID (toàn số, hoặc UUID/chuỗi hex dài). Không có ID thì xoá đúng đường dẫn đó. Muốn khác thì gọi [invalidate] tay.
+     * Writing to `/api/items/9/archive` clears the cache of `/api/items` (list and details): the path up to the first segment that looks like
+     * an ID (all digits, or a UUID/long hex string). Without an ID that exact path is cleared. For anything else call [invalidate] by hand.
      */
     fun prefixesToInvalidate(writePath: String): List<String> {
         val path = writePath.substringBefore('?')

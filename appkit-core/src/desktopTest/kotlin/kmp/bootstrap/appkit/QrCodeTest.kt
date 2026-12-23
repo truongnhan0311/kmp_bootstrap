@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** Mọi mã sinh ra được giải lại bằng ZXing (bộ giải mã độc lập, dùng rộng rãi): sai bảng, RS hay vị trí ô là không đọc được. */
+/** Every generated code is decoded again with ZXing (an independent, widely used decoder): a wrong table, RS or module position does not read. */
 class QrCodeTest {
     private val levelName = mapOf(QrEcc.Low to "L", QrEcc.Medium to "M", QrEcc.Quartile to "Q", QrEcc.High to "H")
 
@@ -34,15 +34,15 @@ class QrCodeTest {
             val cap = QrCode.byteCapacity(v, ecc)
             val text = String(CharArray(cap) { alphabet[rnd.nextInt(alphabet.length)] })
             val qr = QrCode.encode(text, ecc, boostEcc = false)
-            assertEquals(v, qr.version, "$ecc v$v: đầy đúng phiên bản này")
+            assertEquals(v, qr.version, "$ecc v$v: fills exactly this version")
             assertEquals(text to levelName[ecc], decode(qr, scale = if (v > 25) 2 else 3), "$ecc v$v")
-            if (v < 40) assertEquals(v + 1, QrCode.encode(text + "x", ecc, boostEcc = false).version, "thêm 1 byte phải lên phiên bản sau")
+            if (v < 40) assertEquals(v + 1, QrCode.encode(text + "x", ecc, boostEcc = false).version, "one more byte must move to the next version")
         }
     }
 
     @Test fun formatBitsMatchTheStandardTable() {
-        // Phụ lục C của chuẩn: chuỗi 15 bit định dạng (đã che bằng 101010000010010) cho mặt nạ 0.
-        // Phải kiểm trực tiếp: ZXing cố ý đọc được cả mã QUÊN che, nên giải mã thành công chưa đủ chứng minh.
+        // Annex C of the standard: the 15-bit format string (masked with 101010000010010) for mask 0.
+        // Must be checked directly: ZXing deliberately reads codes that FORGOT the mask, so decoding alone proves nothing.
         val want = mapOf(QrEcc.Low to "111011111000100", QrEcc.Medium to "101010000010010", QrEcc.Quartile to "011010101011111", QrEcc.High to "001011010001001")
         for ((ecc, bits) in want) {
             val qr = QrCode.encodeBytes("x".encodeToByteArray(), ecc, boostEcc = false, mask = 0)
@@ -50,12 +50,12 @@ class QrCodeTest {
             val read = cells.reversed().joinToString("") { (x, y) -> if (qr[x, y]) "1" else "0" }
             assertEquals(bits, read, "$ecc")
             val copy = ((0 until 8).map { (qr.size - 1 - it) to 8 } + (8 until 15).map { 8 to (qr.size - 15 + it) }).reversed()
-            assertEquals(bits, copy.joinToString("") { (x, y) -> if (qr[x, y]) "1" else "0" }, "$ecc bản sao thứ hai")
+            assertEquals(bits, copy.joinToString("") { (x, y) -> if (qr[x, y]) "1" else "0" }, "$ecc second copy")
         }
     }
 
     @Test fun knownCapacitiesFromTheStandard() {
-        // Bảng 7 của ISO/IEC 18004, chế độ byte.
+        // Table 7 of ISO/IEC 18004, byte mode.
         assertEquals(17, QrCode.byteCapacity(1, QrEcc.Low)); assertEquals(7, QrCode.byteCapacity(1, QrEcc.High))
         assertEquals(2953, QrCode.byteCapacity(40, QrEcc.Low)); assertEquals(2331, QrCode.byteCapacity(40, QrEcc.Medium))
         assertEquals(1663, QrCode.byteCapacity(40, QrEcc.Quartile)); assertEquals(1273, QrCode.byteCapacity(40, QrEcc.High))
@@ -63,10 +63,10 @@ class QrCodeTest {
     }
 
     @Test fun unicodeAllMasksAndBoost() {
-        val text = "Mời xem camera Phòng em bé 👶 https://recam.app/i/7FhQ2kLm"
-        for (m in 0..7) assertEquals(text, decode(QrCode.encodeBytes(text.encodeToByteArray(), mask = m)).first, "mặt nạ $m")
+        val text = "Mời xem camera Phòng em bé 👶 https://recam.app/i/7FhQ2kLm"   // multi-byte UTF-8 on purpose
+        for (m in 0..7) assertEquals(text, decode(QrCode.encodeBytes(text.encodeToByteArray(), mask = m)).first, "mask $m")
         val small = QrCode.encode("K7Q2M9XA", QrEcc.Low)
-        assertEquals(1, small.version); assertEquals(QrEcc.Quartile, small.ecc, "còn chỗ thì nâng mức sửa lỗi (8 byte > 7 byte của mức High v1)")
+        assertEquals(1, small.version); assertEquals(QrEcc.Quartile, small.ecc, "room left → error correction raised (8 bytes > the 7 bytes of High v1)")
         assertEquals(21, small.size)
         assertEquals("Q", decode(small).second)
     }
@@ -76,6 +76,6 @@ class QrCodeTest {
         assertEquals(40, QrCode.encodeBytes(ByteArray(2953), QrEcc.Low).version)
         assertEquals(5, QrCode.encodeBytes("a".encodeToByteArray(), minVersion = 5).version)
         val svg = QrCode.encode("hi").toSvg(border = 2)
-        assertTrue(svg.startsWith("<svg") && "viewBox=\"0 0 25 25\"" in svg && "M2,2h1v1h-1z" in svg, "ô góc trên trái (ô định vị) đen, lệch 2 ô viền")
+        assertTrue(svg.startsWith("<svg") && "viewBox=\"0 0 25 25\"" in svg && "M2,2h1v1h-1z" in svg, "top-left module (finder) dark, offset by the 2-module border")
     }
 }

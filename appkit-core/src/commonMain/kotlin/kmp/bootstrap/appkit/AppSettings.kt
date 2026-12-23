@@ -4,26 +4,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Lựa chọn giao diện của người dùng: theo máy, sáng, hoặc tối. */
+/** The user's theme choice: follow the device, light, or dark. */
 enum class ThemeMode { System, Light, Dark }
 
 /*
- * Cài đặt người dùng được NHỚ qua các lần mở app: giao diện sáng/tối/theo máy và ngôn ngữ.
+ * User settings REMEMBERED across launches: light/dark/system theme and language.
  *
- *     val settings = AppSettings(AppKit.storage.prefs)          // đọc lại lựa chọn đã lưu, và đặt Language.current
- *     settings.setTheme(ThemeMode.Dark)                           // lưu + phát cho UI
- *     settings.setLanguage("vi")                                  // lưu + đổi Language.current
+ *     val settings = AppSettings(AppKit.storage.prefs)          // reads the saved choices and sets Language.current
+ *     settings.setTheme(ThemeMode.Dark)                           // saves + emits to the UI
+ *     settings.setLanguage("vi")                                  // saves + changes Language.current
  *     settings.theme.collect { … }                                // StateFlow<ThemeMode>
- *     settings.applyAccount(theme = "dark", language = "en")      // sau đăng nhập: lựa chọn đã lưu ở tài khoản thắng máy cục bộ
+ *     settings.applyAccount(theme = "dark", language = "en")      // after sign-in: choices saved on the account win over the device
  *
- * Quy tắc "lựa chọn gần nhất của người dùng thắng": chọn trên máy khi chưa lên được tài khoản thì lần đăng nhập sau KHÔNG bị tài khoản ghi đè
- * (xem [unsyncedChanges]); app đẩy lên tài khoản rồi gọi [markSynced].
+ * Rule "the user's latest choice wins": a choice made on the device before it reached the account is NOT overwritten by the account at the next sign-in
+ * (see [unsyncedChanges]); the app pushes to the account and then calls [markSynced].
  */
 class AppSettings(private val prefs: KeyValueStore) {
     private val _theme = MutableStateFlow(readTheme())
     val theme: StateFlow<ThemeMode> = _theme.asStateFlow()
     private val _language = MutableStateFlow("")
-    /** Ngôn ngữ đã lưu ("" = theo máy). Ngôn ngữ ĐANG DÙNG là [Language.current]. */
+    /** The saved language ("" = follow the device). The language IN USE is [Language.current]. */
     val language: StateFlow<String> = _language.asStateFlow()
 
     init {
@@ -32,21 +32,21 @@ class AppSettings(private val prefs: KeyValueStore) {
 
     fun setTheme(mode: ThemeMode) { _theme.value = mode; prefs.put(THEME_KEY, mode.name.lowercase()); markUnsynced("theme") }
 
-    /** Đặt ngôn ngữ ("vi", "en"…); chuỗi rỗng = quay về theo máy. */
+    /** Sets the language ("vi", "en"…); an empty string = follow the device again. */
     fun setLanguage(code: String) {
         _language.value = code; prefs.put(LANG_KEY, code.ifBlank { null }); markUnsynced("language")
         if (code.isBlank()) Language.reset() else Language.current = code
     }
 
-    /** Thay đổi trên máy mà tài khoản chưa biết ("theme", "language"). Rỗng = đã đồng bộ. */
+    /** Changes made on the device that the account does not know yet ("theme", "language"). Empty = in sync. */
     val unsyncedChanges: Set<String> get() = prefs.get(UNSYNCED_KEY)?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
 
-    /** Báo đã đẩy các lựa chọn lên tài khoản thành công. */
+    /** Reports that the choices were pushed to the account successfully. */
     fun markSynced() { prefs.put(UNSYNCED_KEY, null) }
 
     /**
-     * Áp lựa chọn lưu ở tài khoản (null = tài khoản chưa có). Trường nào máy đã đổi mà chưa đẩy lên ([unsyncedChanges]) thì GIỮ lựa chọn của máy.
-     * Trả về các trường máy đang thắng, để app đẩy chúng lên tài khoản.
+     * Applies the choices saved on the account (null = the account has none). Fields changed on the device and not pushed yet ([unsyncedChanges]) KEEP the device choice.
+     * Returns the fields where the device wins, so the app can push them to the account.
      */
     fun applyAccount(theme: String?, language: String?): Set<String> {
         val local = unsyncedChanges

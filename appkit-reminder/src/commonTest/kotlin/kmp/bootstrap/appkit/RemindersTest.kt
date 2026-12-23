@@ -50,18 +50,18 @@ class RemindersTest {
     }
 
     @Test fun dailyRepeatKeepsWallClockTimeAcrossDaylightSaving() {
-        // 8:00 giờ New York ngày 8/3/2025 (trước DST), nhắc hằng ngày; sang 9/3 đồng hồ nhảy 1 giờ — vẫn phải 8:00 giờ địa phương
+        // 8:00 New York time on 2025-03-08 (before DST), daily; on 03-09 the clock jumps 1 hour — it must still be 8:00 local time
         val first = LocalDateTime(2025, 3, 8, 8, 0).toInstant(ny).toEpochMilliseconds()
         val r = Reminder("w", "T", atEpochMs = first, repeat = Repeat.Daily)
         val next = r.nextFireAfter(first + 1, ny)!!
         val local = Instant.fromEpochMilliseconds(next).toLocalDateTime(ny)
         assertEquals(9, local.dayOfMonth); assertEquals(8, local.hour); assertEquals(0, local.minute)
-        assertEquals(23 * 3_600_000L, next - first, "ngày có DST chỉ dài 23 giờ — không được cộng cứng 24 giờ")
+        assertEquals(23 * 3_600_000L, next - first, "the DST day is only 23 hours long — never add a fixed 24 hours")
     }
 
     @Test fun weeklyAndFarPastStartStillLandInTheFutureOnTheSameWeekday() {
-        val start = LocalDateTime(2020, 1, 6, 7, 30).toInstant(hcm).toEpochMilliseconds()   // thứ hai
-        val nowMs = LocalDateTime(2026, 10, 29, 12, 0).toInstant(hcm).toEpochMilliseconds()  // thứ năm
+        val start = LocalDateTime(2020, 1, 6, 7, 30).toInstant(hcm).toEpochMilliseconds()   // a Monday
+        val nowMs = LocalDateTime(2026, 10, 29, 12, 0).toInstant(hcm).toEpochMilliseconds()  // a Thursday
         val next = Reminder("w", "T", atEpochMs = start, repeat = Repeat.Weekly).nextFireAfter(nowMs, hcm)!!
         val local = Instant.fromEpochMilliseconds(next).toLocalDateTime(hcm)
         assertTrue(next > nowMs); assertEquals(kotlinx.datetime.DayOfWeek.MONDAY, local.dayOfWeek); assertEquals(7, local.hour); assertEquals(30, local.minute)
@@ -73,20 +73,20 @@ class RemindersTest {
         r.schedule(Reminder("once", "T", atEpochMs = now + 1000)); r.schedule(Reminder("daily", "D", atEpochMs = now + 1000, repeat = Repeat.Daily))
         now += 2000
         assertEquals("T", r.onFired("once")?.title); assertEquals(listOf("daily"), r.list().map { it.id })
-        assertEquals("D", r.onFired("daily")?.title); assertTrue(b.armed["daily"]!! > now, "lần kế đã được đặt")
+        assertEquals("D", r.onFired("daily")?.title); assertTrue(b.armed["daily"]!! > now, "the next one was set")
         assertNull(r.onFired("nope"))
     }
 
     @Test fun restoreAllRearmsLiveOnesAndDropsExpiredOneShots() = runTest {
         val store = MemoryKeyValueStore(); val b1 = FakeBackend()
         rem(b1, store).apply { schedule(Reminder("soon", "T", atEpochMs = now + 10_000)); schedule(Reminder("gone", "T", atEpochMs = now + 500)); schedule(Reminder("d", "T", atEpochMs = now + 500, repeat = Repeat.Daily)) }
-        now += 5_000  // máy khởi động lại, "gone" đã qua giờ
+        now += 5_000  // the device rebooted, "gone" is in the past
         val b2 = FakeBackend(); val r2 = rem(b2, store); r2.restoreAll()
         assertEquals(setOf("soon", "d"), b2.armed.keys); assertEquals(setOf("soon", "d"), r2.list().map { it.id }.toSet())
     }
 
     @Test fun corruptStoreDoesNotCrash() = runTest {
-        val store = MemoryKeyValueStore().also { it.put("reminders.v1", "{hỏng") }
+        val store = MemoryKeyValueStore().also { it.put("reminders.v1", "{broken") }
         assertTrue(rem(FakeBackend(), store).list().isEmpty())
     }
 }

@@ -12,17 +12,17 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /*
- * Nhắc giờ bằng THÔNG BÁO CỤC BỘ — chạy cả khi app đã tắt (khác AppTimers chỉ chạy lúc app mở).
+ * Reminders as LOCAL NOTIFICATIONS — they fire even when the app is closed (unlike AppTimers, which run only while the app is open).
  *
  *     val reminders = Reminders(platformReminderBackend("my-app"), AppKit.storage.prefs)
- *     reminders.schedule(Reminder("ride-tomorrow", "Đi đạp", "Buổi nền tảng 90 phút", atEpochMs = tomorrow7am))
- *     reminders.schedule(Reminder("weigh-in", "Cân nặng", "", atEpochMs = next8am, repeat = Repeat.Daily))
+ *     reminders.schedule(Reminder("ride-tomorrow", "Ride", "90-minute base ride", atEpochMs = tomorrow7am))
+ *     reminders.schedule(Reminder("weigh-in", "Weigh-in", "", atEpochMs = next8am, repeat = Repeat.Daily))
  *     reminders.cancel("ride-tomorrow")
- *     reminders.restoreAll()        // gọi lúc mở app (và Android gọi sau khi máy khởi động lại) để nạp lại các hẹn còn hiệu lực
+ *     reminders.restoreAll()        // call at app start (Android also calls it after reboot) to re-arm active reminders
  *
- * Mỗi nhắc có `id` do app đặt: đặt lại cùng `id` là THAY, không tạo thêm. Nhắc lặp giữ ĐÚNG GIỜ TRÊN ĐỒNG HỒ qua giờ mùa hè
- * (8:00 vẫn là 8:00), không cộng cứng 24 giờ. Bấm thông báo mở app qua `PushNavigation` kiểu `type = "reminder"`, `id`.
- * Xin quyền hiện thông báo là việc của app (Android 13+: AppKitPush.requestPermission; iOS: UNUserNotificationCenter.requestAuthorization).
+ * Every reminder has an app-chosen `id`: scheduling the same `id` again REPLACES it. Repeating reminders stay ON THE WALL-CLOCK TIME across daylight saving
+ * (8:00 stays 8:00), never adding a fixed 24 hours. Tapping the notification opens the app through `PushNavigation` with `type = "reminder"`, `id`.
+ * Asking for notification permission is the app's job (Android 13+: AppKitPush.requestPermission; iOS: UNUserNotificationCenter.requestAuthorization).
  */
 enum class Repeat { None, Daily, Weekly }
 
@@ -31,28 +31,28 @@ data class Reminder(
     val id: String,
     val title: String,
     val body: String = "",
-    /** Thời điểm nhắc đầu tiên (epoch ms). */
+    /** The first reminder time (epoch ms). */
     val atEpochMs: Long,
     val repeat: Repeat = Repeat.None,
-    /** Dữ liệu đi kèm, trả lại khi bấm thông báo. */
+    /** Attached data, returned when the notification is tapped. */
     val data: Map<String, String> = emptyMap(),
 )
 
-/** Phần theo nền tảng: đặt báo thức/lịch thông báo thật của hệ điều hành. */
+/** The platform part: real OS alarms/notification schedules. */
 interface ReminderBackend {
-    /** Đặt (hoặc thay) một lần nhắc vào lúc [fireAtMs]. Với nhắc lặp, [Reminders.onFired] sẽ được gọi để đặt lần kế. */
+    /** Sets (or replaces) one reminder at [fireAtMs]. For repeating reminders [Reminders.onFired] is called to set the next one. */
     suspend fun arm(reminder: Reminder, fireAtMs: Long)
     suspend fun disarm(id: String)
 }
 
 expect fun platformReminderBackend(appName: String): ReminderBackend
 
-/** Lần nhắc kế tiếp SAU [nowMs] (null nếu không còn). Nhắc lặp giữ đúng giờ trên đồng hồ theo [zone]. */
+/** The next reminder time AFTER [nowMs] (null if none). Repeating reminders keep the wall-clock time in [zone]. */
 fun Reminder.nextFireAfter(nowMs: Long, zone: TimeZone = TimeZone.currentSystemDefault()): Long? {
     if (atEpochMs > nowMs) return atEpochMs
     val unit = when (repeat) { Repeat.None -> return null; Repeat.Daily -> DateTimeUnit.DAY; Repeat.Weekly -> DateTimeUnit.WEEK }
     var t = Instant.fromEpochMilliseconds(atEpochMs)
-    // nhảy thẳng gần tới now rồi bước từng chu kỳ, để nhắc đặt từ rất lâu không phải lặp hàng nghìn lần
+    // jump close to now, then step one period at a time, so reminders set long ago do not loop thousands of times
     val cycleMs = if (repeat == Repeat.Daily) 86_400_000L else 7 * 86_400_000L
     val skip = ((nowMs - atEpochMs) / cycleMs - 1).coerceAtLeast(0)
     if (skip > 0) t = t.plus(skip.toInt(), unit, zone)
@@ -72,7 +72,7 @@ class Reminders(
     fun list(): List<Reminder> = store.get(KEY)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
     private fun save(all: List<Reminder>) = store.put(KEY, if (all.isEmpty()) null else json.encodeToString(serializer, all))
 
-    /** Đặt hoặc thay một nhắc. Ném [IllegalArgumentException] nếu không bao giờ nhắc được (đã qua giờ và không lặp, id/tiêu đề rỗng). */
+    /** Sets or replaces a reminder. Throws [IllegalArgumentException] if it can never fire (in the past and not repeating, empty id/title). */
     suspend fun schedule(reminder: Reminder) {
         require(reminder.id.isNotBlank()) { "reminder id must not be blank" }
         require(reminder.title.isNotBlank()) { "reminder title must not be blank" }
@@ -86,14 +86,14 @@ class Reminders(
 
     suspend fun cancelAll() { list().forEach { backend.disarm(it.id) }; save(emptyList()) }
 
-    /** Nạp lại mọi hẹn còn hiệu lực (mở app, hoặc sau khi máy khởi động lại); nhắc một lần đã qua giờ bị bỏ. */
+    /** Re-arms every active reminder (app start, or after reboot); one-time reminders in the past are dropped. */
     suspend fun restoreAll() {
         val live = list().filter { it.nextFireAfter(now(), zone) != null }
         live.forEach { backend.arm(it, it.nextFireAfter(now(), zone)!!) }
         if (live.size != list().size) save(live)
     }
 
-    /** Nền tảng gọi khi một nhắc vừa nổ: lặp thì đặt lần kế, một lần thì xoá khỏi danh sách. Trả nhắc đó (để hiện/điều hướng). */
+    /** Called by the platform when a reminder fires: repeating → set the next one, one-time → remove it. Returns that reminder (to show/navigate). */
     suspend fun onFired(id: String): Reminder? {
         val r = list().firstOrNull { it.id == id } ?: return null
         val next = if (r.repeat == Repeat.None) null else r.copy(atEpochMs = r.atEpochMs).nextFireAfter(now(), zone)

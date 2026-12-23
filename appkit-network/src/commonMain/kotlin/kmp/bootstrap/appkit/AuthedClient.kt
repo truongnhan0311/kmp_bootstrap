@@ -12,29 +12,29 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Lớp đăng nhập bọc [HttpTransport]: gắn Bearer + `X-App-Id`, làm mới access token trước khi hết hạn, và khi bị từ chối thì làm mới
- * rồi GỬI LẠI đúng một lần — người dùng không thấy lỗi.
+ * The sign-in layer around [HttpTransport]: adds Bearer + `X-App-Id`, refreshes the access token before it expires, and when rejected refreshes
+ * and RESENDS exactly once — the user never sees the error.
  *
- * Bất biến quan trọng: refresh token chỉ dùng được MỘT lần, nên nhiều request 401 cùng lúc phải đi qua MỘT lần đổi
- * (khoá + so access token đã dùng). Mỗi request tự đổi sẽ bị server coi là dùng lại và thu hồi cả phiên.
+ * Key invariant: a refresh token works only ONCE, so many concurrent 401s must go through ONE exchange
+ * (a lock + comparing the access token used). If every request exchanged on its own, the server would see reuse and revoke the whole session.
  *
- * Mạng hỏng khi làm mới → giữ token, lần sau thử lại. Refresh chết thật → xoá token + [sessionExpired].
+ * Network failure during refresh → tokens kept, retried next time. Refresh really dead → tokens cleared + [sessionExpired].
  */
 class AuthedClient(
     private val transport: HttpTransport,
     private val tokens: TokenStore,
     private val contract: AuthContract,
-    /** Làm mới sớm khi access token còn ít hơn chừng này (giây); 0 = chỉ làm mới sau khi bị từ chối. */
+    /** Refresh early when the access token has fewer seconds left than this; 0 = only refresh after a rejection. */
     private val refreshMarginSeconds: Long = 120,
     private val nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
 ) {
-    /** Dựng kèm [HttpTransport] với danh sách địa chỉ (failover). */
+    /** Builds with an [HttpTransport] over a list of addresses (failover). */
     constructor(
         failover: Failover, tokens: TokenStore, contract: AuthContract, appId: String, engine: HttpClientEngine? = null,
         refreshMarginSeconds: Long = 120, nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
     ) : this(HttpTransport(failover, appId, engine), tokens, contract, refreshMarginSeconds, nowEpochSeconds)
 
-    /** Một địa chỉ máy chủ duy nhất (không failover). */
+    /** A single server address (no failover). */
     constructor(
         baseUrl: String, tokens: TokenStore, contract: AuthContract, appId: String, engine: HttpClientEngine? = null,
         refreshMarginSeconds: Long = 120, nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
@@ -43,26 +43,26 @@ class AuthedClient(
     val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false; encodeDefaults = true }
 
     private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    /** Refresh token chết thật (hết hạn, bị thu hồi): đưa người dùng về màn đăng nhập. Là sự kiện, không phải trạng thái. */
+    /** The refresh token is really dead (expired, revoked): send the user to sign-in. An event, not a state. */
     val sessionExpired: SharedFlow<Unit> = _sessionExpired.asSharedFlow()
 
     private val _sessionRefreshed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    /** Một request bị từ chối đã được cứu bằng làm mới: màn nào đang hiện lỗi do token cũ nên tự thử lại. */
+    /** A rejected request was rescued by a refresh: screens showing an error caused by the old token should retry. */
     val sessionRefreshed: SharedFlow<Unit> = _sessionRefreshed.asSharedFlow()
 
     private val refreshLock = Mutex()
 
-    /** Cache phản hồi GET (xem Cache.kt). Mặc định trong bộ nhớ; app đổi sang `ResponseCache(FileCacheStore(platformCacheDir(name)))` để còn sau khi mở lại. */
+    /** GET response cache (see Cache.kt). In memory by default; apps switch to `ResponseCache(FileCacheStore(platformCacheDir(name)))` to keep it across launches. */
     var cache: ResponseCache = ResponseCache()
 
-    /** Lưu cặp token từ phản hồi đăng nhập/đăng ký. Trả false nếu phản hồi không có token. */
+    /** Stores the token pair from a sign-in/sign-up response. Returns false if the response has no tokens. */
     fun storeLogin(response: RawResponse): Boolean {
         val pair = contract.parseTokens(response.status, response.body) ?: return false
         tokens.save(pair.access, pair.refresh)
         return true
     }
 
-    /** Gửi một request. `auth=false` cho đăng nhập/đăng ký/trang công khai. Không ném lỗi theo mã HTTP — xem [send]. */
+    /** Sends a request. `auth=false` for sign-in/sign-up/public pages. Does not throw on HTTP codes — see [send]. */
     suspend fun raw(method: String, path: String, body: JsonObject? = null, auth: Boolean = true, timeoutMs: Long? = null, cachePolicy: CachePolicy? = null): RawResponse {
         if (method == "GET" && cachePolicy != null) return cachedGet(path, auth, timeoutMs, cachePolicy)
         val r = network(method, path, body, auth, timeoutMs)
@@ -101,7 +101,7 @@ class AuthedClient(
         return retried
     }
 
-    /** Như [raw] nhưng ném [ApiError] khi mã HTTP không phải 2xx, và giải mã phần thân. */
+    /** Like [raw] but throws [ApiError] when the HTTP code is not 2xx, and decodes the body. */
     suspend fun <T> send(method: String, path: String, body: JsonObject? = null, auth: Boolean = true, decode: (String) -> T): T {
         val r = raw(method, path, body, auth)
         if (r.status !in 200..299) throw ApiError(r.status, errorMessageOf(r), r.requestId).logFailure(method, path)
@@ -110,11 +110,11 @@ class AuthedClient(
     }
 
     /**
-     * Tải byte (ảnh đại diện, tệp) — gắn JWT, 401 thì làm mới phiên rồi tải lại một lần. Lỗi HTTP ném [ApiError] (404 → `isNotFound`).
-     * Dùng cho `AsyncAvatar` / `AsyncImage` ở appkit-ui.
+     * Downloads bytes (avatars, files) — adds the JWT; on 401 refreshes the session and downloads once more. HTTP errors throw [ApiError] (404 → `isNotFound`).
+     * Used by `AsyncAvatar` / `AsyncImage` in appkit-ui.
      */
     suspend fun getBytes(path: String, auth: Boolean = true): ByteArray {
-        val auth = auth && transport.mayCarryToken(path) // URL của bên thứ ba: không gắn token
+        val auth = auth && transport.mayCarryToken(path) // third-party URL: no token
         val used = if (auth) tokens.access() else null
         var (status, bytes) = transport.executeBytes(path, used)
         if (auth && status == 401 && refreshSession(used)) { val retried = transport.executeBytes(path, tokens.access()); status = retried.first; bytes = retried.second }
@@ -124,11 +124,11 @@ class AuthedClient(
     }
 
     /**
-     * Tải tệp kèm header (tên tệp, loại) — gắn JWT, bị từ chối thì làm mới phiên rồi tải lại một lần. Mã HTTP lỗi KHÔNG ném (như [raw]):
-     * đọc câu báo lỗi của server bằng `errorMessageOf(RawResponse(r.status, r.text(), r.requestId))`.
+     * Downloads a file with headers (file name, type) — adds the JWT; when rejected refreshes and downloads once more. HTTP error codes do NOT throw (like [raw]):
+     * read the server's error with `errorMessageOf(RawResponse(r.status, r.text(), r.requestId))`.
      */
     suspend fun download(path: String, auth: Boolean = true, timeoutMs: Long? = null): FileResponse {
-        val auth = auth && transport.mayCarryToken(path) // URL của bên thứ ba: không gắn token
+        val auth = auth && transport.mayCarryToken(path) // third-party URL: no token
         val used = if (auth) tokens.access() else null
         val first = transport.download(path, used, timeoutMs)
         if (!auth || first.status in 200..299 || !contract.isTokenRejected(first.status, first.text())) return first
@@ -137,7 +137,7 @@ class AuthedClient(
         return transport.download(path, tokens.access(), timeoutMs)
     }
 
-    /** Gửi form `multipart/form-data` — gắn JWT, bị từ chối thì làm mới phiên rồi gửi lại một lần (như [raw]). */
+    /** Sends a `multipart/form-data` form — adds the JWT; when rejected refreshes and sends once more (like [raw]). */
     suspend fun upload(method: String, path: String, parts: List<FormPart>, auth: Boolean = true, timeoutMs: Long? = null): RawResponse {
         val auth = auth && transport.mayCarryToken(path)
         val used = if (auth) tokens.access() else null
@@ -148,20 +148,20 @@ class AuthedClient(
         return transport.upload(method, path, parts, tokens.access(), timeoutMs)
     }
 
-    /** Câu báo lỗi đọc được từ phản hồi lỗi, theo hợp đồng của backend. */
+    /** A readable error message from an error response, per the backend contract. */
     fun errorMessageOf(r: RawResponse): String = contract.errorMessage(r.status, r.body) ?: ErrorKind.ofStatus(r.status).defaultMessage()
 
     /**
-     * Quên mật khẩu, bước 1: xin server gửi mã đặt lại tới [email] (đường `Endpoints.passwordForgot`, không gắn token).
-     * Server đúng chuẩn trả 2xx cả khi email không có tài khoản (không để lộ ai có tài khoản): app luôn nói "nếu email có tài khoản, mã đã được gửi".
-     * Không ném lỗi theo mã HTTP (như [raw]); đọc câu lỗi bằng [errorMessageOf].
+     * Forgotten password, step 1: ask the server to email a reset code to [email] (path `Endpoints.passwordForgot`, no token).
+     * A well-behaved server answers 2xx even when the email has no account (never revealing who has one): always say "if the email has an account, a code was sent".
+     * Does not throw on HTTP codes (like [raw]); read the error with [errorMessageOf].
      */
     suspend fun requestPasswordReset(email: String): RawResponse =
         raw("POST", contract.endpoints.requirePasswordForgot(), contract.passwordForgotBody(email.trim()), auth = false)
 
     /**
-     * Quên mật khẩu, bước 2: đặt [newPassword] bằng [code] nhận qua email. Thành công thì server nên thu hồi mọi phiên cũ;
-     * nếu phản hồi có cặp token thì kit lưu luôn (người dùng vào app ngay), không thì app chuyển về màn đăng nhập.
+     * Forgotten password, step 2: set [newPassword] with the emailed [code]. On success the server should revoke every old session;
+     * if the response carries a token pair the kit stores it (the user goes straight in), otherwise the app returns to sign-in.
      */
     suspend fun resetPassword(email: String, code: String, newPassword: String): RawResponse {
         val r = raw("POST", contract.endpoints.requirePasswordReset(), contract.passwordResetBody(email.trim(), code.trim(), newPassword), auth = false)
@@ -169,10 +169,10 @@ class AuthedClient(
         return r
     }
 
-    /** Chỉ xoá token và cache cục bộ (không gọi máy chủ) — khi phiên đã chết thật. */
+    /** Only clears local tokens and cache (no server call) — when the session is really dead. */
     suspend fun logoutLocal() { tokens.clear(); cache.clear() }
 
-    /** Thu hồi phiên trên máy chủ rồi xoá token cục bộ. Lỗi mạng không chặn việc đăng xuất ở máy. */
+    /** Revokes the session on the server, then clears local tokens. Network errors never block signing out on the device. */
     suspend fun logout(all: Boolean = false) {
         try {
             raw("POST", contract.logoutPath, contract.logoutBody(tokens.refresh(), all))
@@ -182,21 +182,21 @@ class AuthedClient(
             // best-effort
         } finally {
             tokens.clear()
-            cache.clear() // dữ liệu của người vừa đăng xuất không được còn trong máy
+            cache.clear() // the signed-out user's data must not stay on the device
         }
     }
 
     /**
-     * Làm mới phiên NGAY, từ bất kỳ đâu (khi mở app, khi app quay lại từ nền, trước một thao tác dài…). An toàn gọi đồng thời:
-     * dùng chung khoá với các request đang tự làm mới nên refresh token vẫn chỉ bị đổi một lần.
-     * Trả true nếu đang có phiên hợp lệ sau lệnh gọi; false nếu không có phiên, mạng hỏng, hoặc phiên đã chết.
+     * Refreshes the session NOW, from anywhere (app start, back from the background, before a long task…). Safe to call concurrently:
+     * it shares the lock with requests refreshing on their own, so the refresh token is still exchanged only once.
+     * Returns true if a valid session exists afterwards; false with no session, a network failure, or a dead session.
      */
     suspend fun refreshNow(): Boolean {
         if (tokens.refresh() == null) return false
         return refreshSession(tokens.access())
     }
 
-    /** Có cặp token trong máy (chưa chắc còn hợp lệ). */
+    /** A token pair exists on the device (not necessarily still valid). */
     fun hasSession(): Boolean = tokens.access() != null && tokens.refresh() != null
 
     private suspend fun refreshIfExpiring() {
@@ -207,14 +207,14 @@ class AuthedClient(
     }
 
     private suspend fun refreshSession(usedAccess: String?): Boolean = refreshLock.withLock {
-        if (tokens.access() != usedAccess) return@withLock true // request khác vừa đổi xong
+        if (tokens.access() != usedAccess) return@withLock true // another request just exchanged it
         val stored = tokens.refresh() ?: return@withLock false
         val r = try {
             transport.execute("POST", contract.refreshPath, contract.refreshBody(stored), null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            return@withLock false // mạng hỏng: giữ token
+            return@withLock false // network failure: keep the tokens
         }
         val pair = contract.parseTokens(r.status, r.body)
         when {

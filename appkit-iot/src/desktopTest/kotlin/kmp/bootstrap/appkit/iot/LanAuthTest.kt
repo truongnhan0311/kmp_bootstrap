@@ -9,8 +9,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * Khoá thẻ LAN khớp server Go (`recam.LanKey`, vecLanOwner/vecLanViewer trong server/app/recam/vectors_test.go). Các bước bắt
- * tay và mã khung kiểm bằng Python `hmac` độc lập (giá trị dưới đây).
+ * The LAN ticket key matches the Go server (`recam.LanKey`, vecLanOwner/vecLanViewer in server/app/recam/vectors_test.go). The handshake
+ * steps and frame MACs are checked with Python's independent `hmac` (values below).
  */
 class LanAuthTest {
     private val uid = "01900000-0000-7000-8000-000000000001"

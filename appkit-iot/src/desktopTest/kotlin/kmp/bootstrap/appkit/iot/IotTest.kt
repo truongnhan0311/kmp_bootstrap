@@ -16,8 +16,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Vector GO_* sinh bằng mã Go của server Recam (`server/app/recam/crypto.go`: DeviceSignature, MQTTDevicePassword) và
- * `encoding/json` của Go. Server khoá cùng các giá trị này trong test của nó, nên hai bên không thể lệch nhau mà không ai biết.
+ * GO_* vectors come from the Recam server's Go code (`server/app/recam/crypto.go`: DeviceSignature, MQTTDevicePassword) and
+ * Go's `encoding/json`. The server locks the same values in its tests, so the two sides cannot drift apart unnoticed.
  */
 private const val SECKEY = "s3cr3t-key-0001"
 private const val GO_SIG_PUT = "2a9709e29fa500feac705977e82f8363bb90f26ff82a6bf4c16fe2993caa6b70"
@@ -52,7 +52,7 @@ class DeviceAuthTest {
         val late = DeviceSigner(SECKEY, nowMillis = { t0 + 5 * 60_000 + 1 })
         assertEquals(SignCheck.ClockSkew, late.verify("PUT", path, t0.toString(), body, GO_SIG_PUT))
         val early = DeviceSigner(SECKEY, nowMillis = { t0 - 5 * 60_000 })
-        assertEquals(SignCheck.Ok, early.verify("PUT", path, t0.toString(), body, GO_SIG_PUT), "đúng biên 5 phút vẫn nhận")
+        assertEquals(SignCheck.Ok, early.verify("PUT", path, t0.toString(), body, GO_SIG_PUT), "exactly at the 5-minute boundary is still accepted")
         assertEquals(SignCheck.Malformed, signer.verify("PUT", path, "abc", body, GO_SIG_PUT))
         assertEquals(SignCheck.Malformed, signer.verify("PUT", path, t0.toString(), body, "not-hex"))
     }
@@ -77,7 +77,7 @@ class EnvelopeTest {
         val h = ok.envelope.header
         assertEquals(EnvelopeHeader(1, "m1", "api", "dev123", "s1", "offer", null, 1_763_280_000_000, 3), h)
         assertEquals("live", ok.envelope.msg["mode"]!!.jsonPrimitive.content)
-        assertEquals(GO_ENVELOPE, EnvelopeCodec.encode(ok.envelope), "cùng thứ tự trường, bỏ trường null như omitempty")
+        assertEquals(GO_ENVELOPE, EnvelopeCodec.encode(ok.envelope), "same field order, null fields dropped like omitempty")
         val minimal = assertIs<EnvelopeResult.Ok>(EnvelopeCodec.decode(GO_ENVELOPE_MINIMAL))
         assertEquals(GO_ENVELOPE_MINIMAL, EnvelopeCodec.encode(minimal.envelope))
         assertEquals(3, minimal.envelope.msg["dps"]!!.jsonObject["103"]!!.jsonPrimitive.content.toInt())
@@ -99,10 +99,10 @@ class EnvelopeTest {
         var now = 0L
         val f = DuplicateFilter(capacity = 2, ttl = kotlin.time.Duration.parse("1s"), nowMillis = { now })
         assertTrue(f.firstSeen("a")); assertFalse(f.firstSeen("a"))
-        assertTrue(f.firstSeen(null)); assertTrue(f.firstSeen(null), "không có id thì không lọc được")
-        now = 1_001; assertTrue(f.firstSeen("a"), "hết hạn thì nhận lại")
+        assertTrue(f.firstSeen(null)); assertTrue(f.firstSeen(null), "without an id nothing can be filtered")
+        now = 1_001; assertTrue(f.firstSeen("a"), "accepted again after expiry")
         assertTrue(f.firstSeen("b")); assertTrue(f.firstSeen("c"))
-        assertTrue(f.firstSeen("a"), "đầy thì quên id cũ nhất")
+        assertTrue(f.firstSeen("a"), "when full the oldest id is forgotten")
         assertFalse(f.firstSeen("c"))
     }
 }
@@ -113,8 +113,8 @@ class PairingCodeTest {
         assertEquals(8, code.length); assertTrue(code.all { it in PairingCode.DEFAULT_ALPHABET })
         assertEquals("K7Q2 M9XA", PairingCode.Default.format("K7Q2M9XA"))
         assertEquals("K7Q2M9XA", PairingCode.Default.normalize(" k7q2-m9xa "))
-        assertNull(PairingCode.Default.normalize("K7Q2M9X"), "thiếu ký tự")
-        assertNull(PairingCode.Default.normalize("K7Q2M9X0"), "0 không có trong bảng (dễ nhầm với O)")
+        assertNull(PairingCode.Default.normalize("K7Q2M9X"), "missing a character")
+        assertNull(PairingCode.Default.normalize("K7Q2M9X0"), "0 is not in the alphabet (easily confused with O)")
         assertNull(PairingCode.Default.normalize("K7Q2M9XAB"))
         assertFailsWith<IllegalArgumentException> { PairingCode(alphabet = "AAB") }
     }
@@ -143,7 +143,7 @@ class DataPointsTest {
         val bad = assertIs<DpResult.Invalid>(schema.validate(dps))
         assertEquals(listOf("101", "102", "103", "105", "104"), bad.errors.map { it.id })
         assertIs<DpResult.Invalid>(schema.validate(buildJsonObject { put("103", 2.5) }))
-        assertIs<DpResult.Invalid>(schema.validate(buildJsonObject { put("106", 7) }), "7 không chia hết bước 5")
+        assertIs<DpResult.Invalid>(schema.validate(buildJsonObject { put("106", 7) }), "7 is not a multiple of the step 5")
         assertIs<DpResult.Ok>(schema.validate(buildJsonObject { put("106", 35) }))
     }
 

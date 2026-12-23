@@ -4,29 +4,29 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 /*
- * Khoá đăng nhập nằm trong chip bảo mật của máy (Android Keystore, iOS Secure Enclave), ECDSA P-256, kiểu passkey.
- * Khoá riêng KHÔNG rời máy và chỉ ký sau khi người dùng qua lời nhắc của hệ điều hành (khuôn mặt / vân tay, và mật mã máy
- * nếu [allowPasscode]). Server chỉ giữ khoá công khai. Đổi khuôn mặt / vân tay trong cài đặt máy thì khoá chỉ-sinh-trắc-học
- * tự mất hiệu lực ([DeviceKeyStore.ERROR_INVALIDATED]): app tắt tính năng, người dùng bật lại sau khi đăng nhập mật khẩu.
+ * A sign-in key inside the device security chip (Android Keystore, iOS Secure Enclave), ECDSA P-256, passkey style.
+ * The private key NEVER leaves the device and signs only after the user passes the OS prompt (face / fingerprint, and the device passcode
+ * if [allowPasscode]). The server keeps only the public key. Changing faces / fingerprints in the device settings automatically
+ * invalidates a biometrics-only key ([DeviceKeyStore.ERROR_INVALIDATED]): the app turns the feature off, the user turns it on again after a password sign-in.
  *
- * Định dạng dùng chung với server (vector khoá ở cả hai bên):
- *   khoá công khai = base64 của SPKI DER (Android getEncoded) hoặc điểm 65 byte 0x04‖X‖Y (iOS SecKeyCopyExternalRepresentation)
- *   chữ ký         = base64 của ECDSA SHA-256 dạng ASN.1 DER trên chuỗi [message] mã UTF-8
+ * Format shared with the server (test vectors on both sides):
+ *   public key = base64 of SPKI DER (Android getEncoded) or the 65-byte point 0x04‖X‖Y (iOS SecKeyCopyExternalRepresentation)
+ *   signature  = base64 of ECDSA SHA-256 in ASN.1 DER over the [message] string encoded as UTF-8
  *
- * Giao diện dùng callback (không phải suspend) để Swift cài được trên iOS; Kotlin gọi [signAwait].
+ * The interface uses callbacks (not suspend) so Swift can implement it on iOS; Kotlin calls [signAwait].
  */
 interface DeviceKeyStore {
-    /** Máy có cách xác thực phù hợp: sinh trắc học mạnh, hoặc (nếu [allowPasscode]) cả mật mã máy. */
+    /** The device has a suitable authentication method: strong biometrics, or (with [allowPasscode]) the device passcode too. */
     fun isAvailable(allowPasscode: Boolean): Boolean
 
     fun hasKey(alias: String): Boolean
 
-    /** Tạo (thay) cặp khoá [alias]; trả khoá công khai base64, null nếu lỗi. Không hiện lời nhắc. */
+    /** Creates (replaces) key pair [alias]; returns the base64 public key, null on error. Shows no prompt. */
     fun createKey(alias: String, allowPasscode: Boolean): String?
 
     /**
-     * Hiện lời nhắc của hệ điều hành ([reason]) rồi ký [message]. [callback] được gọi đúng một lần, trên main thread:
-     * (chữ ký base64, null) hoặc (null, [ERROR_CANCELLED] / [ERROR_INVALIDATED] / [ERROR_LOCKED_OUT] / [ERROR_FAILED]).
+     * Shows the OS prompt ([reason]) and signs [message]. [callback] is called exactly once, on the main thread:
+     * (base64 signature, null) or (null, [ERROR_CANCELLED] / [ERROR_INVALIDATED] / [ERROR_LOCKED_OUT] / [ERROR_FAILED]).
      */
     fun sign(alias: String, message: String, reason: String, allowPasscode: Boolean, callback: (signature: String?, error: String?) -> Unit)
 
@@ -40,20 +40,20 @@ interface DeviceKeyStore {
     }
 }
 
-/** Kho của nền tảng đang chạy; null khi không có (desktop, hoặc iOS chưa gán `IosDeviceKeys.store` từ Swift). */
+/** The store of the current platform; null when there is none (desktop, or iOS before Swift sets `IosDeviceKeys.store`). */
 expect fun deviceKeyStore(): DeviceKeyStore?
 
 sealed interface DeviceKeySignResult {
     data class Success(val signature: String) : DeviceKeySignResult
     data object Cancelled : DeviceKeySignResult
-    /** Khoá không còn dùng được (đổi khuôn mặt / vân tay, bị xoá): phải bật lại. */
+    /** The key is no longer usable (face / fingerprint changed, deleted): must be turned on again. */
     data object Invalidated : DeviceKeySignResult
-    /** Sai quá nhiều lần, hệ điều hành tạm khoá. */
+    /** Too many failures, the OS locked it for now. */
     data object LockedOut : DeviceKeySignResult
     data object Failed : DeviceKeySignResult
 }
 
-/** [DeviceKeyStore.sign] dạng suspend. */
+/** [DeviceKeyStore.sign] as a suspend function. */
 suspend fun DeviceKeyStore.signAwait(alias: String, message: String, reason: String, allowPasscode: Boolean): DeviceKeySignResult =
     suspendCancellableCoroutine { cont ->
         sign(alias, message, reason, allowPasscode) { signature, error ->
@@ -71,13 +71,13 @@ suspend fun DeviceKeyStore.signAwait(alias: String, message: String, reason: Str
     }
 
 /**
- * Bản giả cho test và xem thử màn hình: không có mật mã thật; "chữ ký" = `fake-sig:<alias>:<message>`.
- * Đặt [next] để giả lời nhắc bị huỷ / khoá mất hiệu lực…
+ * A fake for tests and previews: no real crypto; the "signature" is `fake-sig:<alias>:<message>`.
+ * Set [next] to fake a cancelled prompt / invalidated key…
  */
 class FakeDeviceKeyStore(var availableBiometric: Boolean = true, var availablePasscode: Boolean = true) : DeviceKeyStore {
     val keys = mutableMapOf<String, String>()
     val prompts = mutableListOf<String>()
-    /** null = ký thành công; hoặc một mã ERROR_*. */
+    /** null = signing succeeds; or one of the ERROR_* codes. */
     var next: String? = null
     private var counter = 0
 

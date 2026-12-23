@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
-/** Gọi MỘT lần ở `Application.onCreate` (hoặc `MainActivity.onCreate`) trước khi tạo `AppStorage`. */
+/** Call ONCE in `Application.onCreate` (or `MainActivity.onCreate`) before creating `AppStorage`. */
 object AppKitAndroid {
     internal lateinit var appContext: Context
     fun init(context: Context) { appContext = context.applicationContext }
@@ -22,7 +22,7 @@ private class PrefsStore(private val sp: SharedPreferences) : KeyValueStore {
 
 actual fun platformPrefs(name: String): KeyValueStore = PrefsStore(AppKitAndroid.context().getSharedPreferences("$name.prefs", Context.MODE_PRIVATE))
 
-/** Mã hoá bằng khoá nằm trong Android Keystore (AES-256-GCM). */
+/** Encrypted with a key held in the Android Keystore (AES-256-GCM). */
 actual fun platformSecrets(name: String): KeyValueStore {
     val ctx = AppKitAndroid.context()
     val key = MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()

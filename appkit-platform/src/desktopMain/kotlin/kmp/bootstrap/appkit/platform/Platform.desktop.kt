@@ -14,15 +14,15 @@ actual fun platformServices(): PlatformServices = DesktopPlatformServices()
 class DesktopPlatformServices : PlatformServices {
     override fun openUrl(url: String) { runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(URI(url)) } }
     override fun copyToClipboard(text: String) { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) } }
-    /** Desktop không có hộp thoại chia sẻ chung: trả false để app rơi về copy. */
+    /** Desktop has no common share sheet: returns false so the app falls back to copying. */
     override fun shareText(text: String): Boolean = false
-    /** Desktop chỉ để xem thử: ghi vào `~/Downloads` (chỉ lấy phần tên tệp, không cho thoát ra ngoài thư mục). */
+    /** Desktop is for previews only: writes into `~/Downloads` (file name only, never escaping the folder). */
     override fun shareFile(filename: String, bytes: ByteArray, mimeType: String): Boolean = runCatching {
         val dir = File(System.getProperty("user.home"), "Downloads").also { it.mkdirs() }
         File(dir, File(filename).name).writeBytes(bytes)
     }.isSuccess
     override suspend fun pickImage(): PickedImage? = runCatching {
-        val dialog = FileDialog(null as Frame?, "Chọn ảnh", FileDialog.LOAD).apply { setFilenameFilter { _, n -> n.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".webp") } }; isVisible = true }
+        val dialog = FileDialog(null as Frame?, "Choose an image", FileDialog.LOAD).apply { setFilenameFilter { _, n -> n.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".webp") } }; isVisible = true }
         val name = dialog.file ?: return null
         val file = File(dialog.directory, name)
         PickedImage(file.readBytes(), name, contentTypeOf(name))

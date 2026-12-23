@@ -1,19 +1,19 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// appkit-reminder: thông báo đẩy (FCM) — đăng ký thiết bị, điều hướng khi bấm thông báo. Cần appkit-network.
+// appkit-reminder: local-notification reminders, repeating reminders on time across DST. Needs only appkit-core.
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.kotlinSerialization)
 }
 
-// -PdesktopOnly=true: chỉ dựng JVM (CI, sandbox không có Android SDK/Xcode). Mặc định dựng Android + iOS + desktop.
+// -PdesktopOnly=true: build the JVM target only (CI, sandboxes without Android SDK/Xcode). By default builds Android + iOS + desktop.
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
-group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-reminder` bằng module này
-version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
+group = "kmp.bootstrap"   // lets includeBuild substitute `kmp.bootstrap:appkit-reminder` with this module
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // releases: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {
-    // Môi trường chỉ có Maven Central: bỏ hai thư viện androidx mà metadata Compose còn trỏ tới nhưng bản desktop không dùng.
+    // Maven Central only: drop two androidx libraries that Compose metadata still points to but the desktop build does not use.
     configurations.configureEach {
         exclude(group = "androidx.annotation")
         exclude(group = "androidx.lifecycle")

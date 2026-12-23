@@ -1,19 +1,19 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// appkit-network: gọi API — JWT tự gắn + tự làm mới phiên, thử lại, failover, lỗi có phân loại, cache GET, đường dẫn tập trung.
+// appkit-network: API calls — JWT attached + session refreshed for you, retries, failover, classified errors, GET cache, central paths.
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.kotlinSerialization)
 }
 
-// -PdesktopOnly=true: chỉ dựng JVM (CI, sandbox không có Android SDK/Xcode). Mặc định dựng Android + iOS + desktop.
+// -PdesktopOnly=true: build the JVM target only (CI, sandboxes without Android SDK/Xcode). By default builds Android + iOS + desktop.
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
-group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-network` bằng module này
-version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
+group = "kmp.bootstrap"   // lets includeBuild substitute `kmp.bootstrap:appkit-network` with this module
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // releases: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {
-    // Môi trường chỉ có Maven Central: bỏ hai thư viện androidx mà metadata Compose còn trỏ tới nhưng bản desktop không dùng.
+    // Maven Central only: drop two androidx libraries that Compose metadata still points to but the desktop build does not use.
     configurations.configureEach {
         exclude(group = "androidx.annotation")
         exclude(group = "androidx.lifecycle")
@@ -41,9 +41,9 @@ kotlin {
         val desktopMain by getting { dependencies { implementation(libs.ktor.client.cio) } }
         if (!desktopOnly) {
             val androidMain by getting { dependencies { implementation(libs.ktor.client.okhttp) } }
-            // KHÔNG dùng `val iosMain by getting`: `iosMain` là source set trung gian của default hierarchy template, được tạo lười SAU khối
-            // `kotlin {}` nên báo "KotlinSourceSet with name 'iosMain' not found" khi cấu hình trên Mac/CI. Source set THEO TỪNG TARGET có ngay
-            // khi khai báo target. (Engine Ktor chỉ cần có trong classpath; HttpClient tự chọn lúc chạy.)
+            // Do NOT use `val iosMain by getting`: `iosMain` is an intermediate source set of the default hierarchy template, created lazily AFTER the
+            // `kotlin {}` block, so configuring on Mac/CI reports "KotlinSourceSet with name 'iosMain' not found". PER-TARGET source sets exist as soon
+            // as the target is declared. (A Ktor engine only needs to be on the classpath; HttpClient picks it at runtime.)
             listOf("iosX64Main", "iosArm64Main", "iosSimulatorArm64Main").forEach { name ->
                 getByName(name).dependencies { implementation(libs.ktor.client.darwin) }
             }

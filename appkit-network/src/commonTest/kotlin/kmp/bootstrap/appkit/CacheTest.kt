@@ -41,14 +41,14 @@ class CacheTest {
         val c = client(); val oneHour = CachePolicy(1.hours)
         assertEquals("v1", c.get<Profile>("/me", cache = oneHour).name); name = "v2"
         now += 59.minutes.inWholeMilliseconds
-        assertEquals("v1", c.get<Profile>("/me", cache = oneHour).name, "còn trong 1 giờ → bản cũ, không gọi mạng"); assertEquals(1, calls)
+        assertEquals("v1", c.get<Profile>("/me", cache = oneHour).name, "within 1 hour → cached copy, no network call"); assertEquals(1, calls)
         now += 2.minutes.inWholeMilliseconds
-        assertEquals("v2", c.get<Profile>("/me", cache = oneHour).name, "quá 1 giờ → gọi lại"); assertEquals(2, calls)
+        assertEquals("v2", c.get<Profile>("/me", cache = oneHour).name, "after 1 hour → called again"); assertEquals(2, calls)
     }
 
     @Test fun cachingIsOptInPerCall() = runTest {
         val c = client(); c.get<Profile>("/me"); c.get<Profile>("/me")
-        assertEquals(2, calls, "không truyền cache = luôn gọi server")
+        assertEquals(2, calls, "no cache argument = always call the server")
     }
 
     @Test fun refreshSkipsTheCacheButStoresTheNewCopy() = runTest {
@@ -60,33 +60,33 @@ class CacheTest {
     @Test fun staleCopyIsServedWhenOfflineOrServerDownButNotWhenDisabled() = runTest {
         val c = client(); c.get<Profile>("/me", cache = CachePolicy(1.hours)); now += 2.hours.inWholeMilliseconds
         failNetwork = true
-        assertEquals("v1", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "offline → bản cũ")
+        assertEquals("v1", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "offline → cached copy")
         assertFailsWith<ApiError> { c.get<Profile>("/me", cache = CachePolicy(1.hours, staleIfError = false)) }
         failNetwork = false; status = HttpStatusCode.InternalServerError
-        assertEquals("v1", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "5xx → bản cũ")
+        assertEquals("v1", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "5xx → cached copy")
     }
 
     @Test fun errorsAreNeverCachedAnd404IsNotMaskedByStale() = runTest {
         val c = client(); status = HttpStatusCode.NotFound
         assertFailsWith<ApiError> { c.get<Profile>("/me", cache = CachePolicy(1.hours)) }
-        status = HttpStatusCode.OK; assertEquals("v1", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "404 trước đó không vào cache")
+        status = HttpStatusCode.OK; assertEquals("v1", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "the earlier 404 was not cached")
     }
 
     @Test fun aSuccessfulWriteDropsTheCachedResource() = runTest {
         val c = client(); c.get<Profile>("/api/items", cache = CachePolicy(1.hours)); c.get<Profile>("/api/items/9", cache = CachePolicy(1.hours)); c.get<Profile>("/api/other", cache = CachePolicy(1.hours))
         assertEquals(3, calls); name = "v2"
         c.sendNoContent("POST", "/api/items/9/archive")
-        assertEquals("v2", c.get<Profile>("/api/items", cache = CachePolicy(1.hours)).name, "danh sách bị xoá cache")
-        assertEquals("v2", c.get<Profile>("/api/items/9", cache = CachePolicy(1.hours)).name, "chi tiết cũng vậy")
-        assertEquals("v1", c.get<Profile>("/api/other", cache = CachePolicy(1.hours)).name, "tài nguyên khác giữ nguyên")
+        assertEquals("v2", c.get<Profile>("/api/items", cache = CachePolicy(1.hours)).name, "list cache cleared")
+        assertEquals("v2", c.get<Profile>("/api/items/9", cache = CachePolicy(1.hours)).name, "details too")
+        assertEquals("v1", c.get<Profile>("/api/other", cache = CachePolicy(1.hours)).name, "other resources untouched")
     }
 
     @Test fun usersNeverSeeEachOthersCacheAndLogoutWipesEverything() = runTest {
         val c = client(); c.cache.scope = "alice"; c.get<Profile>("/me", cache = CachePolicy(1.hours)); name = "bob-data"
         c.cache.scope = "bob"
-        assertEquals("bob-data", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "ngăn riêng của bob")
+        assertEquals("bob-data", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "bob's own partition")
         c.logout(); c.cache.scope = "alice"; name = "after"
-        assertEquals("after", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "đăng xuất xoá cả cache của alice")
+        assertEquals("after", c.get<Profile>("/me", cache = CachePolicy(1.hours)).name, "sign-out also clears alice's cache")
     }
 
     @Test fun invalidationPrefixesFollowTheResourceNotTheAction() {
@@ -107,7 +107,7 @@ class CacheTest {
         val mem = MemoryCacheStore(maxEntries = 2)
         listOf("a", "b", "c").forEach { mem.put(CacheEntry(it, "/$it", 200, "x", null, 0)) }
         assertNull(mem.get("a")); assertTrue(mem.get("c") != null)
-        fs.createDirectories(dir); fs.write(dir / "broken.json") { writeUtf8("{không phải json") }
-        assertTrue(FileCacheStore(dir, fs).all().isEmpty(), "file hỏng bị bỏ qua, không làm app đổ")
+        fs.createDirectories(dir); fs.write(dir / "broken.json") { writeUtf8("{not json") }
+        assertTrue(FileCacheStore(dir, fs).all().isEmpty(), "corrupt files are skipped, never crashing the app")
     }
 }

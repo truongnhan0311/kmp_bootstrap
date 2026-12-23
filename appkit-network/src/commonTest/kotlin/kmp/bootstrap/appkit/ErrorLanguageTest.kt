@@ -19,7 +19,7 @@ class ErrorLanguageTest {
         assertTrue(assertFailsWith<ApiError> { client(HttpStatusCode.NotFound, "{}").get<Map<String, String>>("/x") }.message.contains("Không tìm thấy"))
         Language.current = "en"
         assertEquals("Not found.", assertFailsWith<ApiError> { client(HttpStatusCode.NotFound, "{}").get<Map<String, String>>("/x") }.message)
-        assertEquals("Email taken", assertFailsWith<ApiError> { client(HttpStatusCode.UnprocessableEntity, """{"message":"Email taken"}""").get<Map<String, String>>("/x") }.message, "lời của server giữ nguyên")
+        assertEquals("Email taken", assertFailsWith<ApiError> { client(HttpStatusCode.UnprocessableEntity, """{"message":"Email taken"}""").get<Map<String, String>>("/x") }.message, "server messages are kept as sent")
         val down = AuthedClient(HttpTransport("https://x.test", "a", MockEngine { throw RuntimeException("Unable to resolve host") }, getRetries = 0), MemoryTokenStore(), PlainJsonContract(TEST_PLAIN), refreshMarginSeconds = 0)
         assertEquals("Can't reach the server. Check your connection.", assertFailsWith<ApiError> { down.get<Map<String, String>>("/x") }.message)
         Language.current = "zh"

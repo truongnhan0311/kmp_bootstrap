@@ -20,7 +20,7 @@ class TimersTest {
         t.after(5.seconds) { n++ }
         advanceTimeBy(4_999); runCurrent(); assertEquals(0, n)
         advanceTimeBy(2); runCurrent(); assertEquals(1, n)
-        advanceTimeBy(60_000); runCurrent(); assertEquals(1, n, "chỉ một lần")
+        advanceTimeBy(60_000); runCurrent(); assertEquals(1, n, "only once")
     }
 
     @Test fun everyRepeatsImmediatelyOptionalAndCanBeCancelled() = runTest {
@@ -36,7 +36,7 @@ class TimersTest {
         val t = AppTimers(this.backgroundScope); var running = 0; var maxRunning = 0; var calls = 0
         t.every(1.seconds) { running++; maxRunning = maxOf(maxRunning, running); calls++; delay(3.seconds); running--; if (calls == 1) error("boom") }
         advanceTimeBy(20_000); runCurrent()
-        assertEquals(1, maxRunning, "không chồng lấn dù chạy lâu hơn chu kỳ"); assertTrue(calls >= 3, "lần đầu lỗi vẫn tiếp tục ($calls)")
+        assertEquals(1, maxRunning, "never overlaps even when slower than the period"); assertTrue(calls >= 3, "continues after the first run fails ($calls)")
     }
 
     @Test fun intervalMustBePositive() = runTest {
@@ -59,6 +59,6 @@ class TimersTest {
     }
 }
 
-/** Phạm vi riêng (để cancelAll chỉ huỷ timer của chính nó) nhưng vẫn là con của backgroundScope nên test dọn được. */
+/** A scope of its own (so cancelAll only cancels its own timers) but still a child of backgroundScope so the test cleans it up. */
 private fun childScopeOf(parent: kotlinx.coroutines.CoroutineScope) =
     kotlinx.coroutines.CoroutineScope(parent.coroutineContext + kotlinx.coroutines.SupervisorJob(parent.coroutineContext[kotlinx.coroutines.Job]))

@@ -1,40 +1,40 @@
 package kmp.bootstrap.appkit.platform
 
-/** Ảnh người dùng vừa chọn (byte gốc, tên tệp, kiểu nội dung) — gửi thẳng lên máy chủ bằng multipart. */
+/** An image the user just picked (original bytes, file name, content type) — send it straight to the server as multipart. */
 class PickedImage(val bytes: ByteArray, val filename: String, val contentType: String)
 
 /*
- * Những việc CHỈ hệ điều hành làm được, qua MỘT interface cho mọi nền tảng — màn hình không bao giờ biết đang chạy trên gì:
+ * Things ONLY the OS can do, behind ONE interface for every platform — screens never know what they run on:
  *
- *     val platform = platformServices()                // Android: cần AppKitPlatform.attach(activity) ở MainActivity
- *     platform.openUrl("https://example.com")           // mở trình duyệt
- *     platform.copyToClipboard("mã mời: ABC")
- *     platform.shareText("Xem buổi tập của mình: https://…")   // hộp thoại chia sẻ của hệ điều hành
- *     val image = platform.pickImage()                  // chọn ảnh từ thư viện; null nếu người dùng huỷ
+ *     val platform = platformServices()                // Android: needs AppKitPlatform.attach(activity) in MainActivity
+ *     platform.openUrl("https://example.com")           // opens the browser
+ *     platform.copyToClipboard("invite code: ABC")
+ *     platform.shareText("Check out my workout: https://…")   // the OS share sheet
+ *     val image = platform.pickImage()                  // pick from the library; null if the user cancels
  *     platform.timezoneId()                              // "Asia/Ho_Chi_Minh"
  *
- * Test và xem thử dùng [FakePlatformServices] (ghi lại lời gọi, không động tới hệ điều hành).
+ * Tests and previews use [FakePlatformServices] (records calls, never touches the OS).
  */
 interface PlatformServices {
     fun openUrl(url: String)
     fun copyToClipboard(text: String)
-    /** Mở hộp thoại chia sẻ. Trả true nếu đã mở được; false thì app nên rơi về [copyToClipboard]. */
+    /** Opens the share sheet. True if it opened; on false the app should fall back to [copyToClipboard]. */
     fun shareText(text: String): Boolean
     /**
-     * Đưa một TỆP ra khỏi app: Android/iOS mở hộp thoại chia sẻ/lưu của hệ điều hành, desktop ghi vào thư mục Tải về.
-     * `filename` nên đã được làm sạch (không có `/`, `..`). Trả false khi không làm được. Mặc định false để bản cài cũ vẫn biên dịch.
+     * Hands a FILE out of the app: Android/iOS open the OS share/save sheet, desktop writes into the Downloads folder.
+     * `filename` should already be sanitized (no `/`, `..`). Returns false when it cannot. Defaults to false so older implementations still compile.
      */
     fun shareFile(filename: String, bytes: ByteArray, mimeType: String): Boolean = false
-    /** Mở bộ chọn ảnh. Trả null nếu người dùng huỷ hoặc không chọn được. */
+    /** Opens the image picker. Returns null if the user cancels or nothing could be picked. */
     suspend fun pickImage(): PickedImage?
-    /** Múi giờ IANA của máy ("Asia/Ho_Chi_Minh"). */
+    /** The device's IANA time zone ("Asia/Ho_Chi_Minh"). */
     fun timezoneId(): String
 }
 
-/** Bản cài thật của nền tảng hiện tại. */
+/** The real implementation for the current platform. */
 expect fun platformServices(): PlatformServices
 
-/** Bản giả cho test và xem thử: ghi lại mọi lời gọi, trả giá trị bạn đặt. */
+/** A fake for tests and previews: records every call and returns the values you set. */
 class FakePlatformServices(
     var timezone: String = "UTC",
     var shareWorks: Boolean = true,
@@ -52,7 +52,7 @@ class FakePlatformServices(
     override fun timezoneId(): String = timezone
 }
 
-/** Mở một liên kết an toàn: chỉ http/https/mailto/tel. Chuỗi lạ (javascript:, file:…) bị từ chối. Trả true nếu đã mở. */
+/** Opens a link safely: only http/https/mailto/tel. Odd strings (javascript:, file:…) are refused. True if opened. */
 fun PlatformServices.openLink(url: String): Boolean {
     val scheme = url.substringBefore(':', "").lowercase()
     if (scheme !in SAFE_SCHEMES) return false
@@ -62,7 +62,7 @@ fun PlatformServices.openLink(url: String): Boolean {
 
 private val SAFE_SCHEMES = setOf("http", "https", "mailto", "tel")
 
-/** Chia sẻ, rơi về copy khi hệ điều hành không mở được hộp thoại. Trả true nếu đã chia sẻ, false nếu chỉ copy. */
+/** Shares, falling back to copying when the OS cannot open a share sheet. True if shared, false if only copied. */
 fun PlatformServices.shareOrCopy(text: String): Boolean {
     if (shareText(text)) return true
     copyToClipboard(text)

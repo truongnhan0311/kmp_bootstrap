@@ -13,7 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /*
- * Tải gói log (LogExport.bundle của appkit-core) lên URL có chữ ký do máy chủ cấp (S3/GCS/R2… presigned PUT):
+ * Uploads a log bundle (LogExport.bundle from appkit-core) to a signed URL issued by the server (S3/GCS/R2… presigned PUT):
  *
  *     val bundle = LogExport.bundle(fileSink.readAll(), LogExport.Options(sinceMillis = since, maxBytes = maxBytes))
  *     when (val r = LogUploader().upload(bundle, uploadUrl)) {
@@ -21,12 +21,12 @@ import kotlinx.coroutines.delay
  *         is LogUploadResult.Failed -> api.post("/logs/requests/$id/complete", Complete(false, error = r.code))
  *     }
  *
- * Không gửi Authorization (chữ ký nằm trong URL) và KHÔNG ghi URL vào log (chữ ký là bí mật; chỉ ghi tên máy).
- * Chỉ nhận https (trừ localhost để test). PUT cùng URL không tạo bản trùng nên lỗi mạng / 5xx được thử lại [retries] lần.
+ * No Authorization header (the signature is in the URL) and the URL is NEVER logged (the signature is secret; only the host is).
+ * https only (localhost allowed for tests). PUT to the same URL creates no duplicate, so network errors / 5xx are retried [retries] times.
  */
 sealed interface LogUploadResult {
     data class Done(val sizeBytes: Int, val sha256: String, val lines: Int, val truncated: Boolean) : LogUploadResult
-    /** [code]: `no_logs` (không có dòng nào, không tải) hoặc `upload_failed`. [detail] tiếng Anh, cho log. */
+    /** [code]: `no_logs` (no lines, nothing uploaded) or `upload_failed`. [detail] is English, for logs. */
     data class Failed(val code: String, val detail: String) : LogUploadResult
 }
 
@@ -54,7 +54,7 @@ class LogUploader(
                 when {
                     r.status.isSuccess() -> null
                     r.status.value >= 500 || r.status.value == 429 -> "HTTP ${r.status.value}"
-                    else -> return failed(url, "HTTP ${r.status.value}")        // 4xx: URL hết hạn / sai chữ ký, thử lại vô ích
+                    else -> return failed(url, "HTTP ${r.status.value}")        // 4xx: expired URL / bad signature, retrying is pointless
                 }
             } catch (e: CancellationException) {
                 throw e

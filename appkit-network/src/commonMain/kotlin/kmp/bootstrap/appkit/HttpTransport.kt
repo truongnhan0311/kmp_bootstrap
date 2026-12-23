@@ -29,31 +29,31 @@ internal fun isAbsoluteUrl(path: String) = path.startsWith("http://") || path.st
 data class RawResponse(val status: Int, val body: String, val requestId: String?)
 
 /**
- * Phản hồi tải tệp (nhị phân) kèm header cần để đặt tên/loại tệp. Như [RawResponse], mã HTTP lỗi KHÔNG ném — lớp trên quyết định
- * (thân lỗi của server thường là JSON: đọc bằng [text]).
+ * A (binary) file download response with the headers needed for its name/type. Like [RawResponse], HTTP error codes do NOT throw — the layer above decides
+ * (the server's error body is usually JSON: read it with [text]).
  */
 class FileResponse(val status: Int, val bytes: ByteArray, val contentType: String?, val contentDisposition: String?, val requestId: String?) {
-    /** Thân dạng chữ — dùng để đọc câu báo lỗi của server khi mã HTTP không phải 2xx. */
+    /** The body as text — for reading the server's error when the HTTP code is not 2xx. */
     fun text(): String = bytes.decodeToString()
 
-    /** Tên tệp trong `Content-Disposition: attachment; filename="…"`, CHƯA làm sạch (đến từ máy chủ — không tin khi ghi ra đĩa). */
+    /** The file name in `Content-Disposition: attachment; filename="…"`, NOT sanitized (it comes from the server — do not trust it when writing to disk). */
     val filename: String? get() = Regex("filename=\"([^\"]+)\"").find(contentDisposition.orEmpty())?.groupValues?.get(1)
 }
 
-/** Một phần của form `multipart/form-data` (tải ảnh, tệp lên). */
+/** One part of a `multipart/form-data` form (image/file upload). */
 class FormPart(val name: String, val bytes: ByteArray, val filename: String? = null, val contentType: String? = null)
 
 /**
- * Tầng GỬI REQUEST thuần: tên miền dự phòng, header `X-App-Id`, timeout, log. KHÔNG biết đăng nhập/token gì cả.
- * Dùng trực tiếp cho API công khai; [AuthedClient] bọc nó để thêm phiên đăng nhập. Tách hai lớp theo kiểu ghép (composition)
- * chứ không kế thừa: muốn thêm một lớp khác (cache, ký request, đo thời gian…) thì bọc [HttpTransport] như [AuthedClient] đã làm,
- * không phải sửa lớp này hay lớp kia.
+ * The plain REQUEST layer: backup hosts, the `X-App-Id` header, timeouts, logging. It knows nothing about sign-in/tokens.
+ * Use it directly for public APIs; [AuthedClient] wraps it to add the session. The two layers are composed,
+ * not inherited: to add another layer (cache, request signing, timing…) wrap [HttpTransport] like [AuthedClient] does,
+ * without changing either class.
  */
 class HttpTransport(
     private val failover: Failover,
     private val appId: String,
     engine: HttpClientEngine? = null,
-    /** Số lần thử lại tự động cho request GET gặp lỗi tạm (0 = tắt). */
+    /** Automatic retries for GET requests with transient errors (0 = off). */
     private val getRetries: Int = 1,
     private val backoffMs: Long = 400,
     private val requestTimeoutMs: Long = 30_000,
@@ -70,12 +70,12 @@ class HttpTransport(
     }
 
     /**
-     * Gửi một request. Tự làm ba việc:
-     *  1. Chưa tới được máy chủ → thử địa chỉ dự phòng.
-     *  2. Request ĐỌC (GET) gặp timeout / lỗi 5xx / 429 → thử lại tối đa [getRetries] lần, nghỉ tăng dần. Request GHI không bao giờ tự thử lại
-     *     (server có thể đã nhận — thử lại sẽ ghi trùng).
-     *  3. Lỗi mạng/timeout còn lại ném [ApiError] với `kind` Network / Timeout (không bao giờ ném lỗi thô của engine).
-     * Phản hồi có mã HTTP (kể cả 404/500) KHÔNG ném lỗi ở đây — trả về [RawResponse] để lớp trên quyết định.
+     * Sends a request. Does three things for you:
+     *  1. Server unreachable → try the backup addresses.
+     *  2. READ (GET) requests hitting a timeout / 5xx / 429 → retried up to [getRetries] times with growing pauses. WRITES are never retried automatically
+     *     (the server may already have it — a retry would write twice).
+     *  3. Remaining network/timeout errors throw [ApiError] with `kind` Network / Timeout (never raw engine exceptions).
+     * Responses with an HTTP code (even 404/500) do NOT throw here — a [RawResponse] is returned for the layer above to decide.
      */
     suspend fun execute(method: String, path: String, body: JsonObject? = null, bearer: String? = null, timeoutMs: Long? = null): RawResponse {
         var attempt = 0
@@ -90,13 +90,13 @@ class HttpTransport(
         }
     }
 
-    /** Đường tương đối thì nối vào địa chỉ máy chủ; URL tuyệt đối (ảnh đại diện do server trả…) dùng nguyên. */
+    /** Relative paths are appended to the server address; absolute URLs (avatars from the server…) are used as is. */
     private fun target(base: String, path: String) = if (isAbsoluteUrl(path)) path else base + path
 
-    /** Request tới `path` có được gắn token không? Đường tương đối và URL thuộc máy chủ của mình: có. URL của bên thứ ba: KHÔNG BAO GIỜ. */
+    /** May a request to `path` carry a token? Relative paths and URLs on our servers: yes. Third-party URLs: NEVER. */
     fun mayCarryToken(path: String): Boolean = !isAbsoluteUrl(path) || failover.owns(path)
 
-    /** Tải thân phản hồi dạng byte (ảnh, tệp) — cùng failover và phân loại lỗi như [execute]; không thử lại. Trả (mã HTTP, byte). */
+    /** Downloads a response body as bytes (images, files) — same failover and error classification as [execute]; no retries. Returns (HTTP code, bytes). */
     suspend fun executeBytes(path: String, bearer: String? = null): Pair<Int, ByteArray> {
         val outcome = runCatchingNetwork("GET", path) {
             val base = failover.current()
@@ -107,7 +107,7 @@ class HttpTransport(
         return outcome.getOrThrow()
     }
 
-    /** Tải tệp kèm header (tên tệp, loại) — cùng failover và phân loại lỗi như [execute]; không thử lại. */
+    /** Downloads a file with headers (file name, type) — same failover and error classification as [execute]; no retries. */
     suspend fun download(path: String, bearer: String? = null, timeoutMs: Long? = null): FileResponse =
         runCatchingNetwork("GET", path) {
             val base = failover.current()
@@ -123,7 +123,7 @@ class HttpTransport(
             )
         }.getOrThrow()
 
-    /** Gửi form `multipart/form-data` (tải ảnh lên…). Không thử lại (ghi); trả [RawResponse] như [execute]. */
+    /** Sends a `multipart/form-data` form (image upload…). No retries (a write); returns a [RawResponse] like [execute]. */
     suspend fun upload(method: String, path: String, parts: List<FormPart>, bearer: String? = null, timeoutMs: Long? = null): RawResponse =
         runCatchingNetwork(method, path) {
             val base = failover.current()

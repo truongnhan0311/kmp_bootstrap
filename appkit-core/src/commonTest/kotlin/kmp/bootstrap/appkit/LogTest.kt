@@ -18,7 +18,7 @@ class LogTest {
         sink.flush()
         val text = sink.readAll()
         assertFalse(text.contains("hunter2")); assertFalse(text.contains("abcDEF123")); assertFalse(text.contains("eyJhbGciOi"))
-        assertTrue(text.contains("a@b.c")) // chỉ che bí mật, không che mọi thứ (log để gỡ lỗi)
+        assertTrue(text.contains("a@b.c")) // masks secrets only, not everything (logs are for debugging)
         assertTrue(text.contains("[redacted]"))
     }
 
@@ -45,16 +45,16 @@ class LogTest {
     }
 
     @Test fun longTokensKeepTwentyTrailingCharsForTracingButPasswordsNeverDo() {
-        val token = "eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"   // 43 ký tự
+        val token = "eyJhbGciOiJIUzI1NiJ9.payload.SIGNATURE12345"   // 43 characters
         val out = Redactor.redact("""refresh_token=$token password=hunter2-correct-horse Authorization: Bearer $token""")
         assertTrue(out.contains("[redacted…yload.SIGNATURE12345]"), out)
-        assertFalse(out.contains("I1NiJ9."), "chỉ 20 ký tự cuối, không hơn")
-        assertFalse(out.contains("horse") || out.contains("hunter"), "mật khẩu che hẳn, không để lại đuôi")
+        assertFalse(out.contains("I1NiJ9."), "only the last 20 characters, no more")
+        assertFalse(out.contains("horse") || out.contains("hunter"), "passwords fully masked, no tail left")
         assertTrue(out.contains("password=[redacted]"))
     }
 
     @Test fun secretsUnderFortyCharsAreFullyHiddenSoAtLeastTwentyStayHidden() {
-        val out = Redactor.redact("""{"token":"abcdefgh","refresh_token":"abc1234567890123456789012345678901234ZZ"}""")  // 8 và 39 ký tự
+        val out = Redactor.redact("""{"token":"abcdefgh","refresh_token":"abc1234567890123456789012345678901234ZZ"}""")  // 8 and 39 characters
         assertFalse(out.contains("defgh") || out.contains("ZZ\""), out)
         assertEquals("""{"token":"[redacted]","refresh_token":"[redacted]"}""", out)
         val forty = "0123456789012345678901234567890123456789"
@@ -64,13 +64,13 @@ class LogTest {
     @Test fun rotatesWhenTooBigAndKeepsOnlyTheConfiguredNumberOfFiles() = runTest {
         val fs = FakeFileSystem()
         val sink = RotatingFileSink(dir, maxBytes = 200, keepFiles = 3, maxAgeMillis = null, fs = fs)
-        repeat(60) { sink.write(LogLevel.Info, "t", "dòng số $it ${"x".repeat(30)}", null) }
+        repeat(60) { sink.write(LogLevel.Info, "t", "line no $it ${"x".repeat(30)}", null) }
         sink.flush()
         val files = fs.list(dir).map { it.name }.sorted()
-        assertEquals(listOf("app.log", "app.log.1", "app.log.2", "app.log.3"), files, "chỉ giữ 3 file cũ + file hiện tại")
+        assertEquals(listOf("app.log", "app.log.1", "app.log.2", "app.log.3"), files, "only 3 old files + the current one are kept")
         assertTrue(fs.metadata(dir / "app.log").size!! < 400)
-        assertTrue(sink.readAll().contains("dòng số 59"), "dòng mới nhất còn")
-        assertFalse(sink.readAll().contains("dòng số 0 "), "dòng cũ nhất đã bị xoá khi xoay vòng")
+        assertTrue(sink.readAll().contains("line no 59"), "the newest line is still there")
+        assertFalse(sink.readAll().contains("line no 0 "), "the oldest line was deleted by rotation")
     }
 
     @Test fun oldRotatedFilesAreDeletedByAge() = runTest {
@@ -82,14 +82,14 @@ class LogTest {
         repeat(10) { sink.write(LogLevel.Info, "t", "x".repeat(50), null) }
         sink.flush()
         assertTrue(fs.exists(dir / "app.log.1"))
-        now += 16 * day          // file xoay vòng cũ hơn 15 ngày
-        sink.write(LogLevel.Info, "t", "mới", null); sink.flush()
-        assertTrue(fs.list(dir).none { it.name.startsWith("app.log.") && fs.metadata(it).lastModifiedAtMillis!! < now - 15 * day }, "không còn file cũ quá 15 ngày")
+        now += 16 * day          // rotated files older than 15 days
+        sink.write(LogLevel.Info, "t", "new", null); sink.flush()
+        assertTrue(fs.list(dir).none { it.name.startsWith("app.log.") && fs.metadata(it).lastModifiedAtMillis!! < now - 15 * day }, "no file older than 15 days is left")
     }
 
     @Test fun aBrokenSinkNeverBreaksTheApp() {
-        AppLog.install(object : LogSink { override fun write(level: LogLevel, tag: String, message: String, error: Throwable?) = error("hỏng") })
-        AppLog.i("x", "vẫn chạy") // không ném
+        AppLog.install(object : LogSink { override fun write(level: LogLevel, tag: String, message: String, error: Throwable?) = error("broken") })
+        AppLog.i("x", "still runs") // does not throw
         AppLog.install()
     }
 
@@ -102,13 +102,13 @@ class LogTest {
         assertEquals(listOf("w"), seen)
     }
 
-    // iOS ghi console bằng NSLog(chuỗi định dạng): một '%' lẻ trong URL/thông điệp làm NSLog đọc tham số không có và crash.
+    // iOS logs to the console through NSLog(format string): a stray '%' in a URL/message makes NSLog read a missing argument and crash.
     @Test fun consoleLineIsSafeAsAFormatString() {
         val line = consoleLine(LogLevel.Debug, "http", "GET /a%20b?x=%@&p=100% -> 200")
         assertEquals("D/http: GET /a%20b?x=%@&p=100% -> 200", line)
         val safe = formatSafe(line)
         assertEquals("D/http: GET /a%%20b?x=%%@&p=100%% -> 200", safe)
-        // Mọi '%' đi thành cặp: không còn chỉ thị định dạng nào.
+        // Every '%' comes in pairs: no format directive is left.
         assertEquals(0, Regex("%%").replace(safe, "").count { it == '%' })
     }
 }

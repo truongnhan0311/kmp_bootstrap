@@ -17,24 +17,24 @@ import okio.buffer
 import okio.use
 
 /*
- * Log dùng ở bất kỳ đâu:   AppLog.i("auth", "session refreshed", "uid" to 42)
- * Bật một lần lúc khởi động:  AppLog.install(ConsoleSink(), RotatingFileSink(platformLogDir("my-app")))
- *                             AppLog.setContext("plat" to "android", "ver" to "1.2.0")   // trường chung của mọi dòng
- * Chuẩn dòng log (docs/logging.md): MỘT ĐỐI TƯỢNG JSON MỘT DÒNG, khoá theo thứ tự `ts level src comp msg`, rồi trường chung,
- * rồi trường của sự kiện, cuối cùng `err`. `msg` là câu TIẾNG ANH CỐ ĐỊNH (không ghép biến vào): biến để thành trường riêng,
- * để đếm/lọc được theo `msg`. Server (Go) của app theo đúng chuẩn này; vector khoá ở docs/log-vectors.json.
- * File log tự xoay vòng (xem RotatingFileSink) nên không bao giờ phình vô hạn trên máy người dùng.
+ * Log from anywhere:   AppLog.i("auth", "session refreshed", "uid" to 42)
+ * Install once at startup:  AppLog.install(ConsoleSink(), RotatingFileSink(platformLogDir("my-app")))
+ *                             AppLog.setContext("plat" to "android", "ver" to "1.2.0")   // fields shared by every line
+ * Line format (docs/logging.md): ONE JSON OBJECT PER LINE, keys in the order `ts level src comp msg`, then shared fields,
+ * then event fields, finally `err`. `msg` is a FIXED ENGLISH phrase (no variables in it): variables become their own fields,
+ * so lines can be counted/filtered by `msg`. The app's (Go) server follows the same format; test vectors in docs/log-vectors.json.
+ * Log files rotate (see RotatingFileSink), so they never grow without bound on users' devices.
  */
 
 enum class LogLevel(val label: String) {
     Debug("D"), Info("I"), Warn("W"), Error("E");
-    /** Tên trong dòng JSON: `debug`, `info`, `warn`, `error`. */
+    /** The name in the JSON line: `debug`, `info`, `warn`, `error`. */
     val wire: String get() = name.lowercase()
 }
 
 /**
- * Một sự kiện log. [src] là nguồn (`app` hoặc `server`), [context] là trường chung (nền tảng, phiên bản…),
- * [fields] là trường riêng của sự kiện, [err] là "Kiểu: thông điệp" của lỗi đi kèm.
+ * One log event. [src] is the source (`app` or `server`), [context] the shared fields (platform, version…),
+ * [fields] the event's own fields, [err] the "Type: message" of the attached error.
  */
 data class LogEvent(
     val tsMillis: Long,
@@ -50,7 +50,7 @@ data class LogEvent(
 interface LogSink {
     fun write(level: LogLevel, tag: String, message: String, error: Throwable?)
 
-    /** Sink cũ chỉ nhận chuỗi: trường được nối sau thông điệp dạng `k=v`. Sink mới (file JSON) ghi đè hàm này. */
+    /** Old sinks only take a string: fields are appended to the message as `k=v`. New sinks (JSON files) override this. */
     fun write(event: LogEvent) = write(event.level, event.comp, LogLine.human(event), null)
 }
 
@@ -58,16 +58,16 @@ object AppLog {
     private var sinks: List<LogSink> = emptyList()
     var minLevel: LogLevel = LogLevel.Debug
 
-    /** Nguồn ghi vào khoá `src` của mọi dòng: `app` cho app, server dùng `server`. */
+    /** The source written to the `src` key of every line: `app` for apps, servers use `server`. */
     var src: String = "app"
 
-    /** Trường chung của mọi dòng (đặt lại toàn bộ). Ví dụ: `"plat" to "android", "ver" to "1.2.0", "mode" to "viewer"`. */
+    /** Fields shared by every line (replaces all of them). Example: `"plat" to "android", "ver" to "1.2.0", "mode" to "viewer"`. */
     var context: List<Pair<String, Any?>> = emptyList()
         private set
 
     fun setContext(vararg fields: Pair<String, Any?>) { context = fields.toList() }
 
-    /** Đặt/đổi MỘT trường chung (giữ thứ tự cũ); giá trị `null` thì bỏ trường đó. */
+    /** Sets/changes ONE shared field (keeping the old order); a `null` value removes it. */
     fun putContext(key: String, value: Any?) {
         val rest = context.filter { it.first != key }
         context = if (value == null) rest else if (rest.size == context.size) rest + (key to value) else context.map { if (it.first == key) key to value else it }
@@ -88,22 +88,22 @@ object AppLog {
         if (level.ordinal < minLevel.ordinal) return
         val event = LogEvent(Clock.System.now().toEpochMilliseconds(), level, src, comp, msg, context, fields,
             error?.let { "${it::class.simpleName}: ${it.message}" })
-        sinks.forEach { runCatching { it.write(event) } } // log hỏng không bao giờ làm app hỏng
+        sinks.forEach { runCatching { it.write(event) } } // a failing log never breaks the app
     }
 }
 
 /**
- * Mã hoá MỘT dòng log theo chuẩn (docs/logging.md). Hàm thuần, server Go làm y hệt (kiểm bằng docs/log-vectors.json).
+ * Encodes ONE log line per the standard (docs/logging.md). A pure function; the Go server does exactly the same (checked with docs/log-vectors.json).
  *
- * - `ts`: UTC, luôn đủ 3 chữ số mili-giây (`2026-12-04T03:00:00.120Z`).
- * - Khoá dành riêng `ts level src comp msg err` không bị trường khác ghi đè (trường trùng tên bị bỏ); trường sự kiện
- *   trùng tên với trường chung thì trường sự kiện thắng (trường chung đó bỏ).
- * - Che theo TÊN khoá (không phân biệt hoa thường): chứa `password`/`passwd` → `[redacted]`; chứa `token`, `secret`,
- *   `api_key`, `authorization` → [Redactor.mask] (giữ 20 ký tự cuối khi đủ dài; `Bearer ` đầu giá trị được giữ).
- *   Mọi giá trị chuỗi khác (cả `msg`, `err`) đi qua [Redactor.redact] (bắt `token=…`, `Bearer …` trong câu tự do).
- * - Giá trị: chuỗi, số nguyên, `true/false`, `null`; số thực nguyên vẹn in như số nguyên (`1.0` → `1`), nên dùng số nguyên
- *   (ms, kbps) để hai bên in giống nhau. Kiểu khác in bằng `toString()` thành chuỗi.
- * - Chuỗi JSON chỉ thoát `"`, `\`, ký tự điều khiển (`\n \r \t \b \f`, còn lại `\u00xx`); chữ có dấu giữ nguyên UTF-8.
+ * - `ts`: UTC, always 3 millisecond digits (`2026-12-04T03:00:00.120Z`).
+ * - Reserved keys `ts level src comp msg err` cannot be overwritten by other fields (a field with that name is dropped); an event field
+ *   with the same name as a shared field wins (that shared field is dropped).
+ * - Masking by key NAME (case-insensitive): containing `password`/`passwd` → `[redacted]`; containing `token`, `secret`,
+ *   `api_key`, `authorization` → [Redactor.mask] (keeps the last 20 characters when long enough; a leading `Bearer ` is kept).
+ *   Every other string value (including `msg`, `err`) goes through [Redactor.redact] (catches `token=…`, `Bearer …` in free text).
+ * - Values: strings, integers, `true/false`, `null`; whole floats print as integers (`1.0` → `1`), so prefer integers
+ *   (ms, kbps) so both sides print the same. Other types print as strings via `toString()`.
+ * - JSON strings escape only `"`, `\`, control characters (`\n \r \t \b \f`, others `\u00xx`); accented letters stay UTF-8.
  */
 object LogLine {
     val RESERVED = setOf("ts", "level", "src", "comp", "msg", "err")
@@ -124,14 +124,14 @@ object LogLine {
         append('}')
     }
 
-    /** Dạng đọc bằng mắt cho console: `msg k=v k2=v2 | err` (đã che như dòng JSON). */
+    /** Human-readable form for the console: `msg k=v k2=v2 | err` (masked like the JSON line). */
     fun human(e: LogEvent, redact: (String) -> String = Redactor::redact): String = buildString {
         append(redact(e.msg))
         for ((k, v) in e.fields) { append(' ').append(k).append('='); append(masked(k, v, redact)?.toString() ?: "null") }
         if (e.err != null) append(" | ").append(redact(e.err))
     }
 
-    /** `2026-12-04T03:00:00.120Z`: UTC, đủ 3 chữ số mili-giây (Instant.toString bỏ phần lẻ khi bằng 0). */
+    /** `2026-12-04T03:00:00.120Z`: UTC with 3 millisecond digits (Instant.toString drops the fraction when it is zero). */
     fun timestamp(ms: Long): String {
         val t = Instant.fromEpochMilliseconds(ms).toLocalDateTime(TimeZone.UTC)
         fun p(n: Int, w: Int = 2) = n.toString().padStart(w, '0')
@@ -187,11 +187,11 @@ object LogLine {
 }
 
 /**
- * Che thứ không bao giờ được nằm trong file log: mật khẩu, token, khoá API, header Authorization.
+ * Masks what must never be in a log file: passwords, tokens, API keys, Authorization headers.
  *
- * Để TRA LOG (biết hai dòng nói về cùng một token), token/khoá giữ lại [TAIL] ký tự cuối: `[redacted…c123x]`.
- * Hai ngoại lệ có chủ ý: (1) MẬT KHẨU luôn che hẳn — đuôi của mật khẩu là một phần mật khẩu; (2) giá trị ngắn
- * (< [MIN_FOR_TAIL] ký tự) che hẳn, để phần bị che luôn còn ít nhất 20 ký tự (đủ khó đoán).
+ * For LOOKUPS (knowing two lines are about the same token), tokens/keys keep their last [TAIL] characters: `[redacted…c123x]`.
+ * Two deliberate exceptions: (1) PASSWORDS are always fully masked — the tail of a password is part of the password; (2) short values
+ * (< [MIN_FOR_TAIL] characters) are fully masked, so the hidden part is always at least 20 characters (hard enough to guess).
  */
 object Redactor {
     const val TAIL = 20
@@ -204,7 +204,7 @@ object Redactor {
         Regex("(?i)(bearer\\s+)([A-Za-z0-9._~+/=-]{8,})"),
     )
 
-    /** `[redacted]` hoặc `[redacted…<[TAIL] ký tự cuối>]` (chỉ khi dài ít nhất [MIN_FOR_TAIL]). */
+    /** `[redacted]` or `[redacted…<last [TAIL] characters>]` (only when at least [MIN_FOR_TAIL] long). */
     fun mask(value: String): String =
         if (value.length >= MIN_FOR_TAIL && !value.startsWith("[redacted")) "[redacted…${value.takeLast(TAIL)}]" else "[redacted]"
 
@@ -215,20 +215,20 @@ object Redactor {
     }
 }
 
-/** In ra console của nền tảng (logcat / NSLog / stdout). */
+/** Prints to the platform console (logcat / NSLog / stdout). */
 class ConsoleSink : LogSink {
     override fun write(level: LogLevel, tag: String, message: String, error: Throwable?) =
         platformConsole(level, tag, if (error == null) message else "$message — ${error::class.simpleName}: ${error.message}")
 }
 expect fun platformConsole(level: LogLevel, tag: String, message: String)
 
-/** Thư mục log theo nền tảng (Android: filesDir/logs · iOS: Library/Caches/logs · desktop: ~/.appkit/logs). */
+/** Log folder per platform (Android: filesDir/logs · iOS: Library/Caches/logs · desktop: ~/.appkit/logs). */
 expect fun platformLogDir(appName: String): Path
 
 /**
- * Ghi log ra file và TỰ XOAY VÒNG: khi file hiện tại vượt [maxBytes] thì đổi `app.log` → `app.log.1` → `app.log.2`…,
- * giữ [keepFiles] file cũ (cái cũ nhất bị xoá), và xoá file quá [maxAgeMillis] (mặc định 15 ngày; null = không xoá theo tuổi).
- * Ghi qua một hàng đợi một luồng nên thứ tự đúng và không cần khoá; mọi dòng đều qua [redact] trước khi xuống đĩa.
+ * Writes logs to files and ROTATES them: when the current file exceeds [maxBytes], `app.log` → `app.log.1` → `app.log.2`…,
+ * keeping [keepFiles] old files (the oldest is deleted), and deletes files older than [maxAgeMillis] (15 days by default; null = no age limit).
+ * Writes go through a single-threaded queue, so order is preserved without locks; every line goes through [redact] before reaching disk.
  */
 class RotatingFileSink(
     private val dir: Path,
@@ -261,12 +261,12 @@ class RotatingFileSink(
     override fun write(level: LogLevel, tag: String, message: String, error: Throwable?) =
         write(LogEvent(now(), level, AppLog.src, tag, message, err = error?.let { "${it::class.simpleName}: ${it.message}" }))
 
-    /** Một dòng JSON theo chuẩn ([LogLine.encode]); `ts` lấy từ đồng hồ của sink (để test dời được giờ). */
+    /** One JSON line per the standard ([LogLine.encode]); `ts` comes from the sink's clock (so tests can move time). */
     override fun write(event: LogEvent) {
         queue.trySend(Line(LogLine.encode(event.copy(tsMillis = now()), redact) + "\n"))
     }
 
-    /** Chờ mọi dòng đã gửi được ghi xong (dùng khi thoát app hoặc trong test). */
+    /** Waits until every sent line is written (on app exit or in tests). */
     suspend fun flush() { val d = CompletableDeferred<Unit>(); queue.send(Flush(d)); d.await() }
 
     private fun append(line: String) {
@@ -295,15 +295,15 @@ class RotatingFileSink(
         }
     }
 
-    /** Đọc lại log hiện tại + các file cũ (mới nhất trước) — để màn "gửi log cho người hỗ trợ". */
+    /** Reads the current log + old files (newest first) — for a "send logs to support" screen. */
     fun readAll(): String = buildString {
         for (f in listOf(current) + (1..keepFiles).map { dir / "$baseName.log.$it" })
             if (fs.exists(f)) append(fs.source(f).buffer().use { it.readUtf8() })
     }
 }
 
-/** Một dòng log ra console của máy: "D/http: GET /x -> 200". */
+/** One console log line: "D/http: GET /x -> 200". */
 internal fun consoleLine(level: LogLevel, tag: String, message: String): String = "${level.label}/$tag: $message"
 
-/** Dùng chuỗi làm CHUỖI ĐỊNH DẠNG kiểu printf/NSLog mà không có tham số: nhân đôi '%' để "%20", "%@" không đòi tham số không tồn tại. */
+/** Uses a string as a printf/NSLog FORMAT STRING without arguments: doubles '%' so "%20", "%@" do not ask for missing arguments. */
 internal fun formatSafe(text: String): String = text.replace("%", "%%")

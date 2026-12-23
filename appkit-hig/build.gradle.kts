@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// appkit-hig: component theo Apple HIG + Liquid Glass (port từ Compose-HIG, Apache-2.0 — xem NOTICE) cho bộ phiên bản của kit.
-// Phụ thuộc appkit-ui để lớp Adaptive chọn được component shadcn/Material ở nền tảng không phải Apple và lấy accent từ AppColors.
+// appkit-hig: Apple HIG components + Liquid Glass (ported from Compose-HIG, Apache-2.0 — see NOTICE) for the kit's versions.
+// Depends on appkit-ui so the Adaptive layer can pick shadcn/Material components on non-Apple platforms and take the accent from AppColors.
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.composeCompiler)
@@ -9,8 +9,8 @@ plugins {
 }
 
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
-group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-hig` bằng module này
-version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
+group = "kmp.bootstrap"   // lets includeBuild substitute `kmp.bootstrap:appkit-hig` with this module
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // releases: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {

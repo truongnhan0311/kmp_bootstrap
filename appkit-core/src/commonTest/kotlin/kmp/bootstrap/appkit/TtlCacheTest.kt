@@ -24,22 +24,22 @@ class TtlCacheTest {
     @Test fun getOrLoadLoadsOncePerTtlAndConcurrentCallersShareOneLoad() = runTest {
         val c = cache(); var loads = 0
         val results = (1..6).map { async { c.getOrLoad("k") { loads++; delay(100); "v$loads" } } }.awaitAll()
-        assertEquals(1, loads, "6 nơi gọi cùng lúc chỉ tải một lần"); assertEquals(setOf("v1"), results.toSet())
-        c.getOrLoad("k") { loads++; "x" }; assertEquals(1, loads, "còn hạn thì không tải lại")
+        assertEquals(1, loads, "6 concurrent callers load only once"); assertEquals(setOf("v1"), results.toSet())
+        c.getOrLoad("k") { loads++; "x" }; assertEquals(1, loads, "fresh values are not reloaded")
         now += 2.hours.inWholeMilliseconds; assertEquals("v2", c.getOrLoad("k") { loads++; "v$loads" })
     }
 
     @Test fun failedLoadsAreNotStoredAndStaleIsServedOnRequest() = runTest {
         val c = cache(); assertFailsWith<IllegalStateException> { c.getOrLoad("k") { error("boom") } }
-        assertNull(c.get("k"), "lỗi không vào cache"); assertEquals("ok", c.getOrLoad("k") { "ok" })
+        assertNull(c.get("k"), "errors are not cached"); assertEquals("ok", c.getOrLoad("k") { "ok" })
         now += 2.hours.inWholeMilliseconds
-        assertEquals("ok", c.getOrLoad("k", staleIfError = true) { error("down") }, "lỗi mà có bản cũ → trả bản cũ")
+        assertEquals("ok", c.getOrLoad("k", staleIfError = true) { error("down") }, "error with an old value → the old value")
         assertFailsWith<IllegalStateException> { c.getOrLoad("k") { error("down") } }
     }
 
     @Test fun oldestEntryIsEvictedWhenFullAndUseKeepsAnEntryAlive() = runTest {
         val c = cache(max = 2); c.put("a", "1"); c.put("b", "2"); c.get("a"); c.put("c", "3")
-        assertNull(c.get("b"), "b dùng lâu nhất → bị bỏ"); assertEquals("1", c.get("a")); assertEquals("3", c.get("c"))
+        assertNull(c.get("b"), "b least recently used → dropped"); assertEquals("1", c.get("a")); assertEquals("3", c.get("c"))
     }
 
     @Test fun perEntryTtlAndRemoveIfWork() = runTest {

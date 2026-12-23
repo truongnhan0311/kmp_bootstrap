@@ -14,21 +14,21 @@ private sealed interface R {
 class NavigatorTest {
     @Test fun pushBackAndRootBehaviour() {
         val nav = Navigator<R>(R.Home)
-        assertFalse(nav.canGoBack); assertFalse(nav.back(), "ở gốc: để hệ điều hành xử lý nút lùi")
+        assertFalse(nav.canGoBack); assertFalse(nav.back(), "at the root: let the OS handle the back button")
         nav.push(R.Detail("1")); nav.push(R.Calendar)
         assertEquals(listOf(R.Home, R.Detail("1"), R.Calendar), nav.stack.value); assertTrue(nav.back()); assertEquals(R.Detail("1"), nav.current)
     }
 
     @Test fun pushingTheSameRouteTwiceDoesNotStack() {
         val nav = Navigator<R>(R.Home); nav.push(R.Detail("1")); nav.push(R.Detail("1"))
-        assertEquals(2, nav.stack.value.size, "bấm đúp không mở hai lần"); nav.push(R.Detail("2")); assertEquals(3, nav.stack.value.size)
+        assertEquals(2, nav.stack.value.size, "a double tap does not open twice"); nav.push(R.Detail("2")); assertEquals(3, nav.stack.value.size)
     }
 
     @Test fun resetReplaceAndPopTo() {
         val nav = Navigator<R>(R.Home); nav.push(R.Detail("1")); nav.push(R.Calendar)
         nav.replace(R.Detail("9")); assertEquals(listOf(R.Home, R.Detail("1"), R.Detail("9")), nav.stack.value)
         assertTrue(nav.popTo { it is R.Detail && it.id == "1" }); assertEquals(R.Detail("1"), nav.current)
-        assertFalse(nav.popTo { it == R.Calendar }, "không có thì không đổi gì"); assertEquals(2, nav.stack.value.size)
+        assertFalse(nav.popTo { it == R.Calendar }, "none found: nothing changes"); assertEquals(2, nav.stack.value.size)
         nav.reset(R.Calendar); assertEquals(listOf(R.Calendar), nav.stack.value); assertFalse(nav.canGoBack)
     }
 }
@@ -47,7 +47,7 @@ class DeepLinksTest {
     }
 
     @Test fun nonMatchingLinksReturnNull() {
-        assertNull(links.resolve("https://x.test/s/a/b"), "/s/{token} không khớp /s/a/b")
+        assertNull(links.resolve("https://x.test/s/a/b"), "/s/{token} does not match /s/a/b")
         assertNull(links.resolve("https://x.test/unknown")); assertNull(links.resolve("")); assertNull(links.resolve("https://x.test"))
     }
 
@@ -65,7 +65,7 @@ class AppSettingsTest {
         AppSettings(prefs).apply { setTheme(ThemeMode.Dark); setLanguage("vi") }
         Language.reset()
         val again = AppSettings(prefs)
-        assertEquals(ThemeMode.Dark, again.theme.value); assertEquals("vi", again.language.value); assertEquals("vi", Language.current, "mở lại app là ngôn ngữ đã chọn")
+        assertEquals(ThemeMode.Dark, again.theme.value); assertEquals("vi", again.language.value); assertEquals("vi", Language.current, "reopening the app keeps the chosen language")
     }
 
     @Test fun emptyLanguageMeansFollowTheDevice() {
@@ -75,10 +75,10 @@ class AppSettingsTest {
 
     @Test fun accountWinsOnlyForFieldsTheDeviceHasNotChanged() {
         val s = AppSettings(MemoryKeyValueStore())
-        s.setTheme(ThemeMode.Light)                          // đổi trên máy, chưa lên tài khoản
+        s.setTheme(ThemeMode.Light)                          // changed on the device, not on the account yet
         val deviceWins = s.applyAccount(theme = "dark", language = "es")
-        assertEquals(ThemeMode.Light, s.theme.value, "lựa chọn gần nhất của người dùng thắng"); assertEquals(setOf("theme"), deviceWins)
-        assertEquals("es", s.language.value, "ngôn ngữ chưa đổi trên máy → lấy của tài khoản")
+        assertEquals(ThemeMode.Light, s.theme.value, "the user's latest choice wins"); assertEquals(setOf("theme"), deviceWins)
+        assertEquals("es", s.language.value, "language not changed on the device → taken from the account")
         s.markSynced(); assertTrue(s.unsyncedChanges.isEmpty())
         s.applyAccount(theme = "dark", language = null); assertEquals(ThemeMode.Dark, s.theme.value)
     }

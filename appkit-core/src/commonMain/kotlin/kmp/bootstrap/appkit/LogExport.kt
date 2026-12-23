@@ -7,22 +7,22 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 /*
- * Gom log của AppLog (file của RotatingFileSink) thành gói gửi cho người hỗ trợ / máy chủ khi được yêu cầu:
+ * Collects AppLog logs (RotatingFileSink files) into a bundle for support / the server when asked:
  *
  *     val bundle = LogExport.bundle(fileSink.readAll(), LogExport.Options(minLevel = LogLevel.Info, sinceMillis = now - 30.minutes))
- *     // bundle.gzip: NDJSON nén gzip, bundle.sha256: hex, bundle.lines: số dòng → tải lên bằng LogUploader (appkit-network)
+ *     // bundle.gzip: gzipped NDJSON, bundle.sha256: hex, bundle.lines: line count → upload with LogUploader (appkit-network)
  *
- * Mỗi dòng NDJSON đúng chuẩn dòng log (docs/logging.md, [LogLine]): {"ts":"2026-…Z","level":"info","src":"app","comp":…,"msg":…,…},
- * theo thứ tự thời gian. Dòng dạng cũ (`<ts> I/tag: msg`, file còn trên máy từ bản trước) được đổi sang dạng mới.
- * Che thêm trước khi gửi (log trên đĩa đã qua Redactor): email → [email], IPv4 → giữ /24 (203.0.113.x), IPv6 → giữ /48.
- * Quá [Options.maxBytes] (trước khi nén) thì bỏ dòng CŨ, giữ dòng mới nhất, và báo [LogBundle.truncated].
+ * Each NDJSON line follows the log line format (docs/logging.md, [LogLine]): {"ts":"2026-…Z","level":"info","src":"app","comp":…,"msg":…,…},
+ * in time order. Old-format lines (`<ts> I/tag: msg`, files left from earlier versions) are converted to the new format.
+ * Extra masking before upload (logs on disk already went through Redactor): email → [email], IPv4 → keeps /24 (203.0.113.x), IPv6 → keeps /48.
+ * Past [Options.maxBytes] (before compression) the OLDEST lines are dropped, the newest kept, and [LogBundle.truncated] is set.
  */
 class LogBundle(val gzip: ByteArray, val sha256: String, val lines: Int, val rawBytes: Int, val truncated: Boolean)
 
 object LogExport {
     data class Options(
         val minLevel: LogLevel = LogLevel.Info,
-        /** Chỉ lấy dòng từ thời điểm này (mili-giây Unix); `null` = tất cả. */
+        /** Only lines from this moment (Unix milliseconds); `null` = all. */
         val sinceMillis: Long? = null,
         val maxBytes: Int = 5 * 1024 * 1024,
     )
@@ -32,7 +32,7 @@ object LogExport {
     private val ipv4 = Regex("""\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b""")
     private val ipv6 = Regex("""\b([0-9a-fA-F]{1,4}):([0-9a-fA-F]{1,4}):([0-9a-fA-F]{1,4})(?::[0-9a-fA-F]{0,4}){2,5}\b""")
 
-    /** Che email và phần cuối địa chỉ IP. */
+    /** Masks emails and the tail of IP addresses. */
     fun scrub(text: String): String {
         var out = email.replace(text, "[email]")
         out = ipv4.replace(out) { m -> if (m.groupValues.drop(1).all { (it.toIntOrNull() ?: 999) <= 255 }) "${m.groupValues[1]}.${m.groupValues[2]}.${m.groupValues[3]}.x" else m.value }
@@ -40,7 +40,7 @@ object LogExport {
         return out
     }
 
-    /** NDJSON (chưa nén) từ nội dung file log; dòng không đúng dạng bị bỏ. */
+    /** NDJSON (uncompressed) from log file contents; malformed lines are dropped. */
     fun ndjson(logText: String, options: Options = Options()): List<String> {
         data class Row(val ts: Long, val line: String)
         val rows = logText.lineSequence().mapNotNull { raw ->
@@ -60,14 +60,14 @@ object LogExport {
             if (options.sinceMillis != null && ts < options.sinceMillis) return@mapNotNull null
             Row(ts, scrub(out))
         }.toList()
-        return rows.sortedBy { it.ts }.map { it.line }   // ổn định: cùng ms giữ thứ tự gặp
+        return rows.sortedBy { it.ts }.map { it.line }   // stable: same ms keeps the order seen
     }
 
     suspend fun bundle(logText: String, options: Options = Options()): LogBundle {
         val all = ndjson(logText, options)
         var size = 0
         val kept = ArrayList<String>()
-        for (line in all.asReversed()) {                       // giữ dòng MỚI nhất
+        for (line in all.asReversed()) {                       // keep the NEWEST lines
             val n = line.encodeToByteArray().size + 1
             if (size + n > options.maxBytes) break
             kept += line; size += n

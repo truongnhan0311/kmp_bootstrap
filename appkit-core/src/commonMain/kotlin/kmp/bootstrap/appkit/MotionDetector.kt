@@ -3,19 +3,19 @@ package kmp.bootstrap.appkit
 import kotlin.math.abs
 
 /*
- * Phát hiện chuyển động trên ảnh độ sáng (luma, 1 byte/điểm) thu nhỏ, thuần Kotlin, không cần thư viện ảnh:
+ * Motion detection on a small luma image (1 byte per pixel), pure Kotlin, no image library:
  *
  *     val detector = MotionDetector(sensitivity = MotionDetector.Sensitivity.Medium)
  *     val small = MotionDetector.downscale(yPlane, width, height, rowStride)   // khung camera → 64×48
- *     if (detector.feed(small).motion) chụpẢnh()
+ *     if (detector.feed(small).motion) takePhoto()
  *
- * Cách làm: giữ một "nền" trôi chậm (trung bình động). Điểm ảnh lệch khỏi nền quá ngưỡng là "đổi". Có chuyển động khi tỉ lệ
- * điểm đổi vượt ngưỡng diện tích trong [confirmFrames] khung liên tiếp. Bỏ qua:
- *   - nhiễu cảm biến (lệch nhỏ hơn ngưỡng điểm ảnh, hoặc vài điểm lẻ);
- *   - đổi sáng toàn khung (bật/tắt đèn, camera tự cân sáng): độ sáng trung bình nhảy mạnh → lấy khung mới làm nền;
- *   - quá nửa khung đổi cùng lúc (camera bị xê dịch): cũng lấy làm nền mới;
- *   - [warmupFrames] khung đầu (camera vừa mở còn tự chỉnh sáng).
- * Điểm đang đổi không được trộn vào nền (không "nuốt" người đang đi); đổi liên tục quá [absorbAfter] khung thì mới nhận làm nền.
+ * How: keep a slowly drifting "background" (moving average). Pixels far from the background are "changed". Motion is reported when the
+ * changed fraction exceeds the area threshold for [confirmFrames] frames in a row. Ignored:
+ *   - sensor noise (differences under the pixel threshold, or a few scattered pixels);
+ *   - whole-frame brightness changes (lights on/off, camera auto-exposure): a big jump in mean brightness → the new frame becomes the background;
+ *   - more than half the frame changing at once (the camera was moved): also becomes the new background;
+ *   - the first [warmupFrames] frames (a freshly opened camera is still adjusting exposure).
+ * Changing pixels are not blended into the background (a walking person is not "absorbed"); only after [absorbAfter] frames of constant change do they become background.
  */
 class MotionDetector(
     val width: Int = 64,
@@ -23,17 +23,17 @@ class MotionDetector(
     val sensitivity: Sensitivity = Sensitivity.Medium,
     val warmupFrames: Int = 10,
     val confirmFrames: Int = 2,
-    /** Tốc độ trôi của nền mỗi khung (0..1). */
+    /** How fast the background drifts per frame (0..1). */
     private val alpha: Float = 0.05f,
-    /** Điểm đổi liên tục chừng này khung thì nhận làm nền (vật đặt xuống rồi để yên). 50 khung ≈ 10 giây ở 5 khung/giây. */
+    /** A pixel changed for this many frames in a row becomes background (an object put down and left). 50 frames ≈ 10 seconds at 5 fps. */
     private val absorbAfter: Int = 50,
 ) {
-    /** [pixel]: độ lệch độ sáng tối thiểu (0..255) để coi một điểm là đổi; [area]: tỉ lệ điểm đổi tối thiểu của khung. */
+    /** [pixel]: minimum brightness difference (0..255) for a pixel to count as changed; [area]: minimum changed fraction of the frame. */
     enum class Sensitivity(val pixel: Int, val area: Double) {
         Low(40, 0.030), Medium(28, 0.015), High(18, 0.007)
     }
 
-    /** [changed]: tỉ lệ điểm đổi của khung này (0..1). [motion]: đủ điều kiện báo chuyển động. */
+    /** [changed]: the changed fraction of this frame (0..1). [motion]: the motion condition is met. */
     data class Result(val motion: Boolean, val changed: Double, val reason: String)
 
     private val background = FloatArray(width * height)
@@ -44,7 +44,7 @@ class MotionDetector(
 
     init { require(width > 0 && height > 0 && confirmFrames >= 1) }
 
-    /** Quên nền (vd camera vừa đổi trước/sau): coi như vừa bắt đầu. */
+    /** Forget the background (e.g. the camera switched front/back): start over. */
     fun reset() { frames = 0; streak = 0 }
 
     fun feed(luma: ByteArray): Result {
@@ -56,7 +56,7 @@ class MotionDetector(
 
         if (frames == 0) return rebase(luma, mean, "first frame").also { frames++ }
         frames++
-        // Đổi sáng toàn khung: nền cũ không còn đúng.
+        // Whole-frame brightness change: the old background is no longer valid.
         if (abs(mean - bgMean) > 25f) return rebase(luma, mean, "lighting change")
 
         var changed = 0
@@ -88,8 +88,8 @@ class MotionDetector(
 
     companion object {
         /**
-         * Thu nhỏ mặt phẳng Y (luma) của khung camera về [dstW]×[dstH] bằng trung bình ô (đỡ nhiễu hơn lấy mẫu điểm).
-         * [rowStride]: số byte mỗi hàng của nguồn (có thể lớn hơn [srcW]); [offset]: byte đầu của mặt phẳng trong [src].
+         * Shrinks a camera frame's Y (luma) plane to [dstW]×[dstH] with block averages (less noisy than point sampling).
+         * [rowStride]: bytes per source row (may exceed [srcW]); [offset]: the plane's first byte in [src].
          */
         fun downscale(src: ByteArray, srcW: Int, srcH: Int, rowStride: Int = srcW, dstW: Int = 64, dstH: Int = 48, offset: Int = 0): ByteArray {
             val out = ByteArray(dstW * dstH)

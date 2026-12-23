@@ -1,13 +1,13 @@
 package kmp.bootstrap.appkit
 
 /**
- * Nơi giữ cặp token của phiên. Cài thật theo nền tảng ở app (Android: EncryptedSharedPreferences, iOS: Keychain);
- * test/desktop dùng [MemoryTokenStore]. Kit không bao giờ tự ghi token ra đâu khác.
+ * Holds the session token pair. Real implementations per platform live in the app (Android: EncryptedSharedPreferences, iOS: Keychain);
+ * tests/desktop use [MemoryTokenStore]. The kit never writes tokens anywhere else.
  */
 interface TokenStore {
     fun access(): String?
     fun refresh(): String?
-    /** Ghi cả cặp một lúc. `refresh = null` giữ refresh cũ (server không xoay vòng). */
+    /** Writes both at once. `refresh = null` keeps the old refresh token (the server does not rotate). */
     fun save(access: String, refresh: String?)
     fun clear()
 }
@@ -19,7 +19,7 @@ class MemoryTokenStore(private var access: String? = null, private var refresh: 
     override fun clear() { access = null; refresh = null }
 }
 
-/** Cặp khoá–giá trị nhỏ cho lựa chọn cục bộ (giao diện, địa chỉ máy chủ). Không dùng cho bí mật. */
+/** A small key–value store for local choices (theme, server address). Not for secrets. */
 interface KeyValueStore {
     fun get(key: String): String?
     fun put(key: String, value: String?)

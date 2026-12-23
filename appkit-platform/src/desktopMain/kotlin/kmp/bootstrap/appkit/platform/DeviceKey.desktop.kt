@@ -1,4 +1,4 @@
 package kmp.bootstrap.appkit.platform
 
-/** Desktop không có chip bảo mật dùng chung: không hỗ trợ đăng nhập bằng khoá trong máy (dùng mật khẩu). */
+/** Desktop has no common security chip: device-key sign-in is unsupported (use the password). */
 actual fun deviceKeyStore(): DeviceKeyStore? = null

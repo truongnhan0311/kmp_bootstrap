@@ -14,14 +14,14 @@ import kotlinx.coroutines.CompletableDeferred
 import java.util.TimeZone
 
 /**
- * Gọi MỘT lần trong `MainActivity.onCreate` (trước `setContent`): đăng ký bộ chọn ảnh (Android bắt đăng ký trước khi Activity bắt đầu).
+ * Call ONCE in `MainActivity.onCreate` (before `setContent`): registers the image picker (Android requires registration before the Activity starts).
  *     AppKitAndroid.init(applicationContext); AppKitPlatform.attach(this)
  */
 object AppKitPlatform {
     internal var activity: ComponentActivity? = null
     internal var launcher: ActivityResultLauncher<String>? = null
     internal var pending: CompletableDeferred<Uri?>? = null
-    /** Authority của FileProvider khai trong Manifest (xem docs/platform.md). Mặc định `<applicationId>.files`. */
+    /** The FileProvider authority declared in the manifest (see docs/platform.md). Default `<applicationId>.files`. */
     var fileAuthority: String? = null
 
     fun attach(activity: ComponentActivity) {
@@ -48,7 +48,7 @@ class AndroidPlatformServices : PlatformServices {
         ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
     }.getOrDefault(false)
 
-    /** Ghi vào `cache/exports/` rồi chia sẻ qua FileProvider — cần khai provider trong Manifest (docs/platform.md). */
+    /** Writes into `cache/exports/` and shares through the FileProvider — the provider must be declared in the manifest (docs/platform.md). */
     override fun shareFile(filename: String, bytes: ByteArray, mimeType: String): Boolean = runCatching {
         val dir = java.io.File(ctx.cacheDir, "exports").also { it.mkdirs() }
         val file = java.io.File(dir, java.io.File(filename).name).also { it.writeBytes(bytes) }
@@ -59,7 +59,7 @@ class AndroidPlatformServices : PlatformServices {
     }.getOrDefault(false)
 
     override suspend fun pickImage(): PickedImage? {
-        val launcher = AppKitPlatform.launcher ?: return null            // chưa gọi AppKitPlatform.attach(activity)
+        val launcher = AppKitPlatform.launcher ?: return null            // AppKitPlatform.attach(activity) was not called
         val wait = CompletableDeferred<Uri?>().also { AppKitPlatform.pending = it }
         launcher.launch("image/*")
         val uri = wait.await() ?: return null

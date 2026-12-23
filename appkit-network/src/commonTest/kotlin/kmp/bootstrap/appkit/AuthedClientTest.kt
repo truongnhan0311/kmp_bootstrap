@@ -36,7 +36,7 @@ class AuthedClientTest {
         val client = AuthedClient("https://x.test", tokens, PlainJsonContract(TEST_PLAIN), "app", engine, refreshMarginSeconds = 0)
         val results = (1..8).map { async { client.raw("GET", "/api/things") } }.awaitAll()
         assertTrue(results.all { it.status == 200 })
-        assertEquals(1, refreshCalls, "refresh token dùng một lần: chỉ được đổi một lần")
+        assertEquals(1, refreshCalls, "refresh tokens are single use: exchanged only once")
         assertEquals("new", tokens.access()); assertEquals("r2", tokens.refresh())
     }
 
@@ -67,7 +67,7 @@ class AuthedClientTest {
 
     @Test
     fun refreshesBeforeExpiryAndSendsAppId() = runTest {
-        // JWT hết hạn sau 30 giây (exp = 1030, now = 1000)
+        // The JWT expires in 30 seconds (exp = 1030, now = 1000)
         val jwt = "h." + java_b64("""{"exp":1030}""") + ".s"
         var sawAppId: String? = null; var bearer: String? = null
         val engine = MockEngine { req ->
@@ -124,28 +124,28 @@ class AuthedClientTest {
         assertEquals(200, client.raw("GET", "/x", auth = false).status)
         assertEquals(listOf("a.test", "b.test"), hosts)
         client.raw("GET", "/x", auth = false)
-        assertEquals("b.test", hosts.last()) // nhớ địa chỉ đang chạy được
+        assertEquals("b.test", hosts.last()) // remembers the working address
         assertEquals(3, hosts.size)
     }
 
     @Test
     fun refreshNowCanBeCalledFromAnywhereAndSharesOneExchange() = runTest {
         var refreshCalls = 0
-        // Máy chủ giả chỉ trả lời khi cả 5 lời gọi đã bắt đầu. Không giữ lại thì đôi khi lời gọi đầu xong trước khi lời gọi sau
-        // bắt đầu (MockEngine chạy trên luồng thật) và mỗi lời gọi lại đổi token một lần — đúng hành vi, nhưng không còn là "cùng lúc".
+        // The fake server answers only once all 5 calls have started. Without holding, the first call sometimes finished before the next
+        // one started (MockEngine runs on real threads) and every call exchanged the token once — correct, but no longer "concurrent".
         val release = CompletableDeferred<Unit>()
         val engine = MockEngine { release.await(); respond(tokensPair("n${++refreshCalls}", "r$refreshCalls"), HttpStatusCode.OK, JSON) }
         val tokens = MemoryTokenStore("old", "r0")
         val client = AuthedClient("https://x.test", tokens, PlainJsonContract(TEST_PLAIN), "app", engine, refreshMarginSeconds = 0)
         assertTrue(client.hasSession())
         val calls = (1..5).map { async { client.refreshNow() } }
-        testScheduler.runCurrent()                     // cả 5 đã đọc token cũ và đang chờ
+        testScheduler.runCurrent()                     // all 5 have read the old token and are waiting
         release.complete(Unit)
         val results = calls.awaitAll()
-        // lần gọi đầu đổi token; các lần sau thấy access đã khác nên dùng luôn
+        // the first call exchanges the token; the others see a new access token and use it
         assertTrue(results.all { it }); assertEquals("n1", tokens.access())
-        assertEquals(1, refreshCalls, "5 lời gọi cùng lúc chỉ đổi token một lần")
-        assertFalse(AuthedClient("https://x.test", MemoryTokenStore(), PlainJsonContract(TEST_PLAIN), "app", engine).refreshNow(), "không có phiên thì false")
+        assertEquals(1, refreshCalls, "5 concurrent calls exchange the token only once")
+        assertFalse(AuthedClient("https://x.test", MemoryTokenStore(), PlainJsonContract(TEST_PLAIN), "app", engine).refreshNow(), "no session → false")
     }
 
     @Test
@@ -176,7 +176,7 @@ class AuthedClientTest {
         }
         val tokens = MemoryTokenStore("access-1", "refresh-1")
         AuthedClient("https://x.test", tokens, PlainJsonContract(TEST_PLAIN), "app", engine, refreshMarginSeconds = 0).logout(all = true)
-        assertEquals("Bearer access-1", bearer, "server đặt logout sau middleware xác thực: thiếu Bearer là đăng xuất thất bại âm thầm")
+        assertEquals("Bearer access-1", bearer, "servers put logout behind auth middleware: without Bearer, logout silently fails")
         assertTrue(body.contains("\"refresh_token\":\"refresh-1\"") && body.contains("\"all\":true"), body)
         assertNull(tokens.access()); assertNull(tokens.refresh())
     }
@@ -197,10 +197,10 @@ class AuthedClientTest {
         val client = AuthedClient("https://x.test/app", MemoryTokenStore("secret", "r"), PlainJsonContract(TEST_PLAIN), "app", engine, refreshMarginSeconds = 0)
         client.getBytes("https://evil.test/a.png")
         client.download("https://evil.test/f.fit")
-        client.getBytes("https://x.test/app/avatars/1")   // thuộc máy chủ của mình: có token
-        client.getBytes("/avatars/2")                       // đường tương đối: có token
+        client.getBytes("https://x.test/app/avatars/1")   // on our server: token sent
+        client.getBytes("/avatars/2")                       // relative path: token sent
         assertEquals(listOf(null, null, "Bearer secret", "Bearer secret"), seen.map { it.second })
-        assertEquals("https://evil.test/a.png", seen[0].first, "URL tuyệt đối dùng nguyên, không nối vào địa chỉ máy chủ")
+        assertEquals("https://evil.test/a.png", seen[0].first, "absolute URLs are used as is, not appended to the server address")
         assertEquals("https://x.test/app/avatars/2", seen[3].first)
     }
 
@@ -219,7 +219,7 @@ class AuthedClientTest {
 
     @Test
     fun refreshMarginAndGetRetriesAreConfigurable() = runTest {
-        // exp = now + 30s; margin 10s → KHÔNG làm mới sớm; margin 120s → làm mới sớm.
+        // exp = now + 30s; margin 10s → NO early refresh; margin 120s → early refresh.
         val jwt = "h." + java_b64("""{"exp":1030}""") + ".s"
         suspend fun run(margin: Long): Int {
             var refreshes = 0
@@ -235,7 +235,7 @@ class AuthedClientTest {
         var calls = 0
         val failing = MockEngine { calls++; respond("{}", HttpStatusCode.InternalServerError, JSON) }
         AuthedClient(HttpTransport("https://x.test", "app", failing, getRetries = 0, backoffMs = 1), MemoryTokenStore("a", "r"), PlainJsonContract(TEST_PLAIN), refreshMarginSeconds = 0).raw("GET", "/api/a")
-        assertEquals(1, calls, "getRetries = 0 tắt thử lại")
+        assertEquals(1, calls, "getRetries = 0 turns retries off")
     }
 
     private val withReset = TEST_PLAIN.copy(passwordForgot = "/api/auth/password/forgot", passwordReset = "/api/auth/password/reset")
@@ -255,7 +255,7 @@ class AuthedClientTest {
         assertTrue(seen.all { it.second == null }, "no Bearer on password reset calls")
         assertEquals("""{"email":"a@b.test"}""", seen[0].third)
         assertEquals("""{"email":"a@b.test","code":"123456","password":"new-password-1"}""", seen[1].third)
-        assertEquals("a2", tokens.access()); assertEquals("r2", tokens.refresh())   // phản hồi có token: vào app ngay
+        assertEquals("a2", tokens.access()); assertEquals("r2", tokens.refresh())   // the response has tokens: straight into the app
     }
 
     @Test
@@ -266,10 +266,10 @@ class AuthedClientTest {
         val client = AuthedClient("https://x.test", tokens, PlainJsonContract(withReset), "app", engine, refreshMarginSeconds = 0)
         val wrong = client.resetPassword("a@b.test", "000000", "new-password-1")
         assertEquals(400, wrong.status); assertEquals("bad code", client.errorMessageOf(wrong))
-        assertEquals("old", tokens.access())             // mã sai: không đụng phiên
+        assertEquals("old", tokens.access())             // wrong code: the session is untouched
         ok = true
         assertEquals(204, client.resetPassword("a@b.test", "123456", "new-password-1").status)
-        assertNull(tokens.access()); assertNull(tokens.refresh())   // mật khẩu đã đổi: phiên cũ không còn giá trị
+        assertNull(tokens.access()); assertNull(tokens.refresh())   // password changed: the old session is worthless
     }
 
     @Test

@@ -20,7 +20,7 @@ class StorageTest {
 
     @Test fun valuesSurviveReopeningTheApp() {
         AppStorage("demo").prefs.put("lang", "vi")
-        assertEquals("vi", AppStorage("demo").prefs.get("lang"), "mở lại app vẫn còn")
+        assertEquals("vi", AppStorage("demo").prefs.get("lang"), "still there after reopening the app")
     }
 
     @Test fun appsDoNotSeeEachOthersData() {
@@ -41,14 +41,14 @@ class StorageTest {
         assertNull(s.getJson("cfg", Settings.serializer()))
         s.putJson("cfg", Settings.serializer(), Settings("en", 2))
         assertEquals(Settings("en", 2), s.getJson("cfg", Settings.serializer()))
-        s.put("cfg", "{hỏng"); assertNull(s.getJson("cfg", Settings.serializer()), "dữ liệu cũ hỏng không làm app đổ")
+        s.put("cfg", "{broken"); assertNull(s.getJson("cfg", Settings.serializer()), "corrupt old data does not crash the app")
     }
 
     @Test fun tokensPersistAndClear() {
         AppStorage("demo").tokens.save("acc", "ref")
         val again = AppStorage("demo").tokens
         assertEquals("acc", again.access()); assertEquals("ref", again.refresh())
-        again.save("acc2", null); assertEquals("ref", again.refresh(), "refresh null = giữ cũ")
+        again.save("acc2", null); assertEquals("ref", again.refresh(), "null refresh = keep the old one")
         again.clear(); assertNull(AppStorage("demo").tokens.access())
     }
 
@@ -59,7 +59,7 @@ class StorageTest {
         assertTrue(secretFile.exists())
         if (!System.getProperty("os.name").lowercase().contains("win"))
             assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(secretFile.toPath())))
-        assertNull(s.prefs.get("auth.access"), "token không lẫn vào prefs thường")
+        assertNull(s.prefs.get("auth.access"), "tokens do not leak into plain prefs")
     }
 
     @Test fun serverUrlIsNormalisedAndRemembered() {

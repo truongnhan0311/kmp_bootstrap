@@ -39,7 +39,7 @@ class LogUploaderTest {
         calls = 0
         val expired = MockEngine { calls++; respond("", HttpStatusCode.Forbidden) }
         assertEquals(LogUploadResult.Failed("upload_failed", "HTTP 403"), LogUploader(expired, backoffMs = 1).upload(bundle(), url))
-        assertEquals(1, calls, "URL hết hạn: thử lại vô ích")
+        assertEquals(1, calls, "expired URL: retrying is pointless")
         calls = 0
         val down = MockEngine { calls++; throw RuntimeException("connection reset") }
         assertEquals("upload_failed", (LogUploader(down, retries = 2, backoffMs = 1).upload(bundle(), url) as LogUploadResult.Failed).code)

@@ -1,18 +1,18 @@
 package kmp.bootstrap.appkit
 
-/** Phân loại lỗi để UI quyết định hiện gì mà không phải so mã HTTP khắp nơi. */
+/** Error categories so the UI can decide what to show without comparing HTTP codes everywhere. */
 enum class ErrorKind {
-    /** Chưa tới được máy chủ (mất mạng, DNS, SSL). */ Network,
-    /** Quá thời gian chờ. */ Timeout,
-    /** 401 — phiên không hợp lệ (đã thử làm mới mà vẫn hỏng). */ Unauthorized,
-    /** 403 — đăng nhập rồi nhưng không có quyền. */ Forbidden,
-    /** 404 — không có (thường là trạng thái bình thường, không phải sự cố). */ NotFound,
-    /** 409 — xung đột trạng thái. */ Conflict,
-    /** 400/422 — dữ liệu gửi lên bị từ chối. */ Invalid,
-    /** 429 — gọi quá nhiều. */ RateLimited,
-    /** 5xx — máy chủ lỗi. */ Server,
-    /** Máy chủ trả lời được nhưng không đọc được JSON như mong đợi. */ Parse,
-    /** Còn lại. */ Other;
+    /** Never reached the server (offline, DNS, SSL). */ Network,
+    /** Timed out. */ Timeout,
+    /** 401 — invalid session (a refresh was tried and still failed). */ Unauthorized,
+    /** 403 — signed in but not allowed. */ Forbidden,
+    /** 404 — not there (often a normal state, not an incident). */ NotFound,
+    /** 409 — state conflict. */ Conflict,
+    /** 400/422 — the submitted data was rejected. */ Invalid,
+    /** 429 — too many calls. */ RateLimited,
+    /** 5xx — server error. */ Server,
+    /** The server answered but the JSON could not be read as expected. */ Parse,
+    /** Everything else. */ Other;
 
     companion object {
         fun ofStatus(status: Int): ErrorKind = when (status) {
@@ -22,7 +22,7 @@ enum class ErrorKind {
     }
 }
 
-/** Lỗi mang mã HTTP (0 = chưa có phản hồi) và [kind]; `requestId` dùng để tra log trên máy chủ. */
+/** An error with the HTTP code (0 = no response) and a [kind]; `requestId` is for looking up the server logs. */
 class ApiError(
     val status: Int,
     override val message: String,
@@ -34,14 +34,14 @@ class ApiError(
     val isTimeout get() = kind == ErrorKind.Timeout
     val isUnauthorized get() = kind == ErrorKind.Unauthorized
     val isNotFound get() = kind == ErrorKind.NotFound
-    /** Đáng thử lại tự động (lỗi tạm): mạng, timeout, 429, 5xx. */
+    /** Worth retrying automatically (transient): network, timeout, 429, 5xx. */
     val isRetryable get() = kind == ErrorKind.Network || kind == ErrorKind.Timeout || kind == ErrorKind.RateLimited || kind == ErrorKind.Server
 }
 
 /**
- * Ghi MỘT dòng log cho lỗi sắp ném cho người gọi — một chỗ duy nhất nên mọi lỗi đều có dấu vết, kèm `requestId` để tra bên máy chủ.
- * Mức: lỗi do ta/máy chủ/mạng (Network, Timeout, Server, Parse) là Warn/Error; lỗi 4xx kỳ vọng (404, 422, 401…) chỉ là Info để không
- * làm rối log. Không ghi body (có thể chứa dữ liệu người dùng); lời nhắn của server đi qua [Redactor] như mọi dòng log.
+ * Writes ONE log line for an error about to be thrown to the caller — a single place, so every error leaves a trace, with `requestId` for the server side.
+ * Level: our/server/network faults (Network, Timeout, Server, Parse) are Warn/Error; expected 4xx (404, 422, 401…) are only Info so the log
+ * stays clean. The body is never logged (it may hold user data); server messages go through [Redactor] like every log line.
  */
 internal fun ApiError.logFailure(method: String, path: String): ApiError {
     val level = when (kind) {
@@ -54,7 +54,7 @@ internal fun ApiError.logFailure(method: String, path: String): ApiError {
     return this
 }
 
-/** Câu mặc định đọc được cho một loại lỗi, theo ngôn ngữ hiện tại — dùng khi server không kèm lời nhắn. */
+/** A readable default message for an error kind in the current language — used when the server sends no message. */
 fun ErrorKind.defaultMessage(): String = Language.text(
     when (this) {
         ErrorKind.Network -> Msg.NetworkUnreachable; ErrorKind.Timeout -> Msg.Timeout; ErrorKind.Unauthorized -> Msg.Unauthorized

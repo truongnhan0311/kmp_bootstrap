@@ -1,19 +1,19 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// appkit-core: thứ AI CŨNG CẦN, không dính mạng — ngôn ngữ, log xoay vòng, lưu trữ cục bộ, mã hoá, cache TTL, JWT.
+// appkit-core: what EVERY app needs, no networking — languages, rotating logs, local storage, crypto, TTL cache, JWT.
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.kotlinSerialization)
 }
 
-// -PdesktopOnly=true: chỉ dựng JVM (CI, sandbox không có Android SDK/Xcode). Mặc định dựng Android + iOS + desktop.
+// -PdesktopOnly=true: build the JVM target only (CI, sandboxes without Android SDK/Xcode). By default builds Android + iOS + desktop.
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
-group = "kmp.bootstrap"   // để includeBuild thay được `kmp.bootstrap:appkit-core` bằng module này
-version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // bản phát hành: -PkitVersion (tools/publish, .github/workflows/release.yml)
+group = "kmp.bootstrap"   // lets includeBuild substitute `kmp.bootstrap:appkit-core` with this module
+version = providers.gradleProperty("kitVersion").getOrElse("0.1.0")   // releases: -PkitVersion (tools/publish, .github/workflows/release.yml)
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 if (desktopOnly) {
-    // Môi trường chỉ có Maven Central: bỏ hai thư viện androidx mà metadata Compose còn trỏ tới nhưng bản desktop không dùng.
+    // Maven Central only: drop two androidx libraries that Compose metadata still points to but the desktop build does not use.
     configurations.configureEach {
         exclude(group = "androidx.annotation")
         exclude(group = "androidx.lifecycle")
@@ -40,12 +40,12 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.okio.fakefilesystem)
         }
-        // Nhà cung cấp mã hoá theo nền tảng (không dùng provider-optimal: nó chỉ có từ 0.5.0, build bằng Kotlin 2.2).
+        // Per-platform crypto providers (not provider-optimal: it only exists from 0.5.0, built with Kotlin 2.2).
         val desktopMain by getting { dependencies { implementation(libs.cryptography.jdk) } }
         val desktopTest by getting { dependencies { implementation(libs.zxing.core) } }
         if (!desktopOnly) {
             val androidMain by getting { dependencies { implementation(libs.androidx.security.crypto); implementation(libs.cryptography.jdk) } }
-            // Source set THEO TỪNG TARGET (không dùng `iosMain by getting`: nó được tạo lười, xem ghi chú ở appkit-network/build.gradle.kts).
+            // PER-TARGET source sets (not `iosMain by getting`: it is created lazily, see the note in appkit-network/build.gradle.kts).
             listOf("iosX64Main", "iosArm64Main", "iosSimulatorArm64Main").forEach { name ->
                 getByName(name).dependencies { implementation(libs.cryptography.apple) }
             }

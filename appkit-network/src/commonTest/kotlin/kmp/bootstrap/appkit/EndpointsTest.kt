@@ -10,7 +10,7 @@ class EndpointsTest {
     @Test fun presetsBuildEveryPathFromOnePrefix() {
         val v2 = Endpoints.taper("/api/v2")
         assertEquals("/api/v2/auth/login", v2.login); assertEquals("/api/v2/auth/refresh", v2.refresh); assertEquals("/api/v2/me/devices", v2.devices)
-        assertEquals("/api/v3/auth/login", Endpoints.taper("/api/v3").login, "đổi phiên bản API ở một chỗ")
+        assertEquals("/api/v3/auth/login", Endpoints.taper("/api/v3").login, "API version changed in one place")
         val flat = Endpoints.flat()
         assertEquals("/api/refresh", flat.refresh); assertEquals("/push", flat.devices)
         assertEquals("/v9/login", Endpoints.flat("/v9").login)
@@ -23,8 +23,8 @@ class EndpointsTest {
 
     @Test fun authPathsAreMatchedExactlyNotGuessedFromTheName() {
         val c = PlainJsonContract(Endpoints.taper())
-        assertTrue(c.isAuthPath("/api/v2/auth/login")); assertTrue(c.isAuthPath("/api/v2/auth/refresh")); assertFalse(c.isAuthPath("/api/v2/auth/logout?all=1"), "đăng xuất cần Bearer (server bắt xác thực để thu hồi phiên)")
-        assertFalse(c.isAuthPath("/api/v2/activities/login-history"), "đường thường có chữ login không bị coi là đường đăng nhập")
+        assertTrue(c.isAuthPath("/api/v2/auth/login")); assertTrue(c.isAuthPath("/api/v2/auth/refresh")); assertFalse(c.isAuthPath("/api/v2/auth/logout?all=1"), "logout needs Bearer (servers require auth to revoke the session)")
+        assertFalse(c.isAuthPath("/api/v2/activities/login-history"), "ordinary paths containing login are not sign-in paths")
         assertFalse(c.isAuthPath("/api/v2/me/refresh-rate"))
     }
 

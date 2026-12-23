@@ -3,18 +3,18 @@ package kmp.bootstrap.appkit
 import kotlin.math.abs
 
 /*
- * Sinh mã QR thuần Kotlin (ISO/IEC 18004, Model 2), chạy giống nhau trên Android, iOS, desktop:
+ * Pure-Kotlin QR code generator (ISO/IEC 18004, Model 2), identical on Android, iOS and desktop:
  *
- *     val qr = QrCode.encode("https://app.example.com/i/7FhQ2kLm")      // chọn phiên bản nhỏ nhất vừa, nâng mức sửa lỗi nếu còn chỗ
- *     qr.size; qr[x, y]                                                   // ma trận ô (true = đen), chưa có viền trắng
- *     val svg = qr.toSvg()                                                // hoặc vẽ bằng QrImage của appkit-ui
+ *     val qr = QrCode.encode("https://app.example.com/i/7FhQ2kLm")      // smallest version that fits, error correction raised if room is left
+ *     qr.size; qr[x, y]                                                   // module matrix (true = dark), no quiet zone
+ *     val svg = qr.toSvg()                                                // or draw it with appkit-ui QrImage
  *
- * Chế độ byte (UTF-8), 4 mức sửa lỗi, phiên bản 1–40, tự chọn mặt nạ theo điểm phạt của chuẩn.
- * Cách tổ chức thuật toán theo "QR Code generator library" của Project Nayuki (MIT License,
+ * Byte mode (UTF-8), 4 error-correction levels, versions 1–40, mask chosen by the standard's penalty score.
+ * The algorithm is organized after Project Nayuki's "QR Code generator library" (MIT License,
  * Copyright (c) Project Nayuki, https://www.nayuki.io/page/qr-code-generator-library).
  */
 
-/** Mức sửa lỗi: khôi phục được khoảng 7% / 15% / 25% / 30% mã bị bẩn hay che. */
+/** Error-correction level: recovers about 7% / 15% / 25% / 30% of a dirty or covered code. */
 enum class QrEcc(internal val formatBits: Int) { Low(1), Medium(0), Quartile(3), High(2) }
 
 class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords: ByteArray, forcedMask: Int?) {
@@ -22,7 +22,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
     private val modules = Array(size) { BooleanArray(size) }
     private val isFunction = Array(size) { BooleanArray(size) }
 
-    /** Mặt nạ đã dùng (0–7). */
+    /** The mask used (0–7). */
     val mask: Int
 
     init {
@@ -33,10 +33,10 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
         drawFormatBits(mask)
     }
 
-    /** Ô (x, y) có đen không. Ngoài ma trận → `false` (viền trắng). */
+    /** Whether module (x, y) is dark. Outside the matrix → `false` (quiet zone). */
     operator fun get(x: Int, y: Int): Boolean = x in 0 until size && y in 0 until size && modules[y][x]
 
-    /** SVG vuông, mỗi ô một đơn vị, [border] ô trắng quanh mã (chuẩn yêu cầu ít nhất 4). */
+    /** Square SVG, one unit per module, with [border] light modules around the code (the standard requires at least 4). */
     fun toSvg(border: Int = 4, dark: String = "#000000", light: String = "#FFFFFF"): String {
         require(border >= 0) { "border must be >= 0" }
         val n = size + border * 2
@@ -47,7 +47,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
             """<rect width="100%" height="100%" fill="$light"/><path d="$path" fill="$dark"/></svg>"""
     }
 
-    // ---------------------------------------------------------------- vẽ phần cố định
+    // ---------------------------------------------------------------- function patterns
 
     private fun drawFunctionPatterns() {
         for (i in 0 until size) { setFunction(6, i, i % 2 == 0); setFunction(i, 6, i % 2 == 0) }
@@ -58,7 +58,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
             if ((i == 0 && j == 0) || (i == 0 && j == last) || (i == last && j == 0)) continue
             drawAlignment(align[i], align[j])
         }
-        drawFormatBits(0)   // giữ chỗ; vẽ lại khi có mặt nạ
+        drawFormatBits(0)   // placeholder; redrawn once the mask is known
         drawVersion()
     }
 
@@ -84,7 +84,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
         for (i in 9 until 15) setFunction(14 - i, 8, bit(bits, i))
         for (i in 0 until 8) setFunction(size - 1 - i, 8, bit(bits, i))
         for (i in 8 until 15) setFunction(8, size - 15 + i, bit(bits, i))
-        setFunction(8, size - 8, true)   // ô luôn đen
+        setFunction(8, size - 8, true)   // always-dark module
     }
 
     private fun drawVersion() {
@@ -100,7 +100,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
 
     private fun setFunction(x: Int, y: Int, dark: Boolean) { modules[y][x] = dark; isFunction[y][x] = true }
 
-    // ---------------------------------------------------------------- dữ liệu
+    // ---------------------------------------------------------------- data
 
     private fun addEccAndInterleave(data: ByteArray): ByteArray {
         val numBlocks = BLOCKS[ecc.ordinal][version]
@@ -121,7 +121,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
         }
         val out = ByteArray(raw); var o = 0
         for (i in 0 until shortLen + 1) for (j in blocks.indices) {
-            if (i != shortLen - eccLen || j >= numShort) out[o++] = blocks[j][i]   // khối ngắn: bỏ ô đệm
+            if (i != shortLen - eccLen || j >= numShort) out[o++] = blocks[j][i]   // short blocks: skip the padding slot
         }
         return out
     }
@@ -157,7 +157,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
         }
     }
 
-    /** Điểm phạt theo chuẩn (mục 7.8.3): dải cùng màu, khối 2×2, mẫu giống ô định vị, tỉ lệ đen/trắng. */
+    /** Penalty score per the standard (section 7.8.3): same-color runs, 2×2 blocks, finder-like patterns, dark/light balance. */
     private fun penalty(): Int {
         var result = 0
         for (horizontal in listOf(true, false)) {
@@ -167,7 +167,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
                 for (b in 0 until size) {
                     if (line[b] == runColor) { run++; if (run == 5) result += 3 else if (run > 5) result++ } else { runColor = line[b]; run = 1 }
                 }
-                // 1:1:3:1:1 có 4 ô trắng một bên (ngoài mép tính là trắng)
+                // 1:1:3:1:1 with 4 light modules on one side (outside the edge counts as light)
                 for (b in -4 until size) {
                     fun at(i: Int) = i in 0 until size && line[i]
                     val core = at(b) && !at(b + 1) && at(b + 2) && at(b + 3) && at(b + 4) && !at(b + 5) && at(b + 6)
@@ -193,13 +193,13 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
         const val MIN_VERSION = 1
         const val MAX_VERSION = 40
 
-        /** Mã hoá chuỗi (UTF-8). [boostEcc]: nếu phiên bản đã chọn còn chỗ thì nâng mức sửa lỗi lên, không làm mã to hơn. */
+        /** Encodes a string (UTF-8). [boostEcc]: if the chosen version has room, raise the error-correction level without making the code bigger. */
         fun encode(text: String, ecc: QrEcc = QrEcc.Medium, boostEcc: Boolean = true): QrCode =
             encodeBytes(text.encodeToByteArray(), ecc, boostEcc)
 
         /**
-         * Mã hoá byte tuỳ ý. Dữ liệu quá lớn cho phiên bản 40 → [IllegalArgumentException]
-         * (giới hạn: 2953 byte ở mức Low, 2331 Medium, 1663 Quartile, 1273 High).
+         * Encodes arbitrary bytes. Data too large for version 40 → [IllegalArgumentException]
+         * (limits: 2953 bytes at Low, 2331 Medium, 1663 Quartile, 1273 High).
          */
         fun encodeBytes(data: ByteArray, ecc: QrEcc = QrEcc.Medium, boostEcc: Boolean = true, minVersion: Int = 1, mask: Int? = null): QrCode {
             require(minVersion in MIN_VERSION..MAX_VERSION) { "minVersion must be 1..40" }
@@ -210,7 +210,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
             if (boostEcc) for (e in listOf(QrEcc.Medium, QrEcc.Quartile, QrEcc.High)) {
                 if (e.ordinal > level.ordinal && bitsNeeded(data.size, version) <= dataCodewords(version, e) * 8) level = e
             }
-            // Chuỗi bit: chế độ byte 0100, độ dài, dữ liệu, kết thúc, đệm.
+            // Bit string: byte mode 0100, length, data, terminator, padding.
             val capacityBits = dataCodewords(version, level) * 8
             val bits = BitBuffer()
             bits.append(0b0100, 4)
@@ -223,7 +223,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
             return QrCode(version, level, bits.toBytes(), mask)
         }
 
-        /** Số byte tối đa ở chế độ byte cho [version] và [ecc]. */
+        /** Maximum bytes in byte mode for [version] and [ecc]. */
         fun byteCapacity(version: Int, ecc: QrEcc): Int = (dataCodewords(version, ecc) * 8 - 4 - countBits(version)) / 8
 
         private fun countBits(version: Int) = if (version <= 9) 8 else 16
@@ -257,7 +257,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
 
         private fun bit(x: Int, i: Int) = (x ushr i) and 1 != 0
 
-        // Reed–Solomon trên GF(2^8) với đa thức 0x11D.
+        // Reed–Solomon over GF(2^8) with the polynomial 0x11D.
         private fun rsDivisor(degree: Int): IntArray {
             val result = IntArray(degree); result[degree - 1] = 1
             var root = 1
@@ -291,7 +291,7 @@ class QrCode private constructor(val version: Int, val ecc: QrEcc, dataCodewords
             return z
         }
 
-        // Bảng của chuẩn (bảng 9), chỉ số [mức][phiên bản]; cột 0 không dùng.
+        // The standard's table (table 9), indexed [level][version]; column 0 unused.
         private val ECC_PER_BLOCK = arrayOf(
             intArrayOf(-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30),
             intArrayOf(-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28),

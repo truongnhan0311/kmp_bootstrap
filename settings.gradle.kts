@@ -1,4 +1,4 @@
-// -PdesktopOnly=true: chỉ dựng bản JVM để test ở máy không với tới Google Maven (CI, sandbox). Mặc định dựng cả Android + iOS.
+// -PdesktopOnly=true: build only the JVM target, for machines that cannot reach Google Maven (CI, sandboxes). By default Android + iOS too.
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
 
 pluginManagement {

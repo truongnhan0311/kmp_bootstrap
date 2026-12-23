@@ -1,17 +1,17 @@
 package kmp.bootstrap.appkit
 
 /*
- * Nén gzip thuần Kotlin (RFC 1951 DEFLATE + RFC 1952 gzip), chạy giống nhau trên Android, iOS, desktop — không cần zlib của nền tảng.
+ * Pure-Kotlin gzip (RFC 1951 DEFLATE + RFC 1952 gzip), identical on Android, iOS and desktop — no platform zlib needed.
  *
- *     val gz = Gzip.compress(text.encodeToByteArray())     // mở được bằng gunzip, GZIPInputStream, máy chủ bất kỳ
+ *     val gz = Gzip.compress(text.encodeToByteArray())     // opens with gunzip, GZIPInputStream, any server
  *
- * Dùng LZ77 (cửa sổ 32 KiB, bảng băm 3 byte) + mã Huffman CỐ ĐỊNH của chuẩn: đơn giản, không cần bảng động, nén văn bản log
- * khoảng 3–6 lần (kém zlib -6 một chút). Chỉ có NÉN; giải nén để dành cho thư viện của máy chủ.
+ * Uses LZ77 (32 KiB window, 3-byte hash table) + the standard FIXED Huffman codes: simple, no dynamic tables, compresses log text
+ * about 3–6× (a bit worse than zlib -6). Compression only; decompression is left to the server's library.
  */
 object Gzip {
     fun compress(data: ByteArray): ByteArray {
         val out = BitWriter(data.size / 2 + 64)
-        // Đầu gzip: 1f 8b, CM=8 (deflate), FLG=0, MTIME=0, XFL=0, OS=255 (không rõ).
+        // gzip header: 1f 8b, CM=8 (deflate), FLG=0, MTIME=0, XFL=0, OS=255 (unknown).
         intArrayOf(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff).forEach { out.byte(it) }
         deflateFixed(data, out)
         out.alignToByte()
@@ -21,7 +21,7 @@ object Gzip {
         return out.toByteArray()
     }
 
-    /** CRC-32 (IEEE 802.3), như của gzip/zip. */
+    /** CRC-32 (IEEE 802.3), as in gzip/zip. */
     fun crc32(data: ByteArray): Int {
         var c = -1
         for (b in data) c = CRC_TABLE[(c xor b.toInt()) and 0xff] xor (c ushr 8)
@@ -35,8 +35,8 @@ object Gzip {
     private const val HASH_BITS = 15
 
     private fun deflateFixed(data: ByteArray, out: BitWriter) {
-        out.bits(1, 1)          // BFINAL: khối cuối (một khối cho cả dữ liệu)
-        out.bits(1, 2)          // BTYPE = 01: Huffman cố định
+        out.bits(1, 1)          // BFINAL: last block (one block for all data)
+        out.bits(1, 2)          // BTYPE = 01: fixed Huffman
         val head = IntArray(1 shl HASH_BITS) { -1 }
         val prev = IntArray(WINDOW)
         fun hash(i: Int) = (((data[i].toInt() and 0xff) shl 10) xor ((data[i + 1].toInt() and 0xff) shl 5) xor (data[i + 2].toInt() and 0xff)) and ((1 shl HASH_BITS) - 1)
@@ -54,7 +54,7 @@ object Gzip {
                     while (l < limit && data[cand + l] == data[i + l]) l++
                     if (l > bestLen) { bestLen = l; bestDist = i - cand; if (l == limit) break }
                     val p = prev[cand and (WINDOW - 1)]
-                    if (p >= cand) break   // ô đã bị ghi đè bởi vị trí mới hơn: hết chuỗi hợp lệ
+                    if (p >= cand) break   // slot overwritten by a newer position: no more valid chain
                     cand = p
                 }
             }
@@ -67,10 +67,10 @@ object Gzip {
                 insert(i); i++
             }
         }
-        writeLiteral(out, 256)  // hết khối
+        writeLiteral(out, 256)  // end of block
     }
 
-    /** Mã Huffman cố định (RFC 1951 mục 3.2.6) ghi từ bit cao nhất của mã. */
+    /** Fixed Huffman codes (RFC 1951 section 3.2.6) written from the most significant bit of the code. */
     private fun writeLiteral(out: BitWriter, v: Int) = when {
         v <= 143 -> out.code(0x30 + v, 8)
         v <= 255 -> out.code(0x190 + v - 144, 9)
@@ -103,7 +103,7 @@ object Gzip {
         c
     }
 
-    /** Ghi bit theo thứ tự của DEFLATE: bit thấp trước trong mỗi byte. */
+    /** Writes bits in DEFLATE order: low bit first within each byte. */
     private class BitWriter(capacity: Int) {
         private var buf = ByteArray(maxOf(capacity, 64)); private var size = 0
         private var acc = 0; private var n = 0
@@ -112,7 +112,7 @@ object Gzip {
             acc = acc or (value shl n); n += count
             while (n >= 8) { put(acc and 0xff); acc = acc ushr 8; n -= 8 }
         }
-        /** Mã Huffman: đảo thứ tự bit vì DEFLATE ghi mã từ bit cao nhất. */
+        /** Huffman codes: bit order reversed because DEFLATE writes codes from the most significant bit. */
         fun code(value: Int, len: Int) { var r = 0; for (i in 0 until len) r = (r shl 1) or ((value ushr i) and 1); bits(r, len) }
         fun alignToByte() { if (n > 0) { put(acc and 0xff); acc = 0; n = 0 } }
         fun byte(b: Int) { alignToByte(); put(b) }
