@@ -6,7 +6,7 @@ A shared toolkit for Kotlin Multiplatform apps (Android + iOS, plus a JVM deskto
 
 Each piece is a separate module. An app declares only the modules it uses; nothing else is pulled in.
 
-> **Start a new app:** `node tools/new-app.mjs --name my-app --id com.acme.myapp --out ../my-app --modules network,push,platform,ui`. See [docs/new-app.md](docs/new-app.md).
+> **Start a new app:** `node tools/new-app.mjs --name my-app --id com.acme.myapp --out ../my-app --modules network,push,platform,ui` (add `hig` for the Apple design on iOS). See [docs/new-app.md](docs/new-app.md).
 
 ## Modules
 

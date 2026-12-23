@@ -11,7 +11,7 @@ node tools/new-app.mjs --name my-app --id com.acme.myapp --out ../my-app --modul
 | `--name` | project name, lowercase + dashes (`my-app`) |
 | `--id` | package/bundle id (`com.acme.myapp`) |
 | `--out` | target folder (must not contain a project) |
-| `--modules` | comma-separated modules: `network`, `push`, `reminder`, `platform`, `ui` (default `network,ui`; `push` brings `network`) |
+| `--modules` | comma-separated modules: `network`, `push`, `reminder`, `platform`, `iot`, `mqtt`, `webrtc`, `ui`, `hig` (default `network,ui`; `push` brings `network`, `hig` brings `ui` and wraps the app in `AdaptiveTheme`) |
 | `--css` | the web CSS to generate colors from (plus `--light`/`--dark` if the selectors differ from shadcn's default) |
 | `--bootstrap` | path to kmp_bootstrap (default: the folder holding the script) |
 

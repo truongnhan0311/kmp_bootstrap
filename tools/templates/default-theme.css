@@ -1,4 +1,4 @@
-/* Màu mặc định cho app mới (trung tính, accent xanh ngọc). Đổi ở đây hoặc trỏ --css tới CSS của web rồi sinh lại AppColors.kt. */
+/* Default colors for new apps (neutral, teal accent). Change them here, or point --css at the web CSS and regenerate AppColors.kt. */
 :root {
   --background: #f7f8f8; --foreground: #101617;
   --card: #ffffff; --card-foreground: #101617; --popover: #ffffff; --popover-foreground: #101617;

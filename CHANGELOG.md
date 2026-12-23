@@ -2,6 +2,11 @@
 
 Versions follow `0.x`: the API may still change, and every breaking change is listed here.
 
+## Unreleased
+- **The whole repo is in English**: source comments, KDoc, test messages, sample content (gallery, starter app), tools and their output. Only real localized data stays (the vi/zh/es `Msg` tables, test inputs for accent folding and UTF-8).
+- `tools/new-app.mjs`: new `hig` module option (brings `ui`, wraps the app in `AdaptiveTheme` with an `AdaptiveButton`); **fix:** a project generated with `ui` but without `network` did not compile (`AppKit` lives in appkit-network) — it now opens its own `AppStorage`. Generated files are in English. Tests cover both.
+- `appkit-platform`/`appkit-reminder` build files had a header copied from appkit-push; fixed.
+
 ## 0.3.1 (2026-12-21): appkit-hig in the binary release
 - The release workflow now publishes every module listed in `settings.gradle.kts` (except `appkit-reminder`) and fails if one is missing from `kit-repo.zip`. **0.3.0 shipped without `appkit-hig`**: use 0.3.1 for the binary; source builds (`includeBuild`) were not affected.
 

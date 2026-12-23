@@ -17,7 +17,7 @@ format errors…). **Only user-facing text** goes through `Language`; log lines 
 <!-- snippet: core-language -->
 ```kotlin
 Language.current = "vi"                              // set by the app; without it the system language is used, else "en"
-val vi = Language.text(Msg.NetworkUnreachable)       // "Không kết nối được máy chủ. …"
+val vi = Language.text(Msg.NetworkUnreachable)       // the Vietnamese text: "Không kết nối được máy chủ. …"
 Language.register("fr", mapOf(Msg.Timeout to "Délai dépassé"))   // add a language / override one message
 Language.current = "fr"
 val fr = Language.text(Msg.Timeout)                  // "Délai dépassé"

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 const run = (...a) => spawnSync('node', ['tools/new-app.mjs', ...a], { encoding: 'utf8' })
 
-test('sinh đủ tệp, nối kmp_bootstrap, package đúng', () => {
+test('generates every file, wires kmp_bootstrap, right package', () => {
   const out = join(mkdtempSync(join(tmpdir(), 'app-')), 'my-app')
   const r = run('--name', 'my-app', '--id', 'com.acme.myapp', '--out', out, '--modules', 'network,push,platform,ui')
   assert.equal(r.status, 0, r.stderr)
@@ -21,19 +21,36 @@ test('sinh đủ tệp, nối kmp_bootstrap, package đúng', () => {
   assert.match(readFileSync(join(out, 'androidApp/src/main/kotlin/com/acme/myapp/MainActivity.kt'), 'utf8'), /AppKitPlatform\.attach\(this\)/)
 })
 
-test('chỉ network: không có ui/Compose theme, không có AppColors', () => {
+test('network only: no ui/Compose theme, no AppColors', () => {
   const out = join(mkdtempSync(join(tmpdir(), 'app-')), 'min')
   assert.equal(run('--name', 'min', '--id', 'com.acme.min', '--out', out, '--modules', 'network').status, 0)
   assert.ok(!existsSync(join(out, 'composeApp/src/commonMain/kotlin/com/acme/min/AppColors.kt')))
   assert.ok(!readFileSync(join(out, 'composeApp/build.gradle.kts'), 'utf8').includes('appkit-ui'))
 })
 
-test('push tự kéo network; tên/id/module sai bị từ chối; không ghi đè dự án có sẵn', () => {
+test('push brings network; bad name/id/module refused; never overwrites an existing project', () => {
   const dir = mkdtempSync(join(tmpdir(), 'app-')), out = join(dir, 'a')
   assert.equal(run('--name', 'a', '--id', 'com.acme.a', '--out', out, '--modules', 'push').status, 0)
   assert.ok(readFileSync(join(out, 'composeApp/build.gradle.kts'), 'utf8').includes('appkit-network'))
-  assert.notEqual(run('--name', 'a', '--id', 'com.acme.a', '--out', out).status, 0, 'đã có dự án')
+  assert.notEqual(run('--name', 'a', '--id', 'com.acme.a', '--out', out).status, 0, 'project already exists')
   assert.match(run('--name', 'Bad Name', '--id', 'com.acme.a', '--out', join(dir, 'b')).stderr, /--name/)
   assert.match(run('--name', 'ok', '--id', 'nodots', '--out', join(dir, 'c')).stderr, /--id/)
-  assert.match(run('--name', 'ok', '--id', 'com.acme.ok', '--out', join(dir, 'd'), '--modules', 'network,bogus').stderr, /Module lạ/)
+  assert.match(run('--name', 'ok', '--id', 'com.acme.ok', '--out', join(dir, 'd'), '--modules', 'network,bogus').stderr, /Unknown module/)
+})
+
+test('ui without network: App.kt opens its own AppStorage (AppKit lives in appkit-network)', () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'app-')), 'uionly')
+  assert.equal(run('--name', 'uionly', '--id', 'com.acme.uionly', '--out', out, '--modules', 'ui').status, 0)
+  const app = readFileSync(join(out, 'composeApp/src/commonMain/kotlin/com/acme/uionly/App.kt'), 'utf8')
+  assert.ok(app.includes('AppStorage("uionly").prefs'), app)
+  assert.ok(!app.includes('AppKit.'), 'AppKit is not available without appkit-network')
+})
+
+test('hig brings ui and uses AdaptiveTheme with an AdaptiveButton', () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'app-')), 'glass')
+  assert.equal(run('--name', 'glass', '--id', 'com.acme.glass', '--out', out, '--modules', 'network,hig').status, 0)
+  const build = readFileSync(join(out, 'composeApp/build.gradle.kts'), 'utf8')
+  for (const m of ['core', 'network', 'ui', 'hig']) assert.ok(build.includes(`kmp.bootstrap:appkit-${m}"`), m)
+  const app = readFileSync(join(out, 'composeApp/src/commonMain/kotlin/com/acme/glass/App.kt'), 'utf8')
+  assert.match(app, /AdaptiveTheme\(/); assert.match(app, /AdaptiveButton\(/); assert.match(app, /import kmp\.bootstrap\.appkit\.hig\.\*/)
 })
