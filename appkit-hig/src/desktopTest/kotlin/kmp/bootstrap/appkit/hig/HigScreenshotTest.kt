@@ -18,7 +18,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/** Dựng ví dụ HIG ra PNG tại `appkit-hig/build/screenshots/` — bằng chứng nhìn được (Skia desktop, không phải iOS thật). */
+/** Renders the HIG examples to PNG in `appkit-hig/build/screenshots/` — visible proof (desktop Skia, not a real iOS device). */
 @OptIn(ExperimentalComposeUiApi::class)
 class HigScreenshotTest {
     private fun shoot(name: String, scrollPx: Float = 0f, content: @Composable () -> Unit): Image {
@@ -26,14 +26,14 @@ class HigScreenshotTest {
         try {
             repeat(3) { scene.render(it * 16_000_000L) }
             if (scrollPx != 0f) {
-                // cuộn bằng bánh xe chuột (desktop): mỗi "dòng" ~ vài chục px
+                // scroll with the mouse wheel (desktop): each "line" is a few dozen px
                 repeat(10) { scene.sendPointerEvent(PointerEventType.Scroll, Offset(390f, 800f), scrollDelta = Offset(0f, scrollPx / 10)) }
             }
             repeat(30) { scene.render(64_000_000L + it * 16_000_000L) }
             val img = scene.render(600_000_000L)
             val png = img.encodeToData(EncodedImageFormat.PNG)!!.bytes
             File("build/screenshots").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
-            assertTrue(png.size > 5_000, "ảnh không được trống")
+            assertTrue(png.size > 5_000, "the image must not be empty")
             return img
         } finally { scene.close() }
     }
@@ -41,15 +41,15 @@ class HigScreenshotTest {
     @Test fun settingsLight() { shoot("hig-settings-light") { HigTheme(ThemeMode.Light) { SettingsScreen() } } }
     @Test fun settingsDark() { shoot("hig-settings-dark") { HigTheme(ThemeMode.Dark) { SettingsScreen() } } }
 
-    /** Cuộn để dải màu nằm dưới thanh tab kính → kính phải làm mờ màu bên dưới. */
+    /** Scroll so the color strip sits under the glass tab bar → the glass must blur the color beneath. */
     @Test fun glassOverScrolledContent() { shoot("hig-settings-scrolled", scrollPx = 9f) { HigTheme(ThemeMode.Light) { SettingsScreen() } } }
 
     @Test fun glassPanel() {
         val img = shoot("hig-glass") { HigTheme(ThemeMode.Light) { GlassOverPhoto() } }
-        // Tâm tấm kính phải sáng hơn nền gradient phía sau (có phủ trắng 38% + ánh) nhưng KHÔNG trắng đục.
+        // The glass panel center must be brighter than the gradient behind (38% white tint + sheen) but NOT opaque white.
         val px = org.jetbrains.skia.Bitmap.makeFromImage(img).getColor(390, 1000)
         val r = (px shr 16) and 0xFF; val g = (px shr 8) and 0xFF; val b = px and 0xFF
-        assertTrue(r + g + b in 300..740, "kính phải trong mờ, không đục: rgb=$r,$g,$b")
+        assertTrue(r + g + b in 300..740, "glass must be translucent, not opaque: rgb=$r,$g,$b")
     }
 
     @Test fun alertDialog() { shoot("hig-alert") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize()) { SettingsScreen(); DeleteConfirm(true, {}, {}) } } } }

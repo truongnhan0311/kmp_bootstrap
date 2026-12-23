@@ -48,23 +48,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 
 /*
- * Liquid Glass cho Compose 1.8 (không cần thư viện backdrop):
- *   1. `Modifier.higBackdropSource(b)` ghi nội dung phía sau (danh sách, ảnh…) vào một GraphicsLayer mỗi lần nó vẽ.
- *   2. Mỗi mảnh kính vẽ lại đúng vùng của layer đó nằm dưới nó: phóng nhẹ (khúc xạ), tăng bão hoà, làm mờ (BlurEffect),
- *      phủ màu kính, ánh bóng dọc, viền sáng 0.5dp, bóng đổ mềm.
- *   3. Màu chữ/icon trên kính đổi đen/trắng theo độ sáng trung bình của nền (lấy mẫu 5×5, 300ms một lần).
+ * Liquid Glass for Compose 1.8 (no backdrop library):
+ *   1. `Modifier.higBackdropSource(b)` records the content behind (lists, images…) into a GraphicsLayer every time it draws.
+ *   2. Each glass piece redraws exactly the part of that layer beneath it: slight magnification (lensing), saturation, blur (BlurEffect),
+ *      a glass tint, a vertical sheen, a 0.5dp bright rim, a soft shadow.
+ *   3. Text/icon color on glass switches black/white with the backdrop's average brightness (a 5×5 sample, only when the backdrop changes).
  *
- * Giới hạn (nói thẳng): không có khúc xạ theo pháp tuyến cạnh như iOS 26 thật (cần RuntimeShader). Blur trên Android cần API 31+;
- * dưới đó và khi `reduceTransparency` thì kính là nền gần đục. Nguồn và kính phải là anh em (kính KHÔNG nằm trong nguồn) —
- * kính lỡ nằm trong nguồn chỉ vẽ màu phủ, không đệ quy.
+ * Limits (plainly): no edge-normal refraction like real iOS 26 (needs RuntimeShader). Blur on Android needs API 31+;
+ * below that, and with `reduceTransparency`, glass is a nearly opaque panel. Source and glass must be siblings (glass NOT inside the source) —
+ * glass placed inside the source only draws its tint, no recursion.
  */
 
-/** Nơi giữ ảnh của nội dung phía sau kính. Tạo bằng [rememberHigBackdrop]. */
+/** Holds the picture of the content behind glass. Create with [rememberHigBackdrop]. */
 @Stable
 class HigBackdrop internal constructor(internal val layer: GraphicsLayer) {
     internal var sourceOffset by mutableStateOf(Offset.Zero)
     internal var sourceSize by mutableStateOf(IntSize.Zero)
-    /** Tăng mỗi lần nguồn vẽ lại → kính đọc giá trị này trong pha vẽ nên vẽ lại theo. */
+    /** Bumped on every source redraw → glass reads it while drawing, so it redraws too. */
     internal var version by mutableIntStateOf(0)
     internal var recording = false
 }
@@ -75,10 +75,10 @@ fun rememberHigBackdrop(): HigBackdrop {
     return remember(layer) { HigBackdrop(layer) }
 }
 
-/** Backdrop mặc định cho kính bên dưới (HigScaffold cung cấp). `null` = kính không có gì để làm mờ → dùng nền gần đục. */
+/** The default backdrop for glass below (provided by HigScaffold). `null` = nothing to blur → a nearly opaque panel. */
 val LocalHigBackdrop = staticCompositionLocalOf<HigBackdrop?> { null }
 
-/** Đánh dấu nội dung làm nền cho kính. Bên trong nguồn, LocalHigBackdrop bị gỡ để kính lồng không tự soi chính nó. */
+/** Marks content as the glass backdrop. Inside the source LocalHigBackdrop is removed so nested glass does not reflect itself. */
 fun Modifier.higBackdropSource(backdrop: HigBackdrop): Modifier = this
     .onGloballyPositioned { backdrop.sourceOffset = it.positionInRoot(); backdrop.sourceSize = it.size }
     .drawWithContent {
@@ -90,17 +90,17 @@ fun Modifier.higBackdropSource(backdrop: HigBackdrop): Modifier = this
         backdrop.version++
     }
 
-/** Thông số kính — mặc định lấy từ Compose-HIG (CupertinoGlassDefaults). */
+/** Glass parameters — defaults from Compose-HIG (CupertinoGlassDefaults). */
 data class GlassStyle(
     val blur: Dp = 16.dp,
-    val refraction: Float = 0.04f,       // phóng nội dung phía sau thêm 4% quanh tâm: cảm giác thấu kính
+    val refraction: Float = 0.04f,       // magnifies the content behind by 4% around the center: a lens feel
     val saturation: Float = 1.2f,
     val rimWidth: Dp = 0.5.dp,
     val shadowElevation: Dp = 6.dp,
     val sheen: Boolean = true,
 )
 
-/** Màu phủ kính theo HIG: sáng = trắng 38%, tối = xám 36%; không có backdrop/ giảm trong suốt = panel gần đục. */
+/** The HIG glass tint: light = 38% white, dark = 36% grey; no backdrop / reduce transparency = a nearly opaque panel. */
 fun glassTint(dark: Boolean, hasBackdrop: Boolean, reduceTransparency: Boolean): Color = when {
     reduceTransparency -> if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
     !hasBackdrop -> if (dark) Color(0xFF3A3D43).copy(alpha = 0.86f) else Color(0xFFF7F7F9).copy(alpha = 0.82f)
@@ -108,7 +108,7 @@ fun glassTint(dark: Boolean, hasBackdrop: Boolean, reduceTransparency: Boolean):
     else -> Color.White.copy(alpha = 0.38f)
 }
 
-/** Nền sáng (luminance > 0.5) → chữ đen; nền tối → chữ trắng. Có vùng trễ 0.06 để không nhấp nháy khi nền ở giữa. */
+/** Light backdrop (luminance > 0.5) → black text; dark → white text. A 0.06 hysteresis band avoids flicker around the middle. */
 fun glassContentColor(luminance: Double, previousIsDark: Boolean? = null): Color {
     val hysteresis = 0.06
     val darkContent = when (previousIsDark) {
@@ -119,7 +119,7 @@ fun glassContentColor(luminance: Double, previousIsDark: Boolean? = null): Color
     return if (darkContent) Color.Black else Color.White
 }
 
-/** Độ sáng trung bình (WCAG) của các điểm ARGB; điểm trong suốt được trộn lên [fallback]. */
+/** Average (WCAG) luminance of ARGB pixels; transparent pixels are blended onto [fallback]. */
 fun averageLuminance(argb: IntArray, fallback: Color): Double {
     if (argb.isEmpty()) return relativeLuminance(fallback)
     var sum = 0.0
@@ -128,8 +128,8 @@ fun averageLuminance(argb: IntArray, fallback: Color): Double {
 }
 
 /**
- * Vẽ kính sau nội dung của phần tử. Dùng trực tiếp khi tự dựng control; component có sẵn đã gọi hộ.
- * [tint] = màu phủ thêm (nút tinted/ prominent), [backdrop] = null → nền gần đục.
+ * Draws glass behind the element's content. Use it directly when building your own controls; ready-made components already do.
+ * [tint] = an extra tint (tinted/prominent buttons), [backdrop] = null → a nearly opaque panel.
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -164,7 +164,7 @@ fun Modifier.liquidGlass(
         .drawBehind {
             val outline = shape.createOutline(size, layoutDirection, this)
             if (backdrop != null && useBackdrop && !backdrop.recording) {
-                backdrop.version // đọc để vẽ lại khi nguồn đổi
+                backdrop.version // read so we redraw when the source changes
                 drawBackdrop(backdrop, blurLayer, pos.offset, outline, style)
             }
             drawOutline(outline, base)
@@ -194,7 +194,7 @@ private fun DrawScope.drawBackdrop(b: HigBackdrop, layer: GraphicsLayer, at: Off
     clipPath(outline.asPath()) { drawLayer(layer) }
 }
 
-/** Viền sáng: sáng ở trên-trái, nhạt ở giữa, sáng nhẹ lại ở dưới-phải — như ánh đèn trên mép kính. */
+/** The bright rim: bright at top-left, faint in the middle, slightly bright again at bottom-right — like light on a glass edge. */
 private fun DrawScope.drawRim(outline: Outline, width: Float, alpha: Float) {
     val rim = Brush.linearGradient(
         0f to Color.White.copy(alpha = alpha),
@@ -213,7 +213,7 @@ private fun Outline.asPath(): Path = when (this) {
 }
 
 /**
- * Mặt kính có nội dung. Màu chữ/icon bên trong ([LocalHigContentColor]) đổi theo độ sáng nền khi [adaptiveContent] bật.
+ * A glass surface with content. The text/icon color inside ([LocalHigContentColor]) follows the backdrop brightness when [adaptiveContent] is on.
  */
 @Composable
 fun GlassSurface(

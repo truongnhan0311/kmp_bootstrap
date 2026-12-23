@@ -7,11 +7,11 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /*
- * Bảng màu Apple HIG (iOS 26). Đây là token của hệ thiết kế Apple — một chỗ duy nhất giữ giá trị, component chỉ đọc `H.colors`.
- * Giá trị lấy từ Compose-HIG (Apache-2.0, xem NOTICE). Accent của app thì KHÔNG cứng: [HigTheme] nhận từ `AppColors.primary`.
+ * The Apple HIG (iOS 26) palette. These are Apple design-system tokens — one place holds the values, components only read `H.colors`.
+ * Values come from Compose-HIG (Apache-2.0, see NOTICE). The app accent is NOT hard-coded: [HigTheme] takes it from `AppColors.primary`.
  */
 
-/** Một màu hệ thống có 4 biến thể: sáng/tối × thường/tương phản cao (Settings ▸ Accessibility ▸ Increase Contrast). */
+/** A system color in 4 variants: light/dark × normal/high contrast (Settings ▸ Accessibility ▸ Increase Contrast). */
 @Immutable
 data class SystemColor(val light: Color, val dark: Color, val lightHighContrast: Color, val darkHighContrast: Color) {
     fun resolve(dark: Boolean, highContrast: Boolean = false): Color = when {
@@ -25,7 +25,7 @@ data class SystemColor(val light: Color, val dark: Color, val lightHighContrast:
 private fun rgb(r: Int, g: Int, b: Int) = Color(r, g, b)
 private fun sc(l: Color, d: Color, lh: Color, dh: Color) = SystemColor(l, d, lh, dh)
 
-/** Màu hệ thống của Apple: `SystemColors.blue.resolve(dark)`; trong composable dùng `H.colors.system.blue`. */
+/** Apple system colors: `SystemColors.blue.resolve(dark)`; in composables use `H.colors.system.blue`. */
 object SystemColors {
     val red = sc(rgb(255, 56, 60), rgb(255, 66, 69), rgb(233, 21, 45), rgb(255, 97, 101))
     val orange = sc(rgb(255, 141, 40), rgb(255, 146, 48), rgb(197, 83, 0), rgb(255, 160, 86))
@@ -46,14 +46,14 @@ object SystemColors {
     val gray5 = sc(rgb(229, 229, 234), rgb(44, 44, 46), rgb(216, 216, 220), rgb(54, 54, 56))
     val gray6 = sc(rgb(242, 242, 247), rgb(28, 28, 30), rgb(235, 235, 240), rgb(36, 36, 38))
 
-    /** Theo thứ tự hiển thị trong bảng màu của Apple — tiện cho icon ô cài đặt, biểu đồ. */
+    /** In the order of Apple's color palette — handy for settings icon tiles and charts. */
     val all: List<Pair<String, SystemColor>> = listOf(
         "red" to red, "orange" to orange, "yellow" to yellow, "green" to green, "mint" to mint, "teal" to teal,
         "cyan" to cyan, "blue" to blue, "indigo" to indigo, "purple" to purple, "pink" to pink, "brown" to brown, "gray" to gray,
     )
 }
 
-/** Màu hệ thống đã chọn theo sáng/tối hiện tại. */
+/** System colors resolved for the current light/dark mode. */
 @Immutable
 data class ResolvedSystemColors(
     val red: Color, val orange: Color, val yellow: Color, val green: Color, val mint: Color, val teal: Color,
@@ -61,7 +61,7 @@ data class ResolvedSystemColors(
     val gray: Color, val gray2: Color, val gray3: Color, val gray4: Color, val gray5: Color, val gray6: Color,
 )
 
-/** Bảng màu ngữ nghĩa UIKit (label, fill, background, separator…) + accent. */
+/** The UIKit semantic palette (label, fill, background, separator…) + accent. */
 @Immutable
 data class HigColors(
     val dark: Boolean,
@@ -88,7 +88,7 @@ data class HigColors(
     val system: ResolvedSystemColors,
 )
 
-/** Dựng bảng màu HIG. [accent] mặc định là systemBlue; app thường truyền `AppColors.primary` (xem [HigTheme]). */
+/** Builds the HIG palette. [accent] defaults to systemBlue; apps usually pass `AppColors.primary` (see [HigTheme]). */
 fun higColors(dark: Boolean, accent: Color? = null, highContrast: Boolean = false): HigColors {
     fun r(c: SystemColor) = c.resolve(dark, highContrast)
     val s = SystemColors
@@ -130,23 +130,23 @@ fun higColors(dark: Boolean, accent: Color? = null, highContrast: Boolean = fals
     )
 }
 
-/** Độ sáng tương đối WCAG 2.x (0 = đen, 1 = trắng), bỏ qua alpha. */
+/** WCAG 2.x relative luminance (0 = black, 1 = white), ignoring alpha. */
 fun relativeLuminance(c: Color): Double {
     fun ch(v: Float): Double = if (v <= 0.03928f) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
     return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
 }
 
-/** Tỉ lệ tương phản WCAG giữa hai màu đục (1…21). */
+/** WCAG contrast ratio between two opaque colors (1…21). */
 fun contrastRatio(a: Color, b: Color): Double {
     val la = relativeLuminance(a); val lb = relativeLuminance(b)
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
 
-/** Trộn màu có alpha [fg] lên nền đục [bg] — để tính tương phản cho label bán trong suốt. */
+/** Blends a translucent [fg] onto an opaque [bg] — to compute the contrast of translucent labels. */
 fun Color.over(bg: Color): Color {
     val a = alpha
     return Color(red * a + bg.red * (1 - a), green * a + bg.green * (1 - a), blue * a + bg.blue * (1 - a), 1f)
 }
 
-/** Chữ đen hay trắng trên nền [bg] — chọn cái tương phản hơn. */
+/** Black or white text on [bg] — whichever contrasts more. */
 fun readableOn(bg: Color): Color = if (contrastRatio(Color.White, bg) >= contrastRatio(Color.Black, bg)) Color.White else Color.Black

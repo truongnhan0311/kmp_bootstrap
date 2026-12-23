@@ -59,18 +59,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Popup là cửa sổ riêng nên không có backdrop để làm mờ → dùng vật liệu gần đục như iOS khi không blur được. */
+/** A Popup is a separate window, so there is no backdrop to blur → the near-opaque material iOS uses when blur is unavailable. */
 @Composable
 private fun dialogMaterial(): Color = if (H.colors.dark) Color(0xFF2C2C2E).copy(alpha = 0.97f) else Color(0xFFF9F9FB).copy(alpha = 0.97f)
 
 enum class HigActionRole { Default, Preferred, Cancel, Destructive }
 
-/** Một nút trong alert/action sheet. Chữ lấy từ Language/Msg của app (kit không giữ chữ hiển thị). */
+/** One button of an alert/action sheet. Text comes from the app's Language/Msg (the kit holds no visible text). */
 data class HigDialogAction(val label: String, val role: HigActionRole = HigActionRole.Default, val onClick: () -> Unit)
 
 /**
- * Lớp phủ dùng chung: Popup toàn màn hình, màn tối nhẹ, giữ Popup tới khi chạy xong hiệu ứng đóng.
- * Chạm ra ngoài → [onDismiss] (nếu [dismissOnScrim]).
+ * The shared overlay: a full-screen Popup with a light scrim, kept until the closing animation ends.
+ * Tapping outside → [onDismiss] (if [dismissOnScrim]).
  */
 @Composable
 internal fun HigOverlay(
@@ -95,8 +95,8 @@ internal fun HigOverlay(
 }
 
 /**
- * Alert iOS 26: thẻ kính 300dp bo 34dp, tiêu đề đậm + nội dung, nút con nhộng. 2 nút → nằm ngang; khác → xếp dọc.
- * Nút [HigActionRole.Preferred] tô accent; Destructive chữ đỏ; Cancel luôn ở cuối (dọc) hoặc bên trái (ngang).
+ * The iOS 26 alert: a 300dp glass card with 34dp corners, a bold title + message, capsule buttons. 2 buttons → side by side; otherwise stacked.
+ * [HigActionRole.Preferred] is accent filled; Destructive has red text; Cancel is always last (stacked) or on the left (side by side).
  */
 @Composable
 fun HigAlertDialog(
@@ -150,8 +150,8 @@ private fun DialogButton(a: HigDialogAction, dismiss: () -> Unit, modifier: Modi
 }
 
 /**
- * Action sheet iOS 26: bảng kính nổi ở đáy màn, danh sách lựa chọn + nút Huỷ tách riêng.
- * Hành động có role Cancel được tách ra làm nút dưới cùng.
+ * The iOS 26 action sheet: a floating glass panel at the bottom, a list of choices + a separate Cancel button.
+ * The action with the Cancel role becomes the bottom button.
  */
 @Composable
 fun HigActionSheet(
@@ -205,7 +205,7 @@ private fun SheetRow(a: HigDialogAction, dismiss: () -> Unit, bold: Boolean = fa
 }
 
 /**
- * Bottom sheet iOS 26: tấm bo 38dp có thanh nắm, kéo xuống quá 1/4 chiều cao (hoặc vuốt nhanh) để đóng.
+ * The iOS 26 bottom sheet: a 38dp-rounded panel with a grabber; drag down past 1/4 of its height (or fling) to close.
  */
 @Composable
 fun HigBottomSheet(

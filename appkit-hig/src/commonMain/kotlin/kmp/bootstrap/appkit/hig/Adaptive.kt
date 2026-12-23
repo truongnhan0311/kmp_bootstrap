@@ -21,22 +21,22 @@ import kmp.bootstrap.appkit.ui.Segmented
 import kmp.bootstrap.appkit.ui.Spinner
 
 /*
- * Adaptive: một màn hình, hai hệ thiết kế. Auto = HIG trên iOS, appkit-ui (shadcn/Material 3) ở nơi khác.
- * Ép một hệ cho cả app: `AdaptiveTheme(..., design = DesignSystem.Hig)`; hoặc cho một nhánh: `ProvideDesignSystem(DesignSystem.Material) { }`.
+ * Adaptive: one screen, two design systems. Auto = HIG on iOS, appkit-ui (shadcn/Material 3) elsewhere.
+ * Force one system for the whole app: `AdaptiveTheme(..., design = DesignSystem.Hig)`; or for a subtree: `ProvideDesignSystem(DesignSystem.Material) { }`.
  */
 
 enum class DesignSystem { Auto, Hig, Material }
 
-/** `true` trên iOS (actual ở từng nền tảng). */
+/** `true` on iOS (actual per platform). */
 expect val isApplePlatform: Boolean
 
-/** Chọn hệ thực tế: Auto → HIG nếu là nền tảng Apple. Hàm thuần để test. */
+/** Resolves the real system: Auto → HIG on Apple platforms. A pure function, for tests. */
 fun resolveDesignSystem(choice: DesignSystem, apple: Boolean = isApplePlatform): DesignSystem =
     if (choice == DesignSystem.Auto) (if (apple) DesignSystem.Hig else DesignSystem.Material) else choice
 
 val LocalDesignSystem = staticCompositionLocalOf { DesignSystem.Auto }
 
-/** Hệ đang dùng (đã giải Auto). */
+/** The system in use (Auto resolved). */
 val currentDesignSystem: DesignSystem @Composable @ReadOnlyComposable get() = resolveDesignSystem(LocalDesignSystem.current)
 
 @Composable
@@ -44,8 +44,8 @@ fun ProvideDesignSystem(design: DesignSystem, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalDesignSystem provides design, content = content)
 
 /**
- * Bọc cả hai theme bằng MỘT bảng màu (sinh từ CSS bằng tools/shadcn-theme.mjs): AppTheme cho shadcn/Material,
- * HigTheme với accent = `primary` của bảng màu đó. Component Adaptive* tự chọn theo [design].
+ * Wraps both themes with ONE palette (generated from CSS by tools/shadcn-theme.mjs): AppTheme for shadcn/Material,
+ * HigTheme with accent = that palette's `primary`. Adaptive* components pick per [design].
  */
 @Composable
 fun AdaptiveTheme(
@@ -60,7 +60,7 @@ fun AdaptiveTheme(
     }
 }
 
-/** Nút chính/phụ: HIG Filled/Gray ↔ AppButton Default/Secondary. */
+/** Primary/secondary button: HIG Filled/Gray ↔ AppButton Default/Secondary. */
 @Composable
 fun AdaptiveButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = true,

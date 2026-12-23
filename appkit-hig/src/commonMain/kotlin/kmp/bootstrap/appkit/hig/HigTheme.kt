@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kmp.bootstrap.appkit.ThemeMode
 
-/** Thang chữ Dynamic Type của Apple (cỡ "Large", mặc định). [family] = SF trên iOS khi để `Default`. */
+/** Apple's Dynamic Type scale (the default "Large" size). [family] = SF on iOS when left `Default`. */
 @Immutable
 data class HigTypography(val family: FontFamily = FontFamily.Default) {
     private fun s(size: Int, line: Int, w: FontWeight = FontWeight.Normal, tracking: Float = 0f) =
@@ -37,7 +37,7 @@ data class HigTypography(val family: FontFamily = FontFamily.Default) {
     val caption2 = s(11, 13, tracking = 0.06f)
 }
 
-/** Bán kính bo góc chuẩn (Apple dùng góc "continuous"; Compose 1.8 chưa có — dùng bo tròn thường, khác biệt rất nhỏ). */
+/** Standard corner radii (Apple uses "continuous" corners; Compose 1.8 has none — plain rounded corners, a tiny difference). */
 object HigShapes {
     val small = RoundedCornerShape(8.dp)
     val medium = RoundedCornerShape(12.dp)
@@ -48,7 +48,7 @@ object HigShapes {
     val capsule = RoundedCornerShape(50)
 }
 
-/** Thiết lập trợ năng ảnh hưởng tới vẽ: giảm trong suốt (kính → nền đặc), tăng tương phản, giảm chuyển động. */
+/** Accessibility settings that affect drawing: reduce transparency (glass → solid), increase contrast, reduce motion. */
 @Immutable
 data class HigAccessibility(val reduceTransparency: Boolean = false, val highContrast: Boolean = false, val reduceMotion: Boolean = false)
 
@@ -56,10 +56,10 @@ val LocalHigColors = staticCompositionLocalOf { higColors(dark = false) }
 val LocalHigTypography = staticCompositionLocalOf { HigTypography() }
 val LocalHigAccessibility = staticCompositionLocalOf { HigAccessibility() }
 
-/** Màu chữ/icon hiện hành bên trong một control (nút kính đổi theo độ sáng nền). */
+/** The current text/icon color inside a control (glass buttons follow the backdrop brightness). */
 val LocalHigContentColor = compositionLocalOf { higColors(dark = false).label }
 
-/** Truy cập nhanh: `H.colors.accent`, `H.type.body`, `H.a11y.reduceTransparency`. */
+/** Shortcut: `H.colors.accent`, `H.type.body`, `H.a11y.reduceTransparency`. */
 object H {
     val colors: HigColors @Composable @ReadOnlyComposable get() = LocalHigColors.current
     val type: HigTypography @Composable @ReadOnlyComposable get() = LocalHigTypography.current
@@ -67,10 +67,10 @@ object H {
 }
 
 /**
- * Bọc màn hình theo Apple HIG.
+ * Wraps a screen in Apple HIG styling.
  *
- * - [accent] = `null` → systemBlue. Muốn một bảng màu cho cả web/app: bọc trong `AppTheme` rồi truyền `A.colors.primary`.
- * - [accessibility]: app đọc từ hệ điều hành rồi truyền vào (kit chưa đọc tự động — xem docs/hig.md).
+ * - [accent] = `null` → systemBlue. For one palette across web/app: wrap in `AppTheme` and pass `A.colors.primary`.
+ * - [accessibility]: the app reads it from the OS and passes it in (the kit does not read it yet — see docs/hig.md).
  */
 @Composable
 fun HigTheme(
@@ -92,11 +92,11 @@ fun HigTheme(
     )
 }
 
-/** Khoảng cách/độ cao chuẩn HIG. */
+/** Standard HIG spacing/heights. */
 object HigMetrics {
-    val minTouch: Dp = 44.dp                   // vùng chạm tối thiểu
-    val margin: Dp = 16.dp                     // lề nội dung
-    val rowMinHeight: Dp = 52.dp               // hàng trong section (iOS 26)
+    val minTouch: Dp = 44.dp                   // minimum touch target
+    val margin: Dp = 16.dp                     // content margin
+    val rowMinHeight: Dp = 52.dp               // section row (iOS 26)
     val navBarHeight: Dp = 54.dp
     val tabBarHeight: Dp = 62.dp
     val hairline: Dp = 0.5.dp

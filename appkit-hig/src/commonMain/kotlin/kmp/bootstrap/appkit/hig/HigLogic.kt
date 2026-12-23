@@ -4,29 +4,29 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
- * Logic thuần của các control HIG — tách khỏi @Composable để test chạy trên JVM, không cần dựng giao diện.
+ * Pure logic of the HIG controls — kept out of @Composable so tests run on the JVM without building UI.
  */
 object HigLogic {
-    /** Segment nằm dưới toạ độ [x] (px) trong control rộng [width] có [count] ô bằng nhau. Kẹp vào 0..count-1. */
+    /** The segment under x-coordinate [x] (px) in a control [width] wide with [count] equal segments. Clamped to 0..count-1. */
     fun segmentAt(x: Float, width: Float, count: Int): Int {
         require(count > 0) { "segment count must be > 0" }
         if (width <= 0f) return 0
         return (x / (width / count)).toInt().coerceIn(0, count - 1)
     }
 
-    /** Vị trí (0..count-1, số thực) của con trượt khi đang kéo: ô đang chọn + độ dịch, kẹp hai đầu. */
+    /** The thumb position (0..count-1, fractional) while dragging: the selected segment + the offset, clamped at both ends. */
     fun thumbPosition(selected: Int, dragPx: Float, segmentWidth: Float, count: Int): Float {
         if (segmentWidth <= 0f) return selected.toFloat()
         return (selected + dragPx / segmentWidth).coerceIn(0f, (count - 1).toFloat())
     }
 
-    /** Thả tay: về ô gần nhất. */
+    /** Released: snap to the nearest segment. */
     fun settleSegment(position: Float, count: Int): Int = position.roundToInt().coerceIn(0, count - 1)
 
-    /** Bước của stepper (−/+), kẹp vào [min]..[max]. */
+    /** A stepper step (−/+), clamped to [min]..[max]. */
     fun step(value: Double, delta: Double, min: Double, max: Double): Double = (value + delta).coerceIn(min, max)
 
-    /** Giá trị slider tại toạ độ [x] trên rãnh rộng [width]; [steps] > 0 thì chốt vào các nấc đều nhau. */
+    /** The slider value at x-coordinate [x] on a track [width] wide; with [steps] > 0 it snaps to evenly spaced stops. */
     fun sliderValueAt(x: Float, width: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0): Float {
         if (width <= 0f) return range.start
         val f = (x / width).coerceIn(0f, 1f)
@@ -34,30 +34,30 @@ object HigLogic {
         return range.start + snapped * (range.endInclusive - range.start)
     }
 
-    /** Phân số 0..1 của [value] trong [range]. */
+    /** The 0..1 fraction of [value] in [range]. */
     fun fraction(value: Float, range: ClosedFloatingPointRange<Float>): Float {
         val span = range.endInclusive - range.start
         return if (span == 0f) 0f else ((value - range.start) / span).coerceIn(0f, 1f)
     }
 
     /**
-     * Tiêu đề lớn của thanh điều hướng: 0 = đang hiện đầy đủ, 1 = đã thu vào thanh nhỏ.
-     * [scrolledPx] = độ cuộn của nội dung, [collapsePx] = chiều cao vùng tiêu đề lớn.
+     * The navigation bar's large title: 0 = fully shown, 1 = collapsed into the small bar.
+     * [scrolledPx] = the content scroll, [collapsePx] = the height of the large-title area.
      */
     fun largeTitleCollapse(scrolledPx: Float, collapsePx: Float): Float =
         if (collapsePx <= 0f) 1f else (scrolledPx / collapsePx).coerceIn(0f, 1f)
 
-    /** Tiêu đề nhỏ ở giữa thanh hiện dần ở nửa sau quá trình thu (giống UIKit). */
+    /** The small centered title fades in during the second half of the collapse (like UIKit). */
     fun inlineTitleAlpha(collapse: Float): Float = ((collapse - 0.5f) * 2f).coerceIn(0f, 1f)
 
-    /** Nơi hàng swipe dừng khi thả tay. */
+    /** Where a swipe row settles on release. */
     enum class SwipeAnchor { Closed, StartOpen, EndOpen, FullStart, FullEnd }
 
     /**
-     * Quyết định khi thả tay ở hàng swipe.
-     * [offset] > 0 = kéo sang phải (lộ hành động phía đầu/start). [startWidth]/[endWidth] = bề rộng vùng nút (0 = không có).
-     * Kéo quá [fullSwipeFraction] bề rộng hàng → kích hoạt hành động đầu tiên (full swipe), như Mail của iOS.
-     * Vận tốc lớn theo một hướng thì mở/đóng theo hướng đó dù chưa quá nửa.
+     * Decides what happens when a swipe row is released.
+     * [offset] > 0 = dragged right (revealing the start actions). [startWidth]/[endWidth] = the width of the button areas (0 = none).
+     * Dragging past [fullSwipeFraction] of the row width → runs the first action (full swipe), like iOS Mail.
+     * A strong velocity in one direction opens/closes that way even before halfway.
      */
     fun settleSwipe(
         offset: Float, velocity: Float, rowWidth: Float, startWidth: Float, endWidth: Float,
@@ -78,7 +78,7 @@ object HigLogic {
         return SwipeAnchor.Closed
     }
 
-    /** Kéo quá mép vùng nút thì chậm dần (cao su), như UIScrollView. */
+    /** Dragging past the button area slows down (rubber band), like UIScrollView. */
     fun rubberBand(offset: Float, limit: Float, coefficient: Float = 0.55f): Float {
         val over = abs(offset) - limit
         if (over <= 0f || limit <= 0f) return offset
@@ -86,7 +86,7 @@ object HigLogic {
         return if (offset < 0) -damped else damped
     }
 
-    /** Cột chọn kiểu bánh xe: ô gần tâm nhất theo độ cuộn [scrollPx] và chiều cao mỗi ô [itemPx]. */
+    /** A wheel picker column: the item nearest the center for scroll [scrollPx] and item height [itemPx]. */
     fun wheelIndex(scrollPx: Float, itemPx: Float, count: Int): Int =
         if (itemPx <= 0f || count == 0) 0 else (scrollPx / itemPx).roundToInt().coerceIn(0, count - 1)
 

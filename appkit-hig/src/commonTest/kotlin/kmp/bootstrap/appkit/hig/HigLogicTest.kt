@@ -13,9 +13,9 @@ class HigLogicTest {
         assertEquals(0, HigLogic.segmentAt(0f, 300f, 3))
         assertEquals(1, HigLogic.segmentAt(150f, 300f, 3))
         assertEquals(2, HigLogic.segmentAt(299f, 300f, 3))
-        assertEquals(2, HigLogic.segmentAt(500f, 300f, 3))   // ngoài mép phải
-        assertEquals(0, HigLogic.segmentAt(-20f, 300f, 3))   // ngoài mép trái
-        assertEquals(0, HigLogic.segmentAt(10f, 0f, 3))      // chưa đo
+        assertEquals(2, HigLogic.segmentAt(500f, 300f, 3))   // past the right edge
+        assertEquals(0, HigLogic.segmentAt(-20f, 300f, 3))   // past the left edge
+        assertEquals(0, HigLogic.segmentAt(10f, 0f, 3))      // not measured yet
         assertFailsWith<IllegalArgumentException> { HigLogic.segmentAt(0f, 100f, 0) }
     }
 
@@ -33,7 +33,7 @@ class HigLogicTest {
         assertEquals(50f, HigLogic.sliderValueAt(100f, 200f, 0f..100f))
         assertEquals(100f, HigLogic.sliderValueAt(400f, 200f, 0f..100f))
         assertEquals(0f, HigLogic.sliderValueAt(-5f, 200f, 0f..100f))
-        // 3 nấc giữa → 0, 25, 50, 75, 100
+        // 3 stops in between → 0, 25, 50, 75, 100
         assertEquals(25f, HigLogic.sliderValueAt(60f, 200f, 0f..100f, steps = 3))
         assertEquals(0.25f, HigLogic.fraction(25f, 0f..100f))
         assertEquals(0f, HigLogic.fraction(5f, 5f..5f))
@@ -53,11 +53,11 @@ class HigLogicTest {
         assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(30f, 0f, w, 150f, 150f))
         assertEquals(SwipeAnchor.StartOpen, HigLogic.settleSwipe(90f, 0f, w, 150f, 150f))
         assertEquals(SwipeAnchor.EndOpen, HigLogic.settleSwipe(-90f, 0f, w, 150f, 150f))
-        assertEquals(SwipeAnchor.EndOpen, HigLogic.settleSwipe(-20f, -2000f, w, 150f, 150f))   // vuốt nhanh
-        assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(120f, -2000f, w, 150f, 150f))    // vuốt nhanh ngược
+        assertEquals(SwipeAnchor.EndOpen, HigLogic.settleSwipe(-20f, -2000f, w, 150f, 150f))   // fast fling
+        assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(120f, -2000f, w, 150f, 150f))    // fast fling the other way
         assertEquals(SwipeAnchor.FullEnd, HigLogic.settleSwipe(-300f, 0f, w, 150f, 150f))
         assertEquals(SwipeAnchor.EndOpen, HigLogic.settleSwipe(-300f, 0f, w, 150f, 150f, allowFullSwipe = false))
-        assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(200f, 0f, w, 0f, 150f))          // không có hành động phía đó
+        assertEquals(SwipeAnchor.Closed, HigLogic.settleSwipe(200f, 0f, w, 0f, 150f))          // no actions on that side
     }
 
     @Test fun rubberBandSlowsPastLimitButKeepsSign() {
@@ -95,7 +95,7 @@ class HigColorsTest {
             val c = higColors(dark)
             for (bg in listOf(c.background, c.groupedBackground, c.secondaryGroupedBackground)) {
                 assertTrue(contrastRatio(c.label, bg) >= 15.0, "label dark=$dark")
-                // secondaryLabel của Apple ~ AA cho chữ lớn (≥ 3:1); bật tương phản cao thì đạt AA chữ thường (≥ 4.5:1)
+                // Apple's secondaryLabel ~ AA for large text (≥ 3:1); with increased contrast it reaches AA for body text (≥ 4.5:1)
                 assertTrue(contrastRatio(c.secondaryLabel.over(bg), bg) >= 3.0, "secondary dark=$dark")
                 val hc = higColors(dark, highContrast = true)
                 assertTrue(contrastRatio(hc.secondaryLabel.over(bg), bg) >= 4.5, "secondary HC dark=$dark ${contrastRatio(hc.secondaryLabel.over(bg), bg)}")
@@ -106,7 +106,7 @@ class HigColorsTest {
     @Test fun contrastMathMatchesWcag() {
         assertEquals(21.0, contrastRatio(Color.Black, Color.White), 0.01)
         assertEquals(1.0, contrastRatio(Color.Red, Color.Red), 0.0001)
-        assertEquals(Color.Black, readableOn(Color(0xFFFFCC00)))   // vàng → chữ đen
+        assertEquals(Color.Black, readableOn(Color(0xFFFFCC00)))   // yellow → black text
         assertEquals(Color.White, readableOn(Color(0xFF1C1C1E)))
     }
 }
@@ -115,7 +115,7 @@ class GlassLogicTest {
     @Test fun contentColorFollowsBackdropWithHysteresis() {
         assertEquals(Color.Black, glassContentColor(0.9))
         assertEquals(Color.White, glassContentColor(0.1))
-        // 0.52 nằm trong vùng trễ: giữ nguyên màu trước đó để không nhấp nháy
+        // 0.52 is inside the hysteresis band: keep the previous color so it does not flicker
         assertEquals(Color.White, glassContentColor(0.52, previousIsDark = false))
         assertEquals(Color.Black, glassContentColor(0.48, previousIsDark = true))
     }
@@ -140,7 +140,7 @@ class AdaptiveTest {
         assertEquals(DesignSystem.Material, resolveDesignSystem(DesignSystem.Auto, apple = false))
         assertEquals(DesignSystem.Hig, resolveDesignSystem(DesignSystem.Hig, apple = false))
         assertEquals(DesignSystem.Material, resolveDesignSystem(DesignSystem.Material, apple = true))
-        assertEquals(false, isApplePlatform)   // test chạy trên JVM desktop
+        assertEquals(false, isApplePlatform)   // tests run on the JVM desktop
     }
 
     @Test fun sheetDismissesPastAQuarterOrOnFastFling() {

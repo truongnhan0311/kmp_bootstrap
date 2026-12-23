@@ -79,21 +79,21 @@ import kmp.bootstrap.appkit.ui.AppIcon
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Chữ theo HIG; màu mặc định = màu nội dung hiện hành (đổi theo nút/kính). */
+/** HIG text; the default color = the current content color (follows buttons/glass). */
 @Composable
 fun HigText(
     text: String, modifier: Modifier = Modifier, style: TextStyle = H.type.body, color: Color = LocalHigContentColor.current,
     maxLines: Int = Int.MAX_VALUE, textAlign: TextAlign? = null,
 ) = Text(text, modifier, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = textAlign)
 
-/** Icon SVG (bộ `AppIcons` của appkit-ui hoặc SVG của app) với màu nội dung hiện hành. */
+/** An SVG icon (appkit-ui `AppIcons` or the app's SVG) in the current content color. */
 @Composable
 fun HigIcon(icon: SvgIcon, modifier: Modifier = Modifier, size: Dp = 20.dp, color: Color = LocalHigContentColor.current) =
     AppIcon(icon, modifier, size, color)
 
 // ───────────────────────────── Button ─────────────────────────────
 
-/** Kiểu nút iOS 26: Filled (prominent), Tinted, Gray, Plain (chỉ chữ), Glass, ProminentGlass (kính nhuộm accent). */
+/** iOS 26 button styles: Filled (prominent), Tinted, Gray, Plain (text only), Glass, ProminentGlass (accent-tinted glass). */
 enum class HigButtonStyle { Filled, Tinted, Gray, Plain, Glass, ProminentGlass }
 
 enum class HigButtonSize(val height: Dp, val padding: PaddingValues) {
@@ -103,8 +103,8 @@ enum class HigButtonSize(val height: Dp, val padding: PaddingValues) {
 }
 
 /**
- * Nút theo HIG. Nhấn: Plain mờ đi, nút nền tối lại, nút kính phồng lên (iOS 26) bằng lò xo.
- * [destructive] → màu đỏ hệ thống thay accent.
+ * A HIG button. Pressed: Plain fades, filled buttons darken, glass buttons swell (iOS 26) with a spring.
+ * [destructive] → the system red instead of the accent.
  */
 @Composable
 fun HigButton(
@@ -169,7 +169,7 @@ fun HigButton(
     }
 }
 
-/** Nút có chữ — dạng hay dùng nhất. */
+/** A button with text — the most common form. */
 @Composable
 fun HigButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, style: HigButtonStyle = HigButtonStyle.Filled,
@@ -180,7 +180,7 @@ fun HigButton(
     HigText(text, style = androidx.compose.material3.LocalTextStyle.current, maxLines = 1)
 }
 
-/** Nút tròn chỉ có icon (thanh công cụ, thanh điều hướng). Mặc định kính 44dp; nhấn thì phồng nhẹ. */
+/** A round icon-only button (toolbars, navigation bars). Glass 44dp by default; swells slightly when pressed. */
 @Composable
 fun HigIconButton(
     icon: SvgIcon, onClick: () -> Unit, contentDescription: String?, modifier: Modifier = Modifier,
@@ -216,7 +216,7 @@ internal fun Modifier.semanticsLabel(d: String) = semantics { contentDescription
 
 // ───────────────────────────── Switch ─────────────────────────────
 
-/** Switch iOS 26: rãnh 64×28, núm con nhộng 38×24; khi nhấn núm giãn ra và hoá kính. Bật = xanh lá hệ thống (đổi qua [onColor]). */
+/** The iOS 26 switch: a 64×28 track, a 38×24 capsule knob that stretches and turns glassy when pressed. On = system green (change with [onColor]). */
 @Composable
 fun HigSwitch(
     checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier,
@@ -258,7 +258,7 @@ fun HigSwitch(
 // ───────────────────────────── Segmented control ─────────────────────────────
 
 /**
- * Segmented control iOS 26: rãnh con nhộng, con trượt trượt bằng lò xo; chạm để chọn hoặc kéo con trượt rồi thả (rung nhẹ khi qua ô).
+ * The iOS 26 segmented control: a capsule track with a spring-driven thumb; tap to choose or drag the thumb and release (light haptic per segment).
  */
 @Composable
 fun HigSegmentedControl(
@@ -346,7 +346,7 @@ fun HigSegmentedControl(
 
 // ───────────────────────────── Activity indicator ─────────────────────────────
 
-/** Vòng quay 8 nan của iOS (UIActivityIndicatorView). [large] = 37dp, thường = 20dp. */
+/** The iOS 8-spoke spinner (UIActivityIndicatorView). [large] = 37dp, normal = 20dp. */
 @Composable
 fun HigActivityIndicator(modifier: Modifier = Modifier, large: Boolean = false, color: Color = H.colors.secondaryLabel) {
     val count = 8
@@ -359,7 +359,7 @@ fun HigActivityIndicator(modifier: Modifier = Modifier, large: Boolean = false, 
         val len = d * 0.28f
         val tl = Offset(center.x - w / 2, center.y - d / 2)
         for (i in 0 until count) {
-            val age = (head - i + count) % count            // 0 = nan mới nhất (đậm nhất)
+            val age = (head - i + count) % count            // 0 = the newest spoke (darkest)
             val a = 1f - age * (0.85f / count)
             rotate(i * 360f / count) {
                 drawRoundRect(color.copy(alpha = color.alpha * a), tl, Size(w, len), CornerRadius(w / 2))
@@ -370,7 +370,7 @@ fun HigActivityIndicator(modifier: Modifier = Modifier, large: Boolean = false, 
 
 // ───────────────────────────── Stepper ─────────────────────────────
 
-/** Stepper (− | +) 94×32. Nút ở biên bị mờ khi chạm giới hạn. */
+/** Stepper (− | +) 94×32. A button at a limit is dimmed. */
 @Composable
 fun HigStepper(
     value: Double, onValueChange: (Double) -> Unit, modifier: Modifier = Modifier,
@@ -400,7 +400,7 @@ private fun RowScope.StepperHalf(symbol: String, enabled: Boolean, label: String
 
 // ───────────────────────────── Slider ─────────────────────────────
 
-/** Slider iOS 26: rãnh 6dp (phần đã chọn màu accent), núm con nhộng 38×24 trắng có bóng; chạm hoặc kéo. */
+/** The iOS 26 slider: a 6dp track (the selected part in the accent), a white 38×24 capsule knob with a shadow; tap or drag. */
 @Composable
 fun HigSlider(
     value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
@@ -442,7 +442,7 @@ fun HigSlider(
     }
 }
 
-/** Huy hiệu số (badge) đỏ trên icon tab/ô. */
+/** A red number badge on a tab/cell icon. */
 @Composable
 fun HigBadge(count: Int, modifier: Modifier = Modifier) {
     if (count <= 0) return

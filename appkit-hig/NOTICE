@@ -1,11 +1,11 @@
-appkit-hig chứa mã viết lại (port) từ Compose-HIG:
+appkit-hig contains code rewritten (ported) from Compose-HIG:
   https://github.com/ienground/compose-hig
   Copyright (c) 2023-2024 Compose Cupertino project and open source contributors.
   Copyright (c) 2025 Scott Lanoue.
   Copyright (c) 2026 IENGROUND of IENLAB.
   Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
 
-Phần lấy lại: giá trị màu hệ thống và bảng màu label/fill/background, thang chữ, kích thước control (switch, segmented,
-section, swipe, dialog), thông số kính (blur, tint, viền sáng, bóng) và cách lấy mẫu độ sáng nền để đổi màu chữ.
-Phần viết mới: backdrop dựng bằng GraphicsLayer + BlurEffect của Compose 1.8 (thay thư viện backdrop), mọi component,
-lớp Adaptive gắn với appkit-ui. Đã đổi package và API; không phải bản phân phối của Compose-HIG.
+Reused: system color values and the label/fill/background tables, the type scale, control sizes (switch, segmented,
+section, swipe, dialog), glass parameters (blur, tint, rim light, shadow) and sampling backdrop brightness to switch text color.
+New: the backdrop built on Compose 1.8 GraphicsLayer + BlurEffect (replacing the backdrop library), every component,
+the Adaptive layer tied to appkit-ui. Packages and APIs were changed; this is not a distribution of Compose-HIG.

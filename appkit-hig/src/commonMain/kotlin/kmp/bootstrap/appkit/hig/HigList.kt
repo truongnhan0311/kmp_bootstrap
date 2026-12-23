@@ -54,17 +54,17 @@ import kotlin.math.roundToInt
 
 // ───────────────────────────── Section ─────────────────────────────
 
-/** InsetGrouped = thẻ bo 26dp cách lề (Settings iOS 26). Grouped = tràn ngang có đường kẻ. Plain = danh sách trơn. */
+/** InsetGrouped = 26dp-rounded cards inset from the edges (iOS 26 Settings). Grouped = full width with lines. Plain = a plain list. */
 enum class HigSectionStyle { InsetGrouped, Grouped, Plain }
 
-/** Gom các hàng của một section — dùng như LazyListScope: `row(...)`, `item { }`. */
+/** Collects the rows of a section — used like LazyListScope: `row(...)`, `item { }`. */
 class HigSectionScope internal constructor() {
     internal val items = mutableListOf<SectionItem>()
 
-    /** Ô tự vẽ. [separatorInset] = khoảng thụt của đường kẻ phía dưới (thẳng với chữ). */
+    /** A custom cell. [separatorInset] = the indent of the line below (aligned with the text). */
     fun item(separatorInset: Dp = HigMetrics.margin, content: @Composable () -> Unit) { items += SectionItem(separatorInset, content) }
 
-    /** Hàng chuẩn — xem [HigRow]. */
+    /** A standard row — see [HigRow]. */
     fun row(
         title: String, subtitle: String? = null, value: String? = null, icon: SvgIcon? = null, iconBackground: Color? = null,
         chevron: Boolean = false, destructive: Boolean = false, onClick: (() -> Unit)? = null,
@@ -79,7 +79,7 @@ internal class SectionItem(val separatorInset: Dp, val content: @Composable () -
 
 private val RowIconInset = HigMetrics.margin + 30.dp + 14.dp
 
-/** Section dạng Column (danh sách ngắn, màn cài đặt). Danh sách dài: dùng [higSection] trong LazyColumn. */
+/** A section as a Column (short lists, settings screens). Long lists: use [higSection] inside a LazyColumn. */
 @Composable
 fun HigSection(
     modifier: Modifier = Modifier, header: String? = null, footer: String? = null,
@@ -94,7 +94,7 @@ fun HigSection(
     }
 }
 
-/** Section trong LazyColumn: mỗi hàng là một item lười, góc bo ở hàng đầu/cuối. */
+/** A section inside a LazyColumn: each row is a lazy item, corners rounded on the first/last rows. */
 fun LazyListScope.higSection(
     key: Any? = null, header: String? = null, footer: String? = null,
     style: HigSectionStyle = HigSectionStyle.InsetGrouped, content: HigSectionScope.() -> Unit,
@@ -149,7 +149,7 @@ private fun SectionCell(item: SectionItem, first: Boolean, last: Boolean, style:
     }
 }
 
-/** Đường kẻ 0.5dp, thụt [start]. */
+/** A 0.5dp line, indented by [start]. */
 @Composable
 fun Hairline(start: Dp = 0.dp, modifier: Modifier = Modifier) =
     Box(modifier.padding(start = start).fillMaxWidth().height(HigMetrics.hairline).background(H.colors.separator))
@@ -157,8 +157,8 @@ fun Hairline(start: Dp = 0.dp, modifier: Modifier = Modifier) =
 // ───────────────────────────── Row ─────────────────────────────
 
 /**
- * Hàng chuẩn của bảng iOS: icon vuông bo 7dp có nền màu (như Settings), tiêu đề + phụ đề, giá trị xám bên phải, mũi tên ›.
- * [trailing] thay vùng bên phải (ví dụ [HigSwitch]).
+ * A standard iOS table row: a 7dp-rounded square icon on a colored tile (like Settings), title + subtitle, a grey value on the right, a › chevron.
+ * [trailing] replaces the right side (e.g. [HigSwitch]).
  */
 @Composable
 fun HigRow(
@@ -203,12 +203,12 @@ fun HigRow(
 
 // ───────────────────────────── Swipe row ─────────────────────────────
 
-/** Một hành động khi vuốt hàng. [label] luôn cần (đọc bởi trình đọc màn hình, hiện dưới icon nếu có chỗ). */
+/** One swipe action. [label] is always required (read by screen readers, shown under the icon when there is room). */
 data class HigSwipeAction(val label: String, val color: Color, val icon: SvgIcon? = null, val onClick: () -> Unit)
 
 /**
- * Hàng vuốt kiểu Mail/Reminders: vuốt phải lộ [startActions], vuốt trái lộ [endActions]. Thả quá 60% bề rộng
- * (khi [fullSwipe]) chạy hành động đầu tiên của phía đó. Trình đọc màn hình thấy các hành động như custom action.
+ * A Mail/Reminders-style swipe row: swipe right reveals [startActions], swipe left reveals [endActions]. Releasing past 60% of the width
+ * (with [fullSwipe]) runs that side's first action. Screen readers see the actions as custom actions.
  */
 @Composable
 fun HigSwipeRow(
@@ -282,7 +282,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SwipeActions(
         horizontalArrangement = if (start) Arrangement.Start else Arrangement.End,
     ) {
         val ordered = if (start) actions else actions.reversed()
-        // Mỗi nút chiếm phần bằng nhau của vùng đã lộ; full swipe → nút đầu chiếm hết.
+        // Each button takes an equal share of the revealed area; full swipe → the first button takes it all.
         ordered.forEach { a ->
             val isPrimary = a === actions.first()
             val w = when {

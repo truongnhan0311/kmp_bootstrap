@@ -64,8 +64,8 @@ import kotlin.math.roundToInt
 // ───────────────────────────── Scaffold ─────────────────────────────
 
 /**
- * Khung màn hình HIG: nội dung chạy BÊN DƯỚI thanh trên/dưới (bằng kính) và được ghi làm backdrop cho chúng.
- * [content] nhận padding = chiều cao thanh + vùng an toàn; đặt nó vào `contentPadding` của LazyColumn để cuộn qua dưới kính.
+ * The HIG screen frame: content runs UNDER the top/bottom bars (glass) and is recorded as their backdrop.
+ * [content] receives padding = bar heights + safe area; pass it to a LazyColumn's `contentPadding` to scroll under the glass.
  */
 @Composable
 fun HigScaffold(
@@ -94,7 +94,7 @@ fun HigScaffold(
 
 // ───────────────────────────── Navigation bar ─────────────────────────────
 
-/** Độ thu của tiêu đề lớn (0..1) theo LazyColumn: đặt [HigLargeTitle] làm item đầu tiên. */
+/** How collapsed the large title is (0..1) for a LazyColumn: make [HigLargeTitle] the first item. */
 @Composable
 fun rememberLargeTitleCollapse(state: LazyListState, titleHeight: Dp = 52.dp): State<Float> {
     val px = with(LocalDensity.current) { titleHeight.toPx() }
@@ -103,22 +103,22 @@ fun rememberLargeTitleCollapse(state: LazyListState, titleHeight: Dp = 52.dp): S
     }
 }
 
-/** Như trên cho Column + verticalScroll. */
+/** The same for a Column + verticalScroll. */
 @Composable
 fun rememberLargeTitleCollapse(state: ScrollState, titleHeight: Dp = 52.dp): State<Float> {
     val px = with(LocalDensity.current) { titleHeight.toPx() }
     return remember(state, px) { derivedStateOf { HigLogic.largeTitleCollapse(state.value.toFloat(), px) } }
 }
 
-/** Tiêu đề lớn (34pt Bold) — item đầu của danh sách, cuộn cùng nội dung như UIKit. */
+/** The large title (34pt Bold) — the first list item, scrolling with the content like UIKit. */
 @Composable
 fun HigLargeTitle(text: String, modifier: Modifier = Modifier) =
     HigText(text, modifier.fillMaxWidth().height(52.dp).padding(horizontal = HigMetrics.margin), style = H.type.largeTitle, color = H.colors.label, maxLines = 1)
 
 /**
- * Thanh điều hướng iOS 26: không có nền đặc — nút là kính nổi, tiêu đề nhỏ ở giữa hiện dần khi tiêu đề lớn đã cuộn khuất
- * ([collapse] từ [rememberLargeTitleCollapse]; không dùng tiêu đề lớn thì để 1f). Dải mờ dần phía trên (scroll edge effect)
- * giữ chữ đọc được khi nội dung chạy bên dưới.
+ * The iOS 26 navigation bar: no solid background — buttons are floating glass, a small centered title fades in once the large title scrolled away
+ * ([collapse] from [rememberLargeTitleCollapse]; without a large title use 1f). A fading strip at the top (scroll edge effect)
+ * keeps text readable while content runs underneath.
  */
 @Composable
 fun HigNavigationBar(
@@ -145,7 +145,7 @@ fun HigNavigationBar(
     }
 }
 
-/** Nút quay lại iOS 26: vòng kính có chevron ‹. */
+/** The iOS 26 back button: a glass circle with a ‹ chevron. */
 @Composable
 fun HigBackButton(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier) =
     HigIconButton(AppIcons.ArrowLeft, onClick, contentDescription, modifier)
@@ -155,8 +155,8 @@ fun HigBackButton(onClick: () -> Unit, contentDescription: String, modifier: Mod
 data class HigTab(val label: String, val icon: SvgIcon, val badge: Int = 0)
 
 /**
- * Thanh tab iOS 26: viên con nhộng kính nổi trên nội dung; tab đang chọn có viên sáng bên trong trượt theo (lò xo) và màu accent.
- * [accessory] (tuỳ chọn) = nút tròn kính tách riêng bên phải, ví dụ Tìm kiếm.
+ * The iOS 26 tab bar: a floating glass capsule over the content; the selected tab has a bright pill that springs along and the accent color.
+ * [accessory] (optional) = a separate round glass button on the right, e.g. Search.
  */
 @Composable
 fun HigTabBar(
@@ -204,7 +204,7 @@ fun HigTabBar(
 
 // ───────────────────────────── Search & text field ─────────────────────────────
 
-/** Ô tìm kiếm con nhộng 36dp: kính lúp, chữ gợi ý, nút xoá khi có chữ. [placeholder]/[clearLabel] lấy từ Language của app. */
+/** A 36dp capsule search field: magnifier, placeholder, clear button when there is text. [placeholder]/[clearLabel] come from the app's Language. */
 @Composable
 fun HigSearchField(
     value: String, onValueChange: (String) -> Unit, placeholder: String, clearLabel: String,
@@ -236,7 +236,7 @@ fun HigSearchField(
     }
 }
 
-/** Ô nhập trong hàng của section (kiểu form Settings): nhãn bên trái tuỳ chọn, chữ gợi ý xám. */
+/** A text field inside a section row (Settings-style form): optional label on the left, grey placeholder. */
 @Composable
 fun HigTextField(
     value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
