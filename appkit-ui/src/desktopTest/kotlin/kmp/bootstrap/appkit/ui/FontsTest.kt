@@ -17,8 +17,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * Font nhúng là mặc định của AppTheme (cả kiểu chữ Material), và lần kiểm chữ ghi log đủ để biết vì sao khi chữ mất
- * trên máy thật (xem KitFonts).
+ * Embedded fonts are the AppTheme default (Material type scale included), and the text check logs enough to learn why text goes missing
+ * on real devices (see KitFonts).
  */
 class FontsTest {
     private val events = mutableListOf<LogEvent>()
@@ -39,34 +39,34 @@ class FontsTest {
         var label: FontFamily? = null
         val scene = ImageComposeScene(width = 300, height = 200, density = Density(2f)) {
             AppTheme(TaperLightColors, TaperDarkColors, ThemeMode.Light) {
-                // AppTheme lồng nhau (như màn camera của Recam) không được ghi log kiểm chữ lần nữa.
+                // Nested AppThemes (like Recam's camera screen) must not log the text check again.
                 AppTheme(TaperDarkColors, TaperDarkColors, ThemeMode.Dark) {
                     sans = A.type.sans; body = MaterialTheme.typography.bodyLarge.fontFamily; label = MaterialTheme.typography.labelLarge.fontFamily
-                    Text("Xin chào")
+                    Text("Hello")
                 }
             }
         }
         try {
             repeat(5) { scene.render(it * 16_000_000L) }
-            assertNotEquals(FontFamily.SansSerif, sans, "AppTheme mặc định phải dùng font nhúng, không phải font hệ thống")
-            assertEquals(sans, body, "Text không truyền style (Material bodyLarge) phải dùng font nhúng")
+            assertNotEquals(FontFamily.SansSerif, sans, "the AppTheme default must use the embedded font, not the system font")
+            assertEquals(sans, body, "Text without a style (Material bodyLarge) must use the embedded font")
             assertEquals(sans, label)
 
             val first = textChecks()
-            assertEquals(1, first.size, "lần mở: đúng một dòng kiểm chữ (AppTheme lồng nhau không ghi lại): $first")
+            assertEquals(1, first.size, "at launch: exactly one text check line (nested AppThemes do not log again): $first")
             val e = first.single()
             assertEquals("text check", e.msg)
             assertEquals(LogLevel.Info, e.level)
             assertEquals("start", e.field("reason"))
             assertTrue((e.field("embedded_w") as Int) > 0)
             assertTrue((e.field("system_w") as Int) > 0)
-            assertEquals(false, e.field("same_as_system"), "font nhúng đo ra giống hệt font hệ thống: font nhúng không được dùng")
-            assertTrue(synchronized(events) { events.none { it.msg == "font file unreadable" } }, "file font của kit phải đọc được: $events")
+            assertEquals(false, e.field("same_as_system"), "the embedded font measured exactly like the system font: the embedded font is not used")
+            assertTrue(synchronized(events) { events.none { it.msg == "font file unreadable" } }, "the kit font files must be readable: $events")
 
             KitFonts.check("resume")
             repeat(5) { scene.render((10 + it) * 16_000_000L) }
             val after = textChecks()
-            assertEquals(2, after.size, "KitFonts.check phải ghi thêm đúng một dòng: $after")
+            assertEquals(2, after.size, "KitFonts.check must log exactly one more line: $after")
             assertEquals("resume", after.last().field("reason"))
         } finally {
             scene.close()

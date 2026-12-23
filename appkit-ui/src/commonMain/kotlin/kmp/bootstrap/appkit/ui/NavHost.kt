@@ -6,17 +6,17 @@ import androidx.compose.runtime.getValue
 import kmp.bootstrap.appkit.Navigator
 
 /*
- * Nối [Navigator] (ngăn xếp điều hướng, không dính Compose) vào màn hình:
+ * Connects a [Navigator] (the navigation stack, no Compose) to screens:
  *
  *     val nav = remember { Navigator<Route>(Route.Home) }
- *     NavHost(nav) { route ->                         // vẽ route hiện tại; nút lùi Android tự lùi ngăn xếp
+ *     NavHost(nav) { route ->                         // draws the current route; Android back pops the stack
  *         when (route) {
  *             Route.Home -> HomeScreen(onOpen = { nav.push(Route.Detail(it)) })
  *             is Route.Detail -> DetailScreen(route.id)
  *         }
  *     }
  *
- * Nút lùi: Android → lùi một màn, hết ngăn xếp thì để hệ điều hành thoát app. iOS không có nút lùi hệ thống (dùng nút ‹ của AppHeader).
+ * Back button: Android → back one screen, and at the root lets the OS close the app. iOS has no system back button (use the ‹ of AppHeader).
  */
 @Composable
 fun <R : Any> NavHost(navigator: Navigator<R>, content: @Composable (R) -> Unit) {
@@ -25,6 +25,6 @@ fun <R : Any> NavHost(navigator: Navigator<R>, content: @Composable (R) -> Unit)
     content(stack.last())
 }
 
-/** Bắt nút lùi của hệ điều hành khi [enabled]. Android cài thật; iOS và desktop không làm gì. */
+/** Handles the OS back button when [enabled]. Implemented on Android; iOS and desktop do nothing. */
 @Composable
 expect fun BackHandler(enabled: Boolean, onBack: () -> Unit)

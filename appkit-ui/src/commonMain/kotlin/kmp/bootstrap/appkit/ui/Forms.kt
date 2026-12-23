@@ -67,36 +67,36 @@ import kotlinx.datetime.plus
 
 /*
  * Form (shadcn: Field, Form, Input Group, Textarea, Switch, Checkbox, Radio Group, Slider, Select, Combobox, Input OTP,
- * Calendar, Date Picker). Kiểm hợp lệ như react-hook-form + zod, nhưng không cần thư viện:
+ * Calendar, Date Picker). Validation like react-hook-form + zod, without a library:
  *
  *     val form = rememberFormState()
- *     val email = form.field("email", required = true) { if ("@" !in it) "Email không hợp lệ" else null }
- *     AppField("Email", email)                              // tự hiện lỗi sau khi người dùng đã gõ hoặc đã bấm gửi
- *     AppButton("Lưu", onClick = { form.submit { values -> save(values["email"]!!) } })
+ *     val email = form.field("email", required = true) { if ("@" !in it) "Invalid email" else null }
+ *     AppField("Email", email)                              // shows the error after the user typed or pressed submit
+ *     AppButton("Save", onClick = { form.submit { values -> save(values["email"]!!) } })
  */
 
-// ---------- trạng thái form ----------
+// ---------- form state ----------
 
-/** Một ô của [FormState]: giá trị, đã chạm chưa, lỗi. */
+/** One field of a [FormState]: value, touched, error. */
 @Stable
 class FieldState internal constructor(val name: String, initial: String, private val required: Boolean, private val form: FormState, private val rule: ((String) -> String?)?) {
     var value by mutableStateOf(initial)
         private set
-    /** Đã gõ ít nhất một lần: lỗi chỉ hiện từ lúc này (hoặc sau khi bấm gửi), không hiện ngay khi mở màn. */
+    /** Typed at least once: errors show from now on (or after submit), never right when the screen opens. */
     var touched by mutableStateOf(false)
         private set
 
     fun onChange(v: String) { value = v; touched = true }
     fun set(v: String) { value = v }
 
-    /** Lỗi của giá trị hiện tại, bất kể đã chạm hay chưa. */
+    /** The error of the current value, touched or not. */
     fun check(): String? = if (required && value.isBlank()) Language.text(Msg.UiRequired) else rule?.invoke(value)
 
-    /** Lỗi để HIỆN: chỉ khi đã chạm hoặc đã bấm gửi. */
+    /** The error to SHOW: only once touched or submitted. */
     val error: String? get() = if (touched || form.submitted) check() else null
 }
 
-/** Trạng thái cả form. Tạo bằng [rememberFormState]; khai ô bằng [field] (gọi lại khi vẽ lại vẫn trả đúng ô cũ). */
+/** The whole form state. Create with [rememberFormState]; declare fields with [field] (calling it again on recomposition returns the same field). */
 @Stable
 class FormState {
     private val fields = mutableStateMapOf<String, FieldState>()
@@ -110,7 +110,7 @@ class FormState {
     val errors: Map<String, String> get() = fields.mapNotNull { (k, f) -> f.check()?.let { k to it } }.toMap()
     val isValid: Boolean get() = errors.isEmpty()
 
-    /** Bấm gửi: đánh dấu đã gửi (mọi lỗi hiện ra); hợp lệ thì gọi [onValid] với giá trị. Trả về có hợp lệ không. */
+    /** Submit: marks as submitted (every error shows); if valid calls [onValid] with the values. Returns whether it is valid. */
     fun submit(onValid: (Map<String, String>) -> Unit): Boolean {
         submitted = true
         if (!isValid) return false
@@ -118,19 +118,19 @@ class FormState {
         return true
     }
 
-    /** Về trạng thái ban đầu của lỗi (sau khi lưu xong), giữ giá trị. */
+    /** Resets the error state (after saving), keeping the values. */
     fun resetErrors() { submitted = false }
 }
 
 @Composable fun rememberFormState(): FormState = remember { FormState() }
 
-/** [AppField] nối thẳng với một ô của form: giá trị, lỗi, sự kiện gõ. */
+/** [AppField] bound to one form field: value, error, typing events. */
 @Composable
 fun AppField(label: String, field: FieldState, modifier: Modifier = Modifier, placeholder: String = "", hint: String? = null,
              keyboard: KeyboardType = KeyboardType.Text, password: Boolean = false, numeric: Boolean = false) =
     AppField(label, field.value, field::onChange, modifier, placeholder, hint, keyboard = keyboard, password = password, numeric = numeric, error = field.error)
 
-/** shadcn Field: nhãn (có dấu * khi bắt buộc), nội dung tuỳ ý, gợi ý và lỗi bên dưới. Bọc quanh mọi điều khiển không phải ô chữ. */
+/** shadcn Field: a label (with * when required), any content, hint and error below. Wrap any control that is not a text field. */
 @Composable
 fun FormField(label: String, modifier: Modifier = Modifier, hint: String? = null, error: String? = null, required: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -143,11 +143,11 @@ fun FormField(label: String, modifier: Modifier = Modifier, hint: String? = null
     }
 }
 
-// ---------- ô chữ ----------
+// ---------- text fields ----------
 
 /**
- * shadcn Input Group: ô nhập có icon/tiền tố bên trái, hậu tố/nút bên phải, nút xoá nhanh.
- * [onSubmit] chạy khi bấm phím Enter/Tìm trên bàn phím.
+ * shadcn Input Group: an input with an icon/prefix on the left, a suffix/button on the right, a quick clear button.
+ * [onSubmit] runs on the keyboard's Enter/Search key.
  */
 @Composable
 fun InputGroup(
@@ -201,7 +201,7 @@ fun InputGroup(
     )
 }
 
-/** shadcn Textarea: nhiều dòng, tự giãn từ [minLines], đếm ký tự khi có [maxLength] (gõ quá thì cắt). */
+/** shadcn Textarea: multi-line, grows from [minLines], counts characters with [maxLength] (cuts past the limit). */
 @Composable
 fun Textarea(
     label: String?,
@@ -237,9 +237,9 @@ fun Textarea(
     }
 }
 
-// ---------- chọn ----------
+// ---------- choices ----------
 
-/** shadcn Switch. [label] là nhãn trợ năng khi công tắc đứng một mình (trong [SettingsRow] thì hàng đã có chữ). */
+/** shadcn Switch. [label] is the accessibility label when the switch stands alone (inside a [SettingsRow] the row has the text). */
 @Composable
 fun AppSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: String? = null) {
     val c = A.colors
@@ -253,7 +253,7 @@ fun AppSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mo
     )
 }
 
-/** Công tắc kèm nhãn và mô tả, bấm cả dòng cũng đổi. */
+/** A switch with a label and description; tapping the whole row toggles too. */
 @Composable
 fun SwitchField(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true) {
     Row(modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +262,7 @@ fun SwitchField(label: String, checked: Boolean, onCheckedChange: (Boolean) -> U
     }
 }
 
-/** shadcn Checkbox kèm nhãn. [checked] = null là "chọn một phần" (ví dụ chọn một vài mục trong danh sách). */
+/** shadcn Checkbox with a label. [checked] = null is "partly checked" (e.g. some items of a list selected). */
 @Composable
 fun AppCheckbox(checked: Boolean?, onCheckedChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true) {
     val c = A.colors
@@ -274,10 +274,10 @@ fun AppCheckbox(checked: Boolean?, onCheckedChange: (Boolean) -> Unit, label: St
     }
 }
 
-/** Một lựa chọn của [RadioGroup] / [Select] / [Combobox]. */
+/** One option of a [RadioGroup] / [Select] / [Combobox]. */
 data class Option<V>(val value: V, val label: String, val description: String? = null, val enabled: Boolean = true)
 
-/** shadcn Radio Group: chọn đúng một. */
+/** shadcn Radio Group: pick exactly one. */
 @Composable
 fun <V> RadioGroup(options: List<Option<V>>, selected: V?, onSelect: (V) -> Unit, modifier: Modifier = Modifier) {
     val c = A.colors
@@ -294,7 +294,7 @@ fun <V> RadioGroup(options: List<Option<V>>, selected: V?, onSelect: (V) -> Unit
     }
 }
 
-/** shadcn Slider. [valueText] hiện giá trị bên phải nhãn (ví dụ "70%"). [steps] = số nấc ở giữa (0 = trượt liền). */
+/** shadcn Slider. [valueText] shows the value right of the label (e.g. "70%"). [steps] = number of stops in between (0 = continuous). */
 @Composable
 fun AppSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, label: String? = null, valueText: String? = null,
               range: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, enabled: Boolean = true) {
@@ -311,7 +311,7 @@ fun AppSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modi
     }
 }
 
-/** Slider hai đầu (khoảng giá trị). */
+/** A two-thumb slider (a value range). */
 @Composable
 fun AppRangeSlider(value: ClosedFloatingPointRange<Float>, onChange: (ClosedFloatingPointRange<Float>) -> Unit, modifier: Modifier = Modifier,
                    label: String? = null, valueText: String? = null, range: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, enabled: Boolean = true) {
@@ -326,7 +326,7 @@ fun AppRangeSlider(value: ClosedFloatingPointRange<Float>, onChange: (ClosedFloa
     }
 }
 
-/** Ô bấm trông như ô nhập, dùng mở danh sách/lịch (Select, Combobox, Date Picker). */
+/** A tappable box that looks like an input, used to open lists/calendars (Select, Combobox, Date Picker). */
 @Composable
 internal fun PickerTrigger(text: String?, placeholder: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, icon: SvgIcon = AppIcons.ChevronDown, error: Boolean = false, label: String? = null) {
     val c = A.colors
@@ -342,7 +342,7 @@ internal fun PickerTrigger(text: String?, placeholder: String, onClick: () -> Un
     }
 }
 
-/** shadcn Select: chọn một trong danh sách ngắn (menu thả ngay dưới ô). Danh sách dài/cần tìm thì dùng [Combobox]. */
+/** shadcn Select: pick one of a short list (a menu right under the box). For long/searchable lists use [Combobox]. */
 @Composable
 fun <V> Select(options: List<Option<V>>, selected: V?, onSelect: (V) -> Unit, modifier: Modifier = Modifier,
                placeholder: String = Language.text(Msg.UiSelect), enabled: Boolean = true, error: Boolean = false) {
@@ -362,7 +362,7 @@ fun <V> Select(options: List<Option<V>>, selected: V?, onSelect: (V) -> Unit, mo
     }
 }
 
-/** shadcn Combobox: chọn trong danh sách dài có ô tìm (mở trong [Sheet]). Tìm không phân biệt hoa thường và dấu. */
+/** shadcn Combobox: pick from a long list with a search box (opens in a [Sheet]). Search ignores case and accents. */
 @Composable
 fun <V> Combobox(options: List<Option<V>>, selected: V?, onSelect: (V) -> Unit, modifier: Modifier = Modifier, title: String? = null,
                  placeholder: String = Language.text(Msg.UiSelect), enabled: Boolean = true, error: Boolean = false) {
@@ -373,15 +373,15 @@ fun <V> Combobox(options: List<Option<V>>, selected: V?, onSelect: (V) -> Unit, 
     }
 }
 
-// ---------- mã nhiều ô (shadcn Input OTP) ----------
+// ---------- multi-box code (shadcn Input OTP) ----------
 
-/** Giữ lại ký tự hợp lệ của mã, tối đa [length] ký tự (dán "12 34-56" → "123456"). [upper] đổi chữ thường thành hoa. */
+/** Keeps the valid characters of a code, at most [length] (pasting "12 34-56" → "123456"). [upper] uppercases letters. */
 fun cleanCode(raw: String, length: Int, allowed: (Char) -> Boolean = Char::isDigit, upper: Boolean = true): String =
     raw.map { if (upper) it.uppercaseChar() else it }.filter(allowed).take(length).joinToString("")
 
 /**
- * Ô nhập mã chia ô (mã ghép đôi, mã đặt lại mật khẩu). Dán cả mã được; gõ đủ [length] ký tự thì gọi [onComplete].
- * [allowed] mặc định chỉ nhận số; mã chữ+số: `allowed = { it.isLetterOrDigit() }`.
+ * A code input split into boxes (pairing codes, password reset codes). Pasting a whole code works; typing [length] characters calls [onComplete].
+ * [allowed] accepts digits only by default; for letters+digits: `allowed = { it.isLetterOrDigit() }`.
  */
 @Composable
 fun CodeInput(value: String, onChange: (String) -> Unit, length: Int = 6, modifier: Modifier = Modifier, allowed: (Char) -> Boolean = Char::isDigit,
@@ -413,30 +413,30 @@ fun CodeInput(value: String, onChange: (String) -> Unit, length: Int = 6, modifi
                         ) { Txt(ch?.toString() ?: "", A.type.numericLarge.copy(fontSize = 22.sp, textAlign = TextAlign.Center)) }
                     }
                 }
-                Box(Modifier.size(1.dp)) { inner() }   // ô chữ thật (vô hình) để bàn phím và dán hoạt động
+                Box(Modifier.size(1.dp)) { inner() }   // the real (invisible) text field so the keyboard and paste work
             }
         },
     )
 }
 
-// ---------- lịch (shadcn Calendar, Date Picker) ----------
+// ---------- calendar (shadcn Calendar, Date Picker) ----------
 
-/** Khoảng ngày [start]..[end] (end = null khi mới chọn đầu khoảng). */
+/** A date range [start]..[end] (end = null when only the start is picked). */
 data class DateRange(val start: LocalDate, val end: LocalDate? = null) {
     operator fun contains(d: LocalDate): Boolean = if (end == null) d == start else d in start..end
 }
 
-/** Chọn khoảng bằng hai lần chạm: lần đầu là đầu khoảng, lần hai là cuối (chạm trước đầu khoảng thì bắt đầu lại từ đó). */
+/** Range selection with two taps: the first is the start, the second the end (tapping before the start restarts from there). */
 fun nextRange(current: DateRange?, tapped: LocalDate): DateRange = when {
     current == null || current.end != null -> DateRange(tapped)
     tapped < current.start -> DateRange(tapped)
     else -> DateRange(current.start, tapped)
 }
 
-/** Số ngày của tháng. */
+/** Days in a month. */
 fun daysInMonth(year: Int, month: Int): Int = LocalDate(year, month, 1).plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY).dayOfMonth
 
-/** Các ô của lưới tháng, tuần bắt đầu thứ Hai; ô trống (null) ở đầu và cuối cho đủ tuần. */
+/** The cells of a month grid, weeks starting on Monday; empty cells (null) at the start and end fill whole weeks. */
 fun monthCells(year: Int, month: Int): List<LocalDate?> {
     val first = LocalDate(year, month, 1)
     val lead = first.dayOfWeek.isoDayNumber - 1
@@ -445,7 +445,7 @@ fun monthCells(year: Int, month: Int): List<LocalDate?> {
     return cells + List((7 - cells.size % 7) % 7) { null }
 }
 
-/** "Tháng 12, 2026" / "December 2026" / "2026年12月" theo ngôn ngữ hiện tại. */
+/** "Tháng 12, 2026" / "December 2026" / "2026年12月" in the current language. */
 fun monthTitle(year: Int, month: Int): String =
     Language.text(Msg.UiMonthYear).replace("{month}", Language.text(MONTHS[month - 1])).replace("{year}", year.toString())
 
@@ -453,8 +453,8 @@ private val MONTHS = listOf(Msg.UiMonth1, Msg.UiMonth2, Msg.UiMonth3, Msg.UiMont
 private val WEEKDAYS = listOf(Msg.UiMon, Msg.UiTue, Msg.UiWed, Msg.UiThu, Msg.UiFri, Msg.UiSat, Msg.UiSun)
 
 /**
- * shadcn Calendar: lưới tháng, nút tháng trước/sau. Chọn một ngày ([selected]/[onSelect]) hoặc một khoảng ([range]/[onRangeChange]).
- * [marked] vẽ chấm dưới ngày (ví dụ ngày có sự kiện). Ngày ngoài [min]..[max] không bấm được.
+ * shadcn Calendar: a month grid with previous/next buttons. Pick one day ([selected]/[onSelect]) or a range ([range]/[onRangeChange]).
+ * [marked] draws a dot under days (e.g. days with events). Days outside [min]..[max] cannot be tapped.
  */
 @Composable
 fun Calendar(
@@ -510,7 +510,7 @@ fun Calendar(
     }
 }
 
-/** shadcn Date Picker: ô hiện ngày đã chọn, bấm mở lịch trong [Sheet]; chọn xong tự đóng. [format] đổi cách hiện ngày. */
+/** shadcn Date Picker: a box showing the picked date, tap to open a calendar in a [Sheet]; closes after picking. [format] changes how dates show. */
 @Composable
 fun DatePicker(
     value: LocalDate?,

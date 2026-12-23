@@ -45,12 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * Bộ component nhỏ, đặt tên và API theo shadcn (Card, Button, Input, Badge, Alert, Tabs…) trên nền Material 3.
- * Mọi màu lấy từ `A.colors` (token shadcn) nên đổi theme là đổi tất cả. Thêm component mới: viết một @Composable ở đây,
- * chỉ đọc `A.colors`/`A.type`, không giữ màu cứng.
+ * Small components named and shaped like shadcn (Card, Button, Input, Badge, Alert, Tabs…) on top of Material 3.
+ * Every color comes from `A.colors` (shadcn tokens), so changing the theme changes everything. New component: write a @Composable here
+ * that only reads `A.colors`/`A.type`, never hard-coded colors.
  */
 
-/** Chữ với kiểu + màu của theme. Màu mặc định là `foreground`. */
+/** Text with a theme style + color. The default color is `foreground`. */
 @Composable
 fun Txt(text: String, style: TextStyle = A.type.body, color: Color = A.colors.foreground, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
     Text(text = text, style = style, color = color, modifier = modifier, maxLines = maxLines)
@@ -59,7 +59,7 @@ fun Txt(text: String, style: TextStyle = A.type.body, color: Color = A.colors.fo
 @Composable
 fun Muted(text: String, style: TextStyle = A.type.small, modifier: Modifier = Modifier) = Txt(text, style, A.colors.mutedForeground, modifier)
 
-/** shadcn Card: nền `card`, viền `border`, bo 14dp. `outline` đổi màu viền (ví dụ viền theo mức tải). */
+/** shadcn Card: `card` background, `border` outline, 14dp corners. `outline` changes the border color (e.g. by load level). */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -78,10 +78,10 @@ fun AppCard(
     )
 }
 
-/** Biến thể của nút, như `variant` của shadcn/Bootstrap Button. */
+/** Button variants, like the `variant` of a shadcn/Bootstrap Button. */
 enum class ButtonVariant { Default, Secondary, Outline, Destructive, Ghost, Link }
 
-/** Cỡ nút, như `size`: Sm 13sp · Md 14sp · Lg 16sp. */
+/** Button sizes, like `size`: Sm 13sp · Md 14sp · Lg 16sp. */
 enum class ButtonSize(val font: Int, val padH: Int, val padV: Int) { Sm(13, 12, 7), Md(14, 16, 11), Lg(16, 20, 14) }
 
 @Composable
@@ -121,7 +121,7 @@ fun AppButton(
     }
 }
 
-/** shadcn Input kèm nhãn phía trên. Số liệu dùng `numeric = true` (số = chữ mono). */
+/** shadcn Input with a label above. Numbers use `numeric = true` (numbers = mono). */
 @Composable
 fun AppField(
     label: String,
@@ -135,12 +135,12 @@ fun AppField(
     password: Boolean = false,
     numeric: Boolean = false,
     singleLine: Boolean = true,
-    /** Lỗi của ô (viền đỏ + câu lỗi thay cho [hint]); dùng với [FormState] qua `AppField(label, field)`. */
+    /** The field error (red border + message instead of [hint]); used with [FormState] through `AppField(label, field)`. */
     error: String? = null,
 ) {
     val c = A.colors
     val style = if (numeric) A.type.numeric else A.type.body
-    var shown by remember { mutableStateOf(false) }   // ô mật khẩu: nút Hiện/Ẩn để xem lại đã gõ gì
+    var shown by remember { mutableStateOf(false) }   // password fields: a Show/Hide button to check what was typed
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt(label, A.type.small.copy(fontSize = 13.sp))
@@ -153,7 +153,7 @@ fun AppField(
             value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(), singleLine = singleLine,
             textStyle = style.copy(color = c.foreground),
             placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder, color = c.mutedForeground, style = style) }),
-            // Mật khẩu, email: không tự viết hoa / tự sửa (iOS mặc định viết hoa chữ đầu → sai mật khẩu).
+            // Passwords, emails: no auto-capitalization / autocorrect (iOS capitalizes the first letter by default → wrong password).
             keyboardOptions = if (password || keyboard == KeyboardType.Email || keyboard == KeyboardType.Password || keyboard == KeyboardType.Uri)
                 KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
             else KeyboardOptions(keyboardType = keyboard),
@@ -173,8 +173,8 @@ fun AppField(
 }
 
 /**
- * shadcn Alert. `destructive = true` cho lỗi, ngược lại là thông báo màu chính.
- * [tone] chọn ý nghĩa khác (thành công, cảnh báo…); [title] thêm dòng tiêu đề đậm; [icon] đặt icon bên trái.
+ * shadcn Alert. `destructive = true` for errors, otherwise an informational message in the primary color.
+ * [tone] picks another meaning (success, warning…); [title] adds a bold title line; [icon] puts an icon on the left.
  */
 @Composable
 fun AppAlert(message: String, modifier: Modifier = Modifier, destructive: Boolean = false, title: String? = null, tone: Tone? = null, icon: SvgIcon? = null) {
@@ -197,13 +197,13 @@ fun Spinner(modifier: Modifier = Modifier, label: String? = null) {
     }
 }
 
-/** shadcn Badge: nhãn nhỏ bo tròn. */
+/** shadcn Badge: a small rounded label. */
 @Composable
 fun Badge(text: String, modifier: Modifier = Modifier, color: Color = A.colors.mutedForeground) {
     Txt(text, A.type.tiny, color, modifier.clip(RoundedCornerShape(50)).border(BorderStroke(1.dp, A.colors.border), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
 }
 
-/** Chọn một trong vài lựa chọn (shadcn Tabs / ToggleGroup). */
+/** Pick one of a few options (shadcn Tabs / ToggleGroup). */
 @Composable
 fun <V> Segmented(options: List<Pair<V, String>>, selected: V, onSelect: (V) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val c = A.colors
@@ -220,7 +220,7 @@ fun <V> Segmented(options: List<Pair<V, String>>, selected: V, onSelect: (V) -> 
     }
 }
 
-/** Nhãn + giá trị số (chữ mono) trong lưới chỉ số. */
+/** A label + numeric value (mono) in a metrics grid. */
 @Composable
 fun Stat(label: String, value: String, modifier: Modifier = Modifier, big: Boolean = false, color: Color = A.colors.foreground) {
     Column(modifier) {
@@ -229,7 +229,7 @@ fun Stat(label: String, value: String, modifier: Modifier = Modifier, big: Boole
     }
 }
 
-/** Ảnh đại diện: có ảnh thì hiện, không thì chữ cái đầu. Việc tải ảnh để app lo (kit không biết API nào). */
+/** Avatar: the image if there is one, otherwise initials. Loading the image is up to the app (the kit knows no API). */
 @Composable
 fun Avatar(name: String?, image: ImageBitmap? = null, size: Int = 32, modifier: Modifier = Modifier) {
     val c = A.colors
@@ -239,7 +239,7 @@ fun Avatar(name: String?, image: ImageBitmap? = null, size: Int = 32, modifier: 
     }
 }
 
-/** Tiêu đề màn hình + phụ đề (chữ serif: câu do người viết, không phải số). */
+/** Screen title + subtitle (text written by people, not numbers). */
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null) {
     Column(Modifier.padding(bottom = 16.dp)) {
@@ -259,7 +259,7 @@ fun SectionTitle(text: String, trailing: String? = null) {
 @Composable
 fun Gap(h: Int = 12) = Box(Modifier.height(h.dp))
 
-/** Trạng thái tải dữ liệu: đang tải / lỗi (có nút thử lại) / có dữ liệu. App dùng cho bất kỳ màn nào gọi API. */
+/** Data loading state: loading / failed (with a retry button) / ready. For any screen that calls an API. */
 sealed interface Loadable<out T> {
     data object Loading : Loadable<Nothing>
     data class Failed(val message: String) : Loadable<Nothing>

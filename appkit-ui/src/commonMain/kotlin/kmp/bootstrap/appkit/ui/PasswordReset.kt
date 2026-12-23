@@ -13,9 +13,9 @@ import kmp.bootstrap.appkit.Msg
 import kotlinx.coroutines.launch
 
 /**
- * Quên mật khẩu, phần không có giao diện: bước 1 xin mã qua email, bước 2 nhập mã + mật khẩu mới.
- * `ui` không biết `network`: app truyền hai hàm gọi server, trả `null` khi thành công hoặc câu lỗi để hiện
- * (thường là `client.requestPasswordReset(email)` / `client.resetPassword(…)` của appkit-network rồi `errorMessageOf`).
+ * Forgotten password, the UI-free part: step 1 asks for an emailed code, step 2 takes the code + a new password.
+ * `ui` does not know `network`: the app passes two functions calling the server, returning `null` on success or an error message to show
+ * (usually appkit-network's `client.requestPasswordReset(email)` / `client.resetPassword(…)`, then `errorMessageOf`).
  */
 class PasswordResetFlow(
     private val sendCode: suspend (email: String) -> String?,
@@ -34,20 +34,20 @@ class PasswordResetFlow(
     val canSend get() = !busy && email.trim().contains('@')
     val canReset get() = !busy && code.isNotBlank() && password.isNotEmpty()
 
-    /** Bước 1 (và "Gửi lại mã"). Server đúng chuẩn không cho biết email có tài khoản hay không, nên thành công là sang bước nhập mã. */
+    /** Step 1 (and "Resend code"). A well-behaved server never says whether the email has an account, so success moves on to the code step. */
     suspend fun send() {
         if (!canSend) return
         run({ sendCode(email.trim()) }) { step = Step.Code; code = "" }
     }
 
-    /** Bước 2. Mật khẩu quá ngắn thì báo ngay, không gọi server. */
+    /** Step 2. A password that is too short is reported at once, without calling the server. */
     suspend fun submit() {
         if (!canReset) return
         if (password.length < minLength) { error = tooShort(minLength); return }
         run({ reset(email.trim(), code.trim(), password) }) { step = Step.Done; password = "" }
     }
 
-    /** Quay lại bước nhập email (sửa email gõ nhầm). */
+    /** Back to the email step (to fix a typo). */
     fun editEmail() { step = Step.Email; error = null }
 
     private suspend fun run(call: suspend () -> String?, onOk: () -> Unit) {
@@ -60,8 +60,8 @@ class PasswordResetFlow(
 }
 
 /**
- * Trang "Quên mật khẩu" dùng chung: email → mã + mật khẩu mới → xong. Chữ lấy từ [Language] (en/vi/zh/es).
- * [onDone] khi đổi xong (về màn đăng nhập, hoặc vào app nếu server trả token), [onBack] để quay lại đăng nhập.
+ * The shared "Forgot password" page: email → code + new password → done. Text comes from [Language] (en/vi/zh/es).
+ * [onDone] when changed (back to sign-in, or into the app if the server returns tokens), [onBack] to return to sign-in.
  *
  *     PasswordResetPage(
  *         sendCode = { email -> client.requestPasswordReset(email).let { if (it.status in 200..299) null else client.errorMessageOf(it) } },

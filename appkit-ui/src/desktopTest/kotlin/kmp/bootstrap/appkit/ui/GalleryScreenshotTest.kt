@@ -16,8 +16,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Chụp từng mục của trang trưng bày (sáng + tối) ra `build/screenshots/gallery-<mục>-<sáng|tối>.png`: bằng chứng nhìn được
- * rằng component vẽ ra đúng ở cả hai theme. Khổ điện thoại 390dp; thêm một ảnh khổ rộng cho bố cục thích ứng.
+ * Captures each gallery section (light + dark) to `build/screenshots/gallery-<section>-<light|dark>.png`: visible proof
+ * that components draw correctly in both themes. Phone width 390dp; plus one wide image for adaptive layouts.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 class GalleryScreenshotTest {
@@ -32,7 +32,7 @@ class GalleryScreenshotTest {
             repeat(4) { scene.render(it * 16_000_000L) }
             val png = scene.render(80_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
             File("build/screenshots").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
-            assertTrue(png.size > 5_000, "ảnh $name không được trống")
+            assertTrue(png.size > 5_000, "image $name must not be empty")
         } finally { scene.close() }
     }
 
@@ -42,7 +42,7 @@ class GalleryScreenshotTest {
     )
 
     private fun section(s: GallerySection) {
-        Language.current = "vi"
+        Language.current = "en"
         for ((mode, tag) in listOf(ThemeMode.Light to "light", ThemeMode.Dark to "dark")) {
             shoot("gallery-${s.name.lowercase()}-$tag", mode, heights.getValue(s)) { Page(scroll = false) { GalleryBlock(s, today) } }
         }
@@ -58,22 +58,22 @@ class GalleryScreenshotTest {
     @Test fun data() = section(GallerySection.Data)
     @Test fun mobile() = section(GallerySection.Mobile)
 
-    /** Hộp xác nhận và toast đang mở (vẽ trên cùng nội dung). */
+    /** The confirm dialog and a toast open (drawn on top of the content). */
     @Test fun openOverlays() {
-        Language.current = "vi"
-        toast("Đã gỡ camera", Tone.Success, actionLabel = "Hoàn tác", onAction = {})
+        Language.current = "en"
+        toast("Camera removed", Tone.Success, actionLabel = "Undo", onAction = {})
         shoot("gallery-overlays-open-dark", ThemeMode.Dark, 640) {
             Box(Modifier.fillMaxSize()) { Page(scroll = false) { GalleryBlock(GallerySection.Overlays, today, openOverlays = true) }; Toaster() }
         }
     }
 
-    /** Màn rộng (tablet/desktop): AdaptiveNav chuyển sang thanh bên. */
+    /** A wide screen (tablet/desktop): AdaptiveNav switches to a side rail. */
     @Test fun wideLayout() {
-        Language.current = "vi"
+        Language.current = "en"
         shoot("gallery-adaptive-wide-light", ThemeMode.Light, 420, widthDp = 900) {
-            AdaptiveNav(listOf(TabItem("home", "Trang chủ", AppIcons.Home), TabItem("events", "Sự kiện", AppIcons.Bell), TabItem("me", "Tài khoản", AppIcons.User)), "home", {}) {
-                TwoPane(first = { Page(scroll = false) { SettingsGroup("Camera") { row("Phòng khách", onClick = {}); row("Cửa trước", onClick = {}) } } },
-                    second = { Page(scroll = false) { H3("Phòng khách"); AspectRatio(16f / 9f) { } } })
+            AdaptiveNav(listOf(TabItem("home", "Home", AppIcons.Home), TabItem("events", "Events", AppIcons.Bell), TabItem("me", "Account", AppIcons.User)), "home", {}) {
+                TwoPane(first = { Page(scroll = false) { SettingsGroup("Camera") { row("Living room", onClick = {}); row("Front door", onClick = {}) } } },
+                    second = { Page(scroll = false) { H3("Living room"); AspectRatio(16f / 9f) { } } })
             }
         }
     }

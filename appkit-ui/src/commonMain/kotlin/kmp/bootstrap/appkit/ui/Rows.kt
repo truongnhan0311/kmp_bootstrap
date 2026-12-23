@@ -34,21 +34,21 @@ import androidx.compose.ui.unit.sp
 import kmp.bootstrap.appkit.SvgIcon
 
 /*
- * Hàng, nút và chữ (shadcn: Item, Button Group, Toggle, Kbd, Badge, Card, Separator, Typography, Avatar).
+ * Rows, buttons and text (shadcn: Item, Button Group, Toggle, Kbd, Badge, Card, Separator, Typography, Avatar).
  *
- *     SettingsGroup("Camera", footer = "Tắt để camera không gửi thông báo.") {
- *         row("Tên", value = "Phòng khách", icon = AppIcons.Home, onClick = { … })
- *         switch("Phát hiện chuyển động", checked = motion, onChange = { motion = it })
- *         row("Gỡ camera", destructive = true, chevron = false, onClick = { … })
+ *     SettingsGroup("Camera", footer = "Turn off so the camera sends no notifications.") {
+ *         row("Name", value = "Living room", icon = AppIcons.Home, onClick = { … })
+ *         switch("Motion detection", checked = motion, onChange = { motion = it })
+ *         row("Remove camera", destructive = true, chevron = false, onClick = { … })
  *     }
  */
 
-// ---------- màu theo ý nghĩa ----------
+// ---------- colors by meaning ----------
 
-/** Ý nghĩa của một thông báo/nhãn. Thành công/cảnh báo lấy token `success`/`warning` nếu theme có, không thì rơi về màu gần nhất. */
+/** The meaning of a message/badge. Success/warning use the `success`/`warning` tokens if the theme has them, otherwise the closest color. */
 enum class Tone { Neutral, Info, Success, Warning, Danger }
 
-/** Màu của [tone] theo theme hiện tại (không có màu cứng). */
+/** The color of [tone] in the current theme (no hard-coded colors). */
 @Composable
 fun toneColor(tone: Tone): Color {
     val c = A.colors
@@ -61,9 +61,9 @@ fun toneColor(tone: Tone): Color {
     }
 }
 
-// ---------- nút ----------
+// ---------- buttons ----------
 
-/** Nút tròn chỉ có icon. [label] là nhãn trợ năng (đọc cho người khiếm thị), bắt buộc vì nút không có chữ. */
+/** A round icon-only button. [label] is the accessibility label (read to blind users), required because the button has no text. */
 @Composable
 fun AppIconButton(
     icon: SvgIcon,
@@ -87,10 +87,10 @@ fun AppIconButton(
     ) { AppIcon(icon, size = size * 0.5f, color = fg.copy(alpha = alpha)) }
 }
 
-/** Một nút trong [ButtonGroup]. */
+/** One button of a [ButtonGroup]. */
 data class GroupButton(val label: String, val onClick: () -> Unit, val icon: SvgIcon? = null, val enabled: Boolean = true)
 
-/** shadcn Button Group: các nút dính liền nhau, chung viền (ví dụ "Sao chép | Chia sẻ | Xoá"). */
+/** shadcn Button Group: buttons joined together with a shared border (e.g. "Copy | Share | Delete"). */
 @Composable
 fun ButtonGroup(buttons: List<GroupButton>, modifier: Modifier = Modifier, size: ButtonSize = ButtonSize.Sm) {
     val c = A.colors
@@ -110,7 +110,7 @@ fun ButtonGroup(buttons: List<GroupButton>, modifier: Modifier = Modifier, size:
     }
 }
 
-/** shadcn Toggle: nút bật/tắt một trạng thái (tắt tiếng, ghim). Đang bật thì nền `muted`. */
+/** shadcn Toggle: a button toggling a state (mute, pin). When on, the background is `muted`. */
 @Composable
 fun Toggle(pressed: Boolean, onPressedChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier, icon: SvgIcon? = null, showLabel: Boolean = true, enabled: Boolean = true) {
     val c = A.colors
@@ -129,7 +129,7 @@ fun Toggle(pressed: Boolean, onPressedChange: (Boolean) -> Unit, label: String, 
     }
 }
 
-/** shadcn Kbd: phím tắt (bản desktop), ví dụ `Kbd("⌘K")`. */
+/** shadcn Kbd: a keyboard shortcut (desktop), e.g. `Kbd("⌘K")`. */
 @Composable
 fun Kbd(text: String, modifier: Modifier = Modifier) {
     val c = A.colors
@@ -137,9 +137,9 @@ fun Kbd(text: String, modifier: Modifier = Modifier) {
         modifier.clip(RoundedCornerShape(5.dp)).background(c.muted).border(BorderStroke(1.dp, c.border), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
 }
 
-// ---------- nhãn ----------
+// ---------- badges ----------
 
-/** Kiểu của Badge (shadcn `variant`). */
+/** Badge variants (shadcn `variant`). */
 enum class BadgeVariant { Default, Secondary, Outline, Destructive }
 
 @Composable
@@ -155,7 +155,7 @@ fun Badge(text: String, variant: BadgeVariant, modifier: Modifier = Modifier) {
     Txt(text, A.type.tiny.copy(fontWeight = FontWeight.Medium), fg, modifier.clip(shape).background(bg).border(BorderStroke(1.dp, line), shape).padding(horizontal = 8.dp, vertical = 2.dp))
 }
 
-/** Nhãn trạng thái: chấm màu + chữ ("Trực tuyến", "Mất kết nối"). */
+/** A status badge: a colored dot + text ("Online", "Disconnected"). */
 @Composable
 fun StatusPill(text: String, tone: Tone = Tone.Neutral, modifier: Modifier = Modifier) {
     val color = toneColor(tone)
@@ -167,7 +167,7 @@ fun StatusPill(text: String, tone: Tone = Tone.Neutral, modifier: Modifier = Mod
     }
 }
 
-/** Nhóm ảnh đại diện chồng lên nhau; quá [max] người thì ô cuối là "+N". */
+/** Overlapping avatars; beyond [max] people the last one shows "+N". */
 @Composable
 fun AvatarGroup(names: List<String>, modifier: Modifier = Modifier, images: List<ImageBitmap?> = emptyList(), max: Int = 4, size: Int = 28) {
     val shown = names.take(max)
@@ -180,9 +180,9 @@ fun AvatarGroup(names: List<String>, modifier: Modifier = Modifier, images: List
     }
 }
 
-// ---------- thẻ (các phần của shadcn Card) ----------
+// ---------- cards (parts of a shadcn Card) ----------
 
-/** Đầu thẻ: tiêu đề, mô tả, và [action] (nút nhỏ) ở góc phải. Dùng trong [AppCard]. */
+/** Card header: title, description, and an [action] (small button) in the corner. Use inside an [AppCard]. */
 @Composable
 fun CardHeader(title: String, description: String? = null, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().pb(3), verticalAlignment = Alignment.Top) {
@@ -197,7 +197,7 @@ fun CardHeader(title: String, description: String? = null, modifier: Modifier = 
 @Composable fun CardTitle(text: String, modifier: Modifier = Modifier) = Txt(text, A.type.section.copy(fontSize = 16.sp), modifier = modifier)
 @Composable fun CardDescription(text: String, modifier: Modifier = Modifier) = Muted(text, A.type.body, modifier)
 
-/** Chân thẻ: các nút xếp sang phải, có đường kẻ phía trên. */
+/** Card footer: buttons right aligned, with a line above. */
 @Composable
 fun CardFooter(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Column(modifier.fillMaxWidth().pt(3)) {
@@ -206,12 +206,12 @@ fun CardFooter(modifier: Modifier = Modifier, content: @Composable RowScope.() -
     }
 }
 
-// ---------- đường kẻ ----------
+// ---------- separators ----------
 
-/** Đường kẻ dọc (giữa các mục trên cùng một hàng). */
+/** A vertical line (between items on one row). */
 @Composable fun VerticalDivider(height: Dp = 20.dp, modifier: Modifier = Modifier) = Box(modifier.width(1.dp).height(height).background(A.colors.border))
 
-/** Đường kẻ có chữ ở giữa: ──── hoặc ────. */
+/** A line with text in the middle: ──── or ────. */
 @Composable
 fun TextDivider(text: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -219,17 +219,17 @@ fun TextDivider(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- chữ (shadcn Typography) ----------
+// ---------- text (shadcn Typography) ----------
 
 @Composable fun H1(text: String, modifier: Modifier = Modifier) = Txt(text, A.type.title.copy(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold), modifier = modifier)
 @Composable fun H2(text: String, modifier: Modifier = Modifier) = Txt(text, A.type.title.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold), modifier = modifier)
 @Composable fun H3(text: String, modifier: Modifier = Modifier) = Txt(text, A.type.title.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold), modifier = modifier)
 @Composable fun H4(text: String, modifier: Modifier = Modifier) = Txt(text, A.type.section.copy(fontSize = 17.sp, lineHeight = 22.sp), modifier = modifier)
 
-/** Câu dẫn lớn, màu nhạt (dưới tiêu đề trang). */
+/** A large muted lead sentence (under the page title). */
 @Composable fun Lead(text: String, modifier: Modifier = Modifier) = Txt(text, A.type.body.copy(fontSize = 17.sp, lineHeight = 24.sp), A.colors.mutedForeground, modifier)
 
-/** Trích dẫn: vạch trái + chữ nghiêng. */
+/** A quote: a left bar + italic text. */
 @Composable
 fun Blockquote(text: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth()) {
@@ -239,7 +239,7 @@ fun Blockquote(text: String, modifier: Modifier = Modifier) {
 }
 private val IntrinsicLine = 40.dp
 
-/** Danh sách gạch đầu dòng. */
+/** A bulleted list. */
 @Composable
 fun BulletList(items: List<String>, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -247,16 +247,16 @@ fun BulletList(items: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-/** Mã trong dòng (tên lệnh, mã lỗi). */
+/** Inline code (command names, error codes). */
 @Composable
 fun InlineCode(text: String, modifier: Modifier = Modifier) =
     Txt(text, A.type.numeric.copy(fontSize = 13.sp), A.colors.foreground, modifier.clip(RoundedCornerShape(4.dp)).background(A.colors.muted).padding(horizontal = 4.dp, vertical = 1.dp))
 
-// ---------- hàng cài đặt (shadcn Item) ----------
+// ---------- settings rows (shadcn Item) ----------
 
 /**
- * Một hàng: icon, tiêu đề, mô tả, giá trị bên phải và mũi tên (khi bấm được) hoặc [trailing] tuỳ ý.
- * [destructive] tô màu đỏ cho hành động xoá/gỡ.
+ * One row: icon, title, description, a value on the right and a chevron (when tappable) or any [trailing].
+ * [destructive] colors delete/remove actions red.
  */
 @Composable
 fun SettingsRow(
@@ -290,27 +290,27 @@ fun SettingsRow(
     }
 }
 
-/** Nơi khai các hàng của [SettingsGroup]. Các hàng tự có đường kẻ ngăn cách. */
+/** Where [SettingsGroup] rows are declared. Rows get separators automatically. */
 class SettingsScope {
     internal val rows = mutableListOf<@Composable () -> Unit>()
 
-    /** Hàng thường: bấm mở trang khác (mũi tên) hoặc chỉ hiện giá trị. */
+    /** A plain row: opens another page (chevron) or just shows a value. */
     fun row(title: String, subtitle: String? = null, icon: SvgIcon? = null, value: String? = null, destructive: Boolean = false,
             enabled: Boolean = true, chevron: Boolean? = null, onClick: (() -> Unit)? = null) {
         rows += { SettingsRow(title, subtitle = subtitle, icon = icon, value = value, onClick = onClick, chevron = chevron ?: (onClick != null), destructive = destructive, enabled = enabled) }
     }
 
-    /** Hàng có công tắc; bấm cả hàng cũng đổi công tắc. */
+    /** A row with a switch; tapping the whole row toggles too. */
     fun switch(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, icon: SvgIcon? = null, enabled: Boolean = true) {
         rows += { SettingsRow(title, subtitle = subtitle, icon = icon, enabled = enabled, onClick = { onChange(!checked) }, chevron = false,
             trailing = { AppSwitch(checked, onChange, enabled = enabled, label = title) }) }
     }
 
-    /** Hàng tự vẽ (vẫn có đường kẻ ngăn cách). */
+    /** A custom row (still with separators). */
     fun item(content: @Composable () -> Unit) { rows += content }
 }
 
-/** Nhóm cài đặt kiểu iOS/shadcn: nhãn nhóm, thẻ chứa các hàng ngăn bằng đường kẻ, chú thích dưới nhóm. */
+/** An iOS/shadcn-style settings group: a group label, a card holding rows separated by lines, a footer note. */
 @Composable
 fun SettingsGroup(title: String? = null, modifier: Modifier = Modifier, footer: String? = null, content: SettingsScope.() -> Unit) {
     val rows = SettingsScope().apply(content).rows

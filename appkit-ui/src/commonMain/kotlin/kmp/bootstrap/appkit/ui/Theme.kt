@@ -19,10 +19,10 @@ import androidx.compose.ui.unit.sp
 import kmp.bootstrap.appkit.ThemeMode
 
 /**
- * Bộ màu theo ĐÚNG tên token của shadcn (`--background`, `--primary`, `--muted-foreground`…) để sinh được từ CSS của web
- * bằng `tools/shadcn-theme.mjs` — web và app dùng chung một bảng màu, đổi ở một chỗ.
+ * Colors named EXACTLY like shadcn tokens (`--background`, `--primary`, `--muted-foreground`…) so they can be generated from the web CSS
+ * by `tools/shadcn-theme.mjs` — web and app share one palette, changed in one place.
  *
- * `extra` chứa token riêng của app (vùng công suất, màu biểu đồ…): `colors.extra("fitness")`.
+ * `extra` holds app-specific tokens (power zones, chart colors…): `colors.extra("fitness")`.
  */
 @Immutable
 data class AppColors(
@@ -38,13 +38,13 @@ data class AppColors(
     val border: Color, val input: Color, val ring: Color,
     val extra: Map<String, Color> = emptyMap(),
 ) {
-    /** Màu token riêng của app; thiếu thì ném lỗi rõ ràng thay vì trả màu đoán. */
-    fun extra(name: String): Color = extra[name] ?: error("thiếu token màu '$name' — thêm vào CSS rồi sinh lại theme")
+    /** An app-specific token color; missing → a clear error instead of a guessed color. */
+    fun extra(name: String): Color = extra[name] ?: error("missing color token '$name' — add it to the CSS and regenerate the theme")
 }
 
 /**
- * Ba họ chữ: giao diện, số liệu, và câu văn do người/AI viết. Giá trị mặc định ở đây là họ chữ hệ thống, nhưng [AppTheme]
- * mặc định dùng [kitTypography] (font nhúng): đừng dùng font hệ thống trên iOS (xem [KitFonts]).
+ * Three type families: UI, numbers, and prose written by people/AI. The defaults here are system families, but [AppTheme]
+ * uses [kitTypography] (embedded fonts) by default: do not use system fonts on iOS (see [KitFonts]).
  */
 @Immutable
 data class AppTypography(
@@ -62,10 +62,10 @@ data class AppTypography(
     val prose = TextStyle(fontFamily = serif, fontSize = 15.sp, lineHeight = 22.sp)
 }
 
-val LocalAppColors = staticCompositionLocalOf<AppColors> { error("AppTheme chưa được bọc quanh màn hình này") }
+val LocalAppColors = staticCompositionLocalOf<AppColors> { error("AppTheme is not wrapped around this screen") }
 val LocalAppTypography = staticCompositionLocalOf { AppTypography() }
 
-/** Truy cập nhanh: `A.colors.primary`, `A.type.body`. */
+/** Shortcut: `A.colors.primary`, `A.type.body`. */
 object A {
     val colors: AppColors @Composable get() = LocalAppColors.current
     val type: AppTypography @Composable get() = LocalAppTypography.current
@@ -81,7 +81,7 @@ fun AppTheme(
 ) {
     val useDark = when (mode) { ThemeMode.Dark -> true; ThemeMode.Light -> false; ThemeMode.System -> isSystemInDarkTheme() }
     val c = if (useDark) dark else light
-    // null = font nhúng của kit (mặc định). App muốn font riêng thì truyền AppTypography của mình.
+    // null = the kit's embedded fonts (default). Apps wanting their own fonts pass their own AppTypography.
     val type = typography ?: kitTypography()
     val material = remember(type) { type.material() }
     val outer = !LocalTextCheckRunning.current
@@ -91,14 +91,14 @@ fun AppTheme(
     }
 }
 
-/** Như [AppTheme] nhưng lấy sáng/tối từ [AppSettings] (đã nhớ qua các lần mở app): `settings.setTheme(ThemeMode.Dark)` là UI đổi ngay. */
+/** Like [AppTheme] but light/dark comes from [AppSettings] (remembered across launches): `settings.setTheme(ThemeMode.Dark)` updates the UI at once. */
 @Composable
 fun AppTheme(light: AppColors, dark: AppColors, settings: kmp.bootstrap.appkit.AppSettings, typography: AppTypography? = null, content: @Composable () -> Unit) {
     val mode by settings.theme.collectAsState()
     AppTheme(light, dark, mode, typography, content)
 }
 
-/** Ánh xạ token shadcn sang ColorScheme của Material 3 để component Material mặc định cũng đúng màu. */
+/** Maps shadcn tokens to a Material 3 ColorScheme so default Material components get the right colors too. */
 fun AppColors.toMaterial() =
     if (dark) darkColorScheme(
         primary = primary, onPrimary = primaryForeground, secondary = secondary, onSecondary = secondaryForeground,

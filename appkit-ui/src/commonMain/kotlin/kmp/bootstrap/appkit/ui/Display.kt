@@ -58,17 +58,17 @@ import kmp.bootstrap.appkit.Msg
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /*
- * Hiển thị (shadcn: Accordion, Collapsible, Tabs, Progress, Skeleton, Aspect Ratio, Carousel, Table, Data Table, Command, Pagination).
+ * Display (shadcn: Accordion, Collapsible, Tabs, Progress, Skeleton, Aspect Ratio, Carousel, Table, Data Table, Command, Pagination).
  *
  *     Accordion(listOf(
- *         AccordionItem("Camera không lên hình?") { Txt("Kiểm tra Wi-Fi của máy camera…") },
- *         AccordionItem("Đổi gói thế nào?") { Txt("Vào Tài khoản → Gói.") },
+ *         AccordionItem("No picture from the camera?") { Txt("Check the camera phone's Wi-Fi…") },
+ *         AccordionItem("How do I change plans?") { Txt("Go to Account → Plan.") },
  *     ))
  */
 
-// ---------- gập / mở ----------
+// ---------- collapse / expand ----------
 
-/** shadcn Collapsible: [header] luôn hiện (bấm để gập/mở), [content] hiện khi mở. */
+/** shadcn Collapsible: [header] always shown (tap to collapse/expand), [content] shown when open. */
 @Composable
 fun Collapsible(open: Boolean, onOpenChange: (Boolean) -> Unit, header: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
@@ -82,10 +82,10 @@ fun Collapsible(open: Boolean, onOpenChange: (Boolean) -> Unit, header: @Composa
     }
 }
 
-/** Một mục của [Accordion]. */
+/** One item of an [Accordion]. */
 class AccordionItem(val title: String, val content: @Composable ColumnScope.() -> Unit)
 
-/** shadcn Accordion: danh sách mục gập/mở, ngăn bằng đường kẻ. [multiple] = mở nhiều mục cùng lúc. */
+/** shadcn Accordion: a list of collapsible items separated by lines. [multiple] = several open at once. */
 @Composable
 fun Accordion(items: List<AccordionItem>, modifier: Modifier = Modifier, multiple: Boolean = false, initiallyOpen: Set<Int> = emptySet()) {
     var open by remember { mutableStateOf(initiallyOpen) }
@@ -97,16 +97,16 @@ fun Accordion(items: List<AccordionItem>, modifier: Modifier = Modifier, multipl
     }
 }
 
-/** Tập mục đang mở sau khi mục [index] chuyển sang [open]; không [multiple] thì chỉ giữ một mục. */
+/** The set of open items after item [index] becomes [open]; without [multiple] only one stays open. */
 fun toggleOpen(current: Set<Int>, index: Int, open: Boolean, multiple: Boolean): Set<Int> = when {
     !open -> current - index
     multiple -> current + index
     else -> setOf(index)
 }
 
-// ---------- tab nội dung ----------
+// ---------- content tabs ----------
 
-/** shadcn Tabs: hàng tab gạch chân và nội dung của tab đang chọn (khác [TabBar] là thanh điều hướng của cả app). */
+/** shadcn Tabs: an underlined tab row and the selected tab's content (unlike [TabBar], the app-wide navigation bar). */
 @Composable
 fun <K> Tabs(tabs: List<Pair<K, String>>, selected: K, onSelect: (K) -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.(K) -> Unit) {
     val c = A.colors
@@ -127,9 +127,9 @@ fun <K> Tabs(tabs: List<Pair<K, String>>, selected: K, onSelect: (K) -> Unit, mo
     }
 }
 
-// ---------- tiến độ, chờ tải ----------
+// ---------- progress, loading ----------
 
-/** shadcn Progress: thanh ngang. [value] 0..1; null = chưa biết bao lâu (chạy liên tục). */
+/** shadcn Progress: a horizontal bar. [value] 0..1; null = unknown duration (runs continuously). */
 @Composable
 fun Progress(value: Float?, modifier: Modifier = Modifier, label: String? = null) {
     val c = A.colors
@@ -144,7 +144,7 @@ fun Progress(value: Float?, modifier: Modifier = Modifier, label: String? = null
     }
 }
 
-/** Tiến độ dạng vòng. [value] null = quay liên tục. */
+/** Circular progress. [value] null = spins continuously. */
 @Composable
 fun CircularProgress(value: Float?, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val c = A.colors
@@ -152,7 +152,7 @@ fun CircularProgress(value: Float?, modifier: Modifier = Modifier, size: Dp = 40
     else CircularProgressIndicator(progress = { value.coerceIn(0f, 1f) }, modifier = modifier.size(size), color = c.primary, trackColor = c.muted, strokeWidth = 4.dp)
 }
 
-/** shadcn Skeleton: khối xám nhấp nháy giữ chỗ khi đang tải. Đặt cỡ bằng [modifier] (ví dụ `Modifier.fillMaxWidth().height(16.dp)`). */
+/** shadcn Skeleton: a shimmering grey placeholder while loading. Size it with [modifier] (e.g. `Modifier.fillMaxWidth().height(16.dp)`). */
 @Composable
 fun Skeleton(modifier: Modifier = Modifier, radius: Radius = Radius.Md) {
     val t = rememberInfiniteTransition()
@@ -160,7 +160,7 @@ fun Skeleton(modifier: Modifier = Modifier, radius: Radius = Radius.Md) {
     Box(modifier.alpha(a).rounded(radius).background(A.colors.muted))
 }
 
-/** Khung xương của một hàng danh sách (ảnh tròn + hai dòng chữ), lặp [rows] lần. */
+/** The skeleton of a list row (round image + two text lines), repeated [rows] times. */
 @Composable
 fun SkeletonList(rows: Int = 3, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -175,14 +175,14 @@ fun SkeletonList(rows: Int = 3, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- tỉ lệ, carousel ----------
+// ---------- aspect ratio, carousel ----------
 
-/** shadcn Aspect Ratio: khung giữ tỉ lệ rộng/cao (16f/9f cho video). */
+/** shadcn Aspect Ratio: a box keeping a width/height ratio (16f/9f for video). */
 @Composable
 fun AspectRatio(ratio: Float, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) =
     Box(modifier.fillMaxWidth().aspectRatio(ratio).rounded(Radius.Lg).background(A.colors.muted), content = content)
 
-/** shadcn Carousel: vuốt ngang từng trang, có chấm chỉ trang ở dưới. */
+/** shadcn Carousel: swipe between pages horizontally, with page dots below. */
 @Composable
 fun Carousel(pageCount: Int, modifier: Modifier = Modifier, dots: Boolean = true, pageSpacing: Dp = 12.dp, onPage: ((Int) -> Unit)? = null, page: @Composable (Int) -> Unit) {
     val state = rememberPagerState { pageCount }
@@ -199,9 +199,9 @@ fun Carousel(pageCount: Int, modifier: Modifier = Modifier, dots: Boolean = true
     }
 }
 
-// ---------- bảng ----------
+// ---------- tables ----------
 
-/** shadcn Table: bảng tĩnh. Cột trong [numeric] (chỉ số cột) dùng chữ mono, căn phải. Vừa chỗ thì giãn cho đầy, rộng hơn thì cuộn ngang. */
+/** shadcn Table: a static table. Columns in [numeric] (column indexes) use mono, right aligned. Stretches to fill when it fits, scrolls sideways when wider. */
 @Composable
 fun SimpleTable(headers: List<String>, rows: List<List<String>>, modifier: Modifier = Modifier, numeric: Set<Int> = emptySet(), columnWidth: Dp = 120.dp, caption: String? = null) {
     val c = A.colors
@@ -225,7 +225,7 @@ fun SimpleTable(headers: List<String>, rows: List<List<String>>, modifier: Modif
     }
 }
 
-/** Bề rộng cột: tổng nhỏ hơn chỗ có thì giãn theo tỉ lệ cho đầy; lớn hơn thì giữ nguyên (bảng cuộn ngang). */
+/** Column widths: a total smaller than the space stretches proportionally to fill; larger stays as is (the table scrolls sideways). */
 fun fitColumns(widths: List<Dp>, available: Dp): List<Dp> {
     val total = widths.fold(0.dp) { a, w -> a + w }
     if (total <= 0.dp || total >= available) return widths
@@ -233,13 +233,13 @@ fun fitColumns(widths: List<Dp>, available: Dp): List<Dp> {
     return widths.map { it * k }
 }
 
-/** Một cột của [DataTable]: tiêu đề, cách lấy chữ hiện, khoá sắp xếp (null = không sắp được), số (mono, căn phải). */
+/** One [DataTable] column: title, how to get the text, a sort key (null = not sortable), numeric (mono, right aligned). */
 class TableColumn<T>(val title: String, val width: Dp = 120.dp, val numeric: Boolean = false, val sortKey: ((T) -> Comparable<*>?)? = null, val text: (T) -> String)
 
-/** Cột đang sắp xếp và chiều. */
+/** The sorted column and direction. */
 data class TableSort(val column: Int, val ascending: Boolean = true)
 
-/** Sắp xếp + lọc hàng của [DataTable] (hàm thuần, test được): lọc theo [query] trên chữ mọi cột, rồi sắp theo [sort]. */
+/** Sorting + filtering of [DataTable] rows (a pure, testable function): filter by [query] over the text of every column, then sort by [sort]. */
 fun <T> tableView(rows: List<T>, columns: List<TableColumn<T>>, sort: TableSort?, query: String): List<T> {
     val q = foldText(query.trim())
     val filtered = if (q.isEmpty()) rows else rows.filter { r -> columns.any { foldText(it.text(r)).contains(q) } }
@@ -250,8 +250,8 @@ fun <T> tableView(rows: List<T>, columns: List<TableColumn<T>>, sort: TableSort?
 }
 
 /**
- * shadcn Data Table: bảng có ô lọc, bấm tiêu đề để sắp xếp (bấm lần nữa đổi chiều), chọn hàng ([onRowClick]).
- * Danh sách rất dài thì phân trang ở server, bảng này giữ hết hàng trong bộ nhớ.
+ * shadcn Data Table: a table with a filter box, tap a header to sort (tap again to reverse), row selection ([onRowClick]).
+ * For very long lists page on the server; this table keeps every row in memory.
  */
 @Composable
 fun <T> DataTable(rows: List<T>, columns: List<TableColumn<T>>, modifier: Modifier = Modifier, filterPlaceholder: String = Language.text(Msg.UiSearch),
@@ -293,12 +293,12 @@ fun <T> DataTable(rows: List<T>, columns: List<TableColumn<T>>, modifier: Modifi
     }
 }
 
-// ---------- tìm trong danh sách (shadcn Command) ----------
+// ---------- search within a list (shadcn Command) ----------
 
 private const val ACCENTED = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
 private const val PLAIN = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd"
 
-/** Chữ thường, bỏ dấu tiếng Việt (và dấu Latin thường gặp) để tìm "phong khach" ra "Phòng khách". */
+/** Lowercase without Vietnamese (and common Latin) accents, so "phong khach" finds "Phòng khách". */
 fun foldText(s: String): String = buildString(s.length) {
     for (ch in s.lowercase()) {
         val i = ACCENTED.indexOf(ch)
@@ -310,14 +310,14 @@ fun foldText(s: String): String = buildString(s.length) {
     }
 }
 
-/** Lọc [items] theo [query]: mọi từ trong câu tìm đều phải có trong nhãn (không phân biệt hoa thường, dấu, thứ tự). */
+/** Filters [items] by [query]: every word of the query must be in the label (ignoring case, accents and order). */
 fun <T> searchFilter(items: List<T>, query: String, label: (T) -> String): List<T> {
     val words = foldText(query).split(' ').filter { it.isNotBlank() }
     if (words.isEmpty()) return items
     return items.filter { item -> val l = foldText(label(item)); words.all { it in l } }
 }
 
-/** shadcn Command: ô tìm + danh sách lọc ngay khi gõ. Dùng trong [Sheet]/[Combobox] hoặc một màn tìm riêng. */
+/** shadcn Command: a search box + a list filtered while typing. Use inside a [Sheet]/[Combobox] or a search screen. */
 @Composable
 fun <T> SearchList(
     items: List<T>,
@@ -344,13 +344,13 @@ fun <T> SearchList(
     }
 }
 
-// ---------- tải thêm (thay cho Pagination trên điện thoại) ----------
+// ---------- load more (instead of Pagination on phones) ----------
 
-/** Có nên tải trang kế: còn dữ liệu, không đang tải, và đã cuộn tới gần cuối (còn ≤ [threshold] mục). */
+/** Whether to load the next page: more data exists, not loading, and scrolled near the end (≤ [threshold] items left). */
 fun shouldLoadMore(lastVisibleIndex: Int, total: Int, loading: Boolean, hasMore: Boolean, threshold: Int = 3): Boolean =
     hasMore && !loading && total > 0 && lastVisibleIndex >= total - 1 - threshold
 
-/** Gắn vào một LazyColumn: tự gọi [onLoadMore] khi người dùng cuộn gần cuối. Không gọi lặp khi đang tải. */
+/** Attach to a LazyColumn: calls [onLoadMore] when the user scrolls near the end. Never calls again while loading. */
 @Composable
 fun LoadMoreEffect(state: LazyListState, loading: Boolean, hasMore: Boolean, threshold: Int = 3, onLoadMore: () -> Unit) {
     val cb by rememberUpdatedState(onLoadMore)
@@ -363,7 +363,7 @@ fun LoadMoreEffect(state: LazyListState, loading: Boolean, hasMore: Boolean, thr
     }
 }
 
-/** Cuối danh sách: đang tải thì quay vòng, còn dữ liệu thì nút "Tải thêm" (cho danh sách không cuộn vô hạn). */
+/** End of a list: a spinner while loading, a "Load more" button when more exists (for lists without infinite scroll). */
 @Composable
 fun LoadMoreFooter(loading: Boolean, hasMore: Boolean, onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {

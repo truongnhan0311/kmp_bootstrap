@@ -63,37 +63,37 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /*
- * Cho điện thoại (shadcn không có vì là web) và bố cục theo cỡ màn:
+ * For phones (shadcn has none, being web) and layout by screen size:
  *
- *     AdaptiveNav(tabs, selected, onSelect = { selected = it }) {      // điện thoại: tab dưới · tablet/desktop: thanh bên
+ *     AdaptiveNav(tabs, selected, onSelect = { selected = it }) {      // phone: bottom tabs · tablet/desktop: side rail
  *         PullToRefresh(refreshing, onRefresh = { reload() }) {
- *             LazyColumn { items(cameras) { cam -> SwipeActions(end = listOf(SwipeAction("Xoá", AppIcons.Trash, Tone.Danger) { … })) { CameraRow(cam) } } }
+ *             LazyColumn { items(cameras) { cam -> SwipeActions(end = listOf(SwipeAction("Delete", AppIcons.Trash, Tone.Danger) { … })) { CameraRow(cam) } } }
  *         }
  *     }
  */
 
-// ---------- kéo để làm mới ----------
+// ---------- pull to refresh ----------
 
-/** Kéo xuống để làm mới. [content] phải cuộn được (LazyColumn, hoặc Column có verticalScroll). */
+/** Pull down to refresh. [content] must scroll (LazyColumn, or a Column with verticalScroll). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PullToRefresh(refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) { content() }
 }
 
-// ---------- vuốt hàng ----------
+// ---------- swipe rows ----------
 
-/** Một nút lộ ra khi vuốt hàng. */
+/** A button revealed by swiping a row. */
 class SwipeAction(val label: String, val icon: SvgIcon? = null, val tone: Tone = Tone.Neutral, val onClick: () -> Unit)
 
-/** Vị trí dừng sau khi thả tay: mở hẳn phía nào đã kéo quá nửa, không thì đóng. */
+/** Where a row settles on release: fully open on the side dragged past halfway, otherwise closed. */
 fun swipeSnap(offset: Float, startWidth: Float, endWidth: Float): Float = when {
     endWidth > 0 && offset < -endWidth / 2 -> -endWidth
     startWidth > 0 && offset > startWidth / 2 -> startWidth
     else -> 0f
 }
 
-/** Vuốt hàng sang trái lộ [end] (ví dụ Xoá), sang phải lộ [start] (ví dụ Ghim). Bấm nút thì chạy và đóng lại. */
+/** Swipe a row left to reveal [end] (e.g. Delete), right to reveal [start] (e.g. Pin). Tapping a button runs it and closes the row. */
 @Composable
 fun SwipeActions(end: List<SwipeAction>, modifier: Modifier = Modifier, start: List<SwipeAction> = emptyList(), actionWidth: Dp = 76.dp, content: @Composable () -> Unit) {
     val px = with(LocalDensity.current) { actionWidth.toPx() }
@@ -130,9 +130,9 @@ private fun SwipeButton(a: SwipeAction, width: Dp, onClick: () -> Unit) {
     }
 }
 
-// ---------- tìm, nút nổi ----------
+// ---------- search, floating button ----------
 
-/** Thanh tìm ở đầu màn: icon kính lúp, nút xoá, và chữ "Huỷ" khi có [onCancel] và đang có chữ. */
+/** A search bar at the top of a screen: magnifier icon, clear button, and "Cancel" when [onCancel] is set and there is text. */
 @Composable
 fun SearchBar(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = Language.text(Msg.UiSearch),
               onSubmit: (() -> Unit)? = null, onCancel: (() -> Unit)? = null) {
@@ -145,7 +145,7 @@ fun SearchBar(query: String, onQuery: (String) -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** Nút nổi (FAB). Có [label] thì là nút dài có chữ. Đặt trong `Box` với `Modifier.align(Alignment.BottomEnd).padding(16.dp)`. */
+/** A floating action button (FAB). With [label] it is an extended button with text. Put it in a `Box` with `Modifier.align(Alignment.BottomEnd).padding(16.dp)`. */
 @Composable
 fun Fab(icon: SvgIcon, contentLabel: String, onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null) {
     val c = A.colors
@@ -161,9 +161,9 @@ fun Fab(icon: SvgIcon, contentLabel: String, onClick: () -> Unit, modifier: Modi
     }
 }
 
-// ---------- các bước ----------
+// ---------- steps ----------
 
-/** Các bước có số (ghép camera: 1 Mở app · 2 Quét mã · 3 Xong). Bước trước [current] có dấu tích. */
+/** Numbered steps (camera pairing: 1 Open the app · 2 Scan the code · 3 Done). Steps before [current] show a check. */
 @Composable
 fun Stepper(steps: List<String>, current: Int, modifier: Modifier = Modifier) {
     val c = A.colors
@@ -186,7 +186,7 @@ fun Stepper(steps: List<String>, current: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** Chấm/vạch chỉ bước hiện tại (màn hướng dẫn vuốt). */
+/** Dots/bars marking the current step (swipeable onboarding). */
 @Composable
 fun StepDots(count: Int, current: Int, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -194,9 +194,9 @@ fun StepDots(count: Int, current: Int, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- xem ảnh ----------
+// ---------- image viewer ----------
 
-/** Xem ảnh toàn màn: chụm để phóng to (tới 5×), chạm hai lần để phóng/thu, nút đóng góc trên. */
+/** Full-screen image viewer: pinch to zoom (up to 5×), double tap to zoom in/out, a close button at the top. */
 @Composable
 fun ImageViewer(image: ImageBitmap, onClose: () -> Unit, description: String? = null) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -221,9 +221,9 @@ fun ImageViewer(image: ImageBitmap, onClose: () -> Unit, description: String? = 
 private fun Modifier.pointerInputDoubleTap(onDoubleTap: () -> Unit) =
     pointerInput(Unit) { detectTapGestures(onDoubleTap = { onDoubleTap() }) }
 
-// ---------- bố cục theo cỡ màn ----------
+// ---------- layout by screen size ----------
 
-/** Cỡ cửa sổ theo bề ngang (ngưỡng của Material: < 600dp điện thoại, < 840dp tablet dọc / máy gập, còn lại màn rộng). */
+/** Window size by width (Material breakpoints: < 600dp phones, < 840dp portrait tablets / foldables, otherwise wide). */
 enum class WindowWidth { Compact, Medium, Expanded }
 
 fun windowWidthOf(width: Dp): WindowWidth = when {
@@ -232,7 +232,7 @@ fun windowWidthOf(width: Dp): WindowWidth = when {
     else -> WindowWidth.Expanded
 }
 
-/** Chọn bố cục theo chỗ đang có (như CSS responsive): [medium] vắng thì dùng [expanded]. Đo theo ô cha, không theo cả màn. */
+/** Picks a layout by the available space (like responsive CSS): without [medium], [expanded] is used. Measured on the parent, not the whole screen. */
 @Composable
 fun Adaptive(modifier: Modifier = Modifier, compact: @Composable () -> Unit, medium: (@Composable () -> Unit)? = null, expanded: @Composable () -> Unit) {
     BoxWithConstraints(modifier) {
@@ -244,7 +244,7 @@ fun Adaptive(modifier: Modifier = Modifier, compact: @Composable () -> Unit, med
     }
 }
 
-/** Hai cột (danh sách | chi tiết) với vạch kéo ở giữa để đổi tỉ lệ. Trên điện thoại dùng cùng [Adaptive] để chỉ hiện một cột. */
+/** Two panes (list | detail) with a draggable divider. On phones use it with [Adaptive] to show one pane only. */
 @Composable
 fun TwoPane(first: @Composable () -> Unit, second: @Composable () -> Unit, modifier: Modifier = Modifier, ratio: Float = 0.4f, resizable: Boolean = true) {
     var r by remember { mutableFloatStateOf(ratio) }
@@ -261,7 +261,7 @@ fun TwoPane(first: @Composable () -> Unit, second: @Composable () -> Unit, modif
     }
 }
 
-/** Thanh điều hướng bên (shadcn Sidebar thu gọn) cho tablet/desktop: icon + chữ xếp dọc. */
+/** A side navigation rail (collapsed shadcn Sidebar) for tablets/desktop: icon + text stacked. */
 @Composable
 fun <T> NavRail(items: List<TabItem<T>>, selected: T, modifier: Modifier = Modifier, header: (@Composable () -> Unit)? = null, onSelect: (T) -> Unit) {
     val c = A.colors
@@ -279,7 +279,7 @@ fun <T> NavRail(items: List<TabItem<T>>, selected: T, modifier: Modifier = Modif
     }
 }
 
-/** Điều hướng tự đổi theo cỡ màn: điện thoại → [TabBar] dưới; tablet/desktop → [NavRail] bên trái. */
+/** Navigation that adapts to the screen: phones → bottom [TabBar]; tablets/desktop → [NavRail] on the left. */
 @Composable
 fun <T> AdaptiveNav(items: List<TabItem<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Adaptive(modifier.fillMaxSize(),

@@ -19,7 +19,7 @@ class ThemeLayoutTest {
 
     @Test fun radiusScaleIsOrderedAndFullIsPill() {
         val r = Radius.entries.map { it.dp.value }
-        assertEquals(r.sorted(), r, "thang bo góc tăng dần")
+        assertEquals(r.sorted(), r, "the radius scale increases")
         assertTrue(Radius.Full.dp > 100.dp)
     }
 
@@ -27,8 +27,8 @@ class ThemeLayoutTest {
         val red = Color(0xFFFF0000)
         val c = colors(false, mapOf("fitness" to red))
         assertEquals(red, c.extra("fitness"))
-        val e = assertFailsWith<IllegalStateException> { c.extra("không-có") }
-        assertTrue(e.message!!.contains("không-có"), "thông báo nêu tên token thiếu")
+        val e = assertFailsWith<IllegalStateException> { c.extra("missing-token") }
+        assertTrue(e.message!!.contains("missing-token"), "the message names the missing token")
     }
 
     @Test fun materialSchemeFollowsTheTokensAndTheDarkFlag() {
@@ -39,11 +39,11 @@ class ThemeLayoutTest {
         assertEquals(src.background, light.background); assertEquals(src.card, light.surface); assertEquals(src.destructive, light.error)
         assertEquals(src.border, light.outline); assertEquals(src.muted, light.surfaceVariant)
         assertEquals(colors(true).background, dark.background)
-        assertTrue(light != dark, "sáng và tối là hai bảng màu khác nhau")
+        assertTrue(light != dark, "light and dark are two different palettes")
     }
 
     @Test fun starterActivityBecomesARowWithTssAsTrailing() {
-        val row = StarterActivity("Đạp sáng", "Thứ 2", "1h13 · 32 km", 81).toRow()
-        assertEquals("Đạp sáng", row.title); assertEquals("Thứ 2 · 1h13 · 32 km", row.subtitle); assertEquals("81 TSS", row.trailing)
+        val row = StarterActivity("Morning ride", "Mon", "1h13 · 32 km", 81).toRow()
+        assertEquals("Morning ride", row.title); assertEquals("Mon · 1h13 · 32 km", row.subtitle); assertEquals("81 TSS", row.trailing)
     }
 }

@@ -26,23 +26,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /*
- * Bộ layout kiểu Tailwind/Bootstrap để dựng màn như viết TSX:
+ * Tailwind/Bootstrap-style layout helpers to build screens like writing TSX:
  *
- *     React (TSX)                               Compose (kit này)
+ *     React (TSX)                               Compose (this kit)
  *     <div className="flex flex-col gap-3">     Stack(gap = 3) { … }
  *     <div className="flex items-center gap-2"> Inline(gap = 2) { … }
  *     <div className="grid grid-cols-2 gap-3">  Grid(columns = 2, gap = 3) { cell { … }; cell { … } }
  *     className="p-4 rounded-lg border bg-card" Modifier.p(4).cardStyle()
- *     <Button variant="outline" size="sm">      AppButton("Lưu", onClick, variant = ButtonVariant.Outline, size = ButtonSize.Sm)
+ *     <Button variant="outline" size="sm">      AppButton("Save", onClick, variant = ButtonVariant.Outline, size = ButtonSize.Sm)
  *
- * Thang khoảng cách: 1 đơn vị = 4dp (như Tailwind) → `p(4)` = 16dp, `gap = 3` = 12dp.
- * Mọi màu lấy từ token theme (A.colors) nên đổi theme là đổi tất cả — không có màu cứng ở đây.
+ * Spacing scale: 1 unit = 4dp (like Tailwind) → `p(4)` = 16dp, `gap = 3` = 12dp.
+ * Every color comes from theme tokens (A.colors), so changing the theme changes everything — no hard-coded colors here.
  */
 
-/** Đơn vị khoảng cách: n × 4dp. */
+/** Spacing unit: n × 4dp. */
 fun space(n: Int): Dp = (n * 4).dp
 
-// ---- tiện ích Modifier (như className) ----
+// ---- Modifier helpers (like className) ----
 fun Modifier.p(n: Int) = padding(space(n))
 fun Modifier.px(n: Int) = padding(horizontal = space(n))
 fun Modifier.py(n: Int) = padding(vertical = space(n))
@@ -53,7 +53,7 @@ fun Modifier.pr(n: Int) = padding(end = space(n))
 fun Modifier.wFull() = fillMaxWidth()
 fun Modifier.onTap(onClick: (() -> Unit)?) = if (onClick != null) clickable(onClick = onClick) else this
 
-/** Bo góc theo thang: Sm 6 · Md 10 · Lg 14 · Xl 20 · Full tròn. */
+/** Corner radius scale: Sm 6 · Md 10 · Lg 14 · Xl 20 · Full round. */
 enum class Radius(val dp: Dp) { None(0.dp), Sm(6.dp), Md(10.dp), Lg(14.dp), Xl(20.dp), Full(999.dp) }
 fun Modifier.rounded(radius: Radius = Radius.Md) = clip(RoundedCornerShape(radius.dp))
 
@@ -63,25 +63,25 @@ fun Modifier.rounded(radius: Radius = Radius.Md) = clip(RoundedCornerShape(radiu
 @Composable fun Modifier.bgPrimary() = background(A.colors.primary)
 @Composable fun Modifier.bgColor(color: Color) = background(color)
 
-/** Viền mảnh màu `border` (hoặc màu bạn chọn), bo theo [radius]. */
+/** A thin `border`-colored outline (or a color you pick), rounded by [radius]. */
 @Composable fun Modifier.bordered(radius: Radius = Radius.Md, color: Color = A.colors.border, width: Dp = 1.dp) = border(BorderStroke(width, color), RoundedCornerShape(radius.dp))
 
-/** Kiểu thẻ shadcn: nền `card`, viền `border`, bo [radius] — dùng cho bất kỳ khối nào muốn trông như thẻ. */
+/** The shadcn card look: `card` background, `border` outline, [radius] corners — for any block that should look like a card. */
 @Composable fun Modifier.cardStyle(radius: Radius = Radius.Lg) = rounded(radius).bgCard().bordered(radius)
 
-// ---- khối bố cục ----
+// ---- layout blocks ----
 
-/** `flex flex-col gap-N`: xếp dọc, cách nhau [gap]. */
+/** `flex flex-col gap-N`: vertical stack, [gap] apart. */
 @Composable
 fun Stack(modifier: Modifier = Modifier, gap: Int = 3, align: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier, verticalArrangement = Arrangement.spacedBy(space(gap)), horizontalAlignment = align, content = content)
 
-/** `flex items-center gap-N`: xếp ngang, mặc định căn giữa theo chiều dọc. [spread] = `justify-between`. */
+/** `flex items-center gap-N`: horizontal row, vertically centered by default. [spread] = `justify-between`. */
 @Composable
 fun Inline(modifier: Modifier = Modifier, gap: Int = 2, align: Alignment.Vertical = Alignment.CenterVertically, spread: Boolean = false, content: @Composable RowScope.() -> Unit) =
     Row(modifier, horizontalArrangement = if (spread) Arrangement.SpaceBetween else Arrangement.spacedBy(space(gap)), verticalAlignment = align, content = content)
 
-/** `flex flex-wrap gap-N`: xếp ngang và xuống dòng khi hết chỗ (nhãn, chip). */
+/** `flex flex-wrap gap-N`: horizontal, wrapping when out of room (badges, chips). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Wrap(modifier: Modifier = Modifier, gap: Int = 2, content: @Composable () -> Unit) =
@@ -89,7 +89,7 @@ fun Wrap(modifier: Modifier = Modifier, gap: Int = 2, content: @Composable () ->
 
 class GridScope { internal val cells = mutableListOf<@Composable () -> Unit>(); fun cell(content: @Composable () -> Unit) { cells += content } }
 
-/** `grid grid-cols-N gap-M`: lưới [columns] cột chia đều; hàng cuối thiếu ô thì chừa trống. */
+/** `grid grid-cols-N gap-M`: an even grid of [columns] columns; a short last row leaves empty cells. */
 @Composable
 fun Grid(columns: Int, modifier: Modifier = Modifier, gap: Int = 3, content: GridScope.() -> Unit) {
     require(columns >= 1) { "columns must be >= 1" }
@@ -104,13 +104,13 @@ fun Grid(columns: Int, modifier: Modifier = Modifier, gap: Int = 3, content: Gri
     }
 }
 
-/** Căn giữa nội dung trong ô cha. */
+/** Centers the content in its parent. */
 @Composable fun Center(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Box(modifier, contentAlignment = Alignment.Center) { content() }
 
-/** Giới hạn bề rộng và căn giữa (máy tính bảng / desktop): nội dung không bị kéo giãn quá [maxWidth]. */
+/** Limits the width and centers (tablet / desktop): content never stretches beyond [maxWidth]. */
 @Composable
 fun Container(modifier: Modifier = Modifier, maxWidth: Dp = 640.dp, content: @Composable ColumnScope.() -> Unit) =
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { Column(modifier.widthIn(max = maxWidth).fillMaxWidth(), content = content) }
 
-/** Đường kẻ ngang mảnh. */
+/** A thin horizontal line. */
 @Composable fun Divider(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(A.colors.border))

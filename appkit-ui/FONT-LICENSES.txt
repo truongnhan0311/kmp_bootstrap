@@ -1,9 +1,9 @@
-Font nhúng của appkit-ui, đều theo SIL Open Font License 1.1 (https://openfontlicense.org):
-- Inter 4.1 (giao diện): The Inter Project Authors, https://github.com/rsms/inter
-- JetBrains Mono (số liệu): The JetBrains Mono Project Authors, https://github.com/JetBrains/JetBrainsMono
-Đã cắt còn Latin + tiếng Việt + dấu câu/ký hiệu thường gặp (pyftsubset, lệnh ở cuối Fonts.kt); ký tự khác (emoji…) rơi về font hệ thống.
+Fonts embedded in appkit-ui, all under the SIL Open Font License 1.1 (https://openfontlicense.org):
+- Inter 4.1 (UI): The Inter Project Authors, https://github.com/rsms/inter
+- JetBrains Mono (numbers): The JetBrains Mono Project Authors, https://github.com/JetBrains/JetBrainsMono
+Subset to Latin + Vietnamese + common punctuation/symbols (pyftsubset, command at the end of Fonts.kt); other characters (emoji…) fall back to the system font.
 
------ Inter LICENSE.txt (văn bản OFL 1.1 đầy đủ; JetBrains Mono dùng cùng văn bản, Copyright 2020 The JetBrains Mono Project Authors) -----
+----- Inter LICENSE.txt (full OFL 1.1 text; JetBrains Mono uses the same text, Copyright 2020 The JetBrains Mono Project Authors) -----
 Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

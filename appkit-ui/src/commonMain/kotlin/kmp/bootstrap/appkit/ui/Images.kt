@@ -11,16 +11,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import kmp.bootstrap.appkit.TtlCache
 import kotlin.time.Duration.Companion.hours
 
-/** Giải mã byte ảnh (PNG/JPEG/WebP) thành bitmap; null nếu hỏng. Cài theo nền tảng. */
+/** Decodes image bytes (PNG/JPEG/WebP) into a bitmap; null if broken. Implemented per platform. */
 expect fun decodeImage(bytes: ByteArray): ImageBitmap?
 
-/** Bộ nhớ đệm ảnh đã giải mã theo URL (tối đa 100 ảnh, giữ 1 giờ) — cuộn danh sách không tải lại avatar. Đổi ảnh thì `ImageCache.remove(url)`. */
+/** A cache of decoded images by URL (at most 100 images, kept 1 hour) — scrolling a list does not reload avatars. When an image changes, `ImageCache.remove(url)`. */
 object ImageCache { val cache = TtlCache<String, ImageBitmap>(ttl = 1.hours, maxEntries = 100) }
 
 /**
- * Ảnh đại diện tải từ mạng: hiện chữ cái đầu trong lúc chờ và khi tải hỏng. [fetch] là cách TẢI byte (kit không biết API nào):
+ * An avatar loaded from the network: shows initials while waiting and when loading fails. [fetch] is HOW bytes are loaded (the kit knows no API):
  *
- *     AsyncAvatar(user.name, user.avatarUrl, fetch = { client.getBytes(it) })      // client là AuthedClient: tự gắn JWT
+ *     AsyncAvatar(user.name, user.avatarUrl, fetch = { client.getBytes(it) })      // client is an AuthedClient: adds the JWT
  */
 @Composable
 fun AsyncAvatar(name: String?, url: String?, fetch: suspend (String) -> ByteArray?, modifier: Modifier = Modifier, size: Int = 32) {

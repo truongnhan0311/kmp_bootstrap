@@ -9,7 +9,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/** Dựng trang chủ mẫu ra PNG (sáng + tối) tại `build/screenshots/` — bằng chứng nhìn được cho bố cục. */
+/** Renders the starter home to PNG (light + dark) in `build/screenshots/` — visible proof of the layout. */
 @OptIn(ExperimentalComposeUiApi::class)
 class HomeScreenshotTest {
     private fun shoot(name: String, mode: ThemeMode, route: StarterRoute = StarterRoute.Main()) {
@@ -18,14 +18,14 @@ class HomeScreenshotTest {
             repeat(3) { scene.render(it * 16_000_000L) }
             val png = scene.render(64_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
             File("build/screenshots").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
-            assertTrue(png.size > 5_000, "ảnh không được trống")
+            assertTrue(png.size > 5_000, "the image must not be empty")
         } finally { scene.close() }
     }
 
     @Test fun darkHome() = shoot("home-dark", ThemeMode.Dark)
     @Test fun lightHome() = shoot("home-light", ThemeMode.Light)
     @Test fun login() = shoot("login", ThemeMode.Dark, StarterRoute.Login)
-    @Test fun detail() = shoot("detail", ThemeMode.Dark, StarterRoute.Detail("Đạp buổi sáng"))
+    @Test fun detail() = shoot("detail", ThemeMode.Dark, StarterRoute.Detail("Morning ride"))
     @Test fun calendar() = shoot("calendar", ThemeMode.Dark, StarterRoute.Calendar)
     @Test fun trends() = shoot("trends", ThemeMode.Dark, StarterRoute.Trends)
 }

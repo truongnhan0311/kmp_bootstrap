@@ -67,19 +67,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /*
- * Lớp phủ (shadcn: Dialog, Alert Dialog, Sheet/Drawer, Popover, Dropdown Menu, Context Menu, Tooltip, Sonner).
+ * Overlays (shadcn: Dialog, Alert Dialog, Sheet/Drawer, Popover, Dropdown Menu, Context Menu, Tooltip, Sonner).
  *
  *     var ask by remember { mutableStateOf(false) }
- *     AppButton("Gỡ camera", { ask = true }, variant = ButtonVariant.Destructive)
- *     ConfirmDialog(ask, "Gỡ camera?", "Camera sẽ không còn trong danh sách.", confirmLabel = "Gỡ", destructive = true,
- *         onConfirm = { remove(); toast("Đã gỡ camera", Tone.Success) }, onDismiss = { ask = false })
+ *     AppButton("Remove camera", { ask = true }, variant = ButtonVariant.Destructive)
+ *     ConfirmDialog(ask, "Remove camera?", "The camera will be removed from the list.", confirmLabel = "Remove", destructive = true,
+ *         onConfirm = { remove(); toast("Camera removed", Tone.Success) }, onDismiss = { ask = false })
  *
- * `toast(…)` gọi được từ bất cứ đâu (cả ngoài Composable); đặt `Toaster()` MỘT lần ở gốc app để hiện.
+ * `toast(…)` works from anywhere (also outside composables); put `Toaster()` ONCE at the app root to show them.
  */
 
-// ---------- hộp thoại ----------
+// ---------- dialogs ----------
 
-/** shadcn Dialog: thẻ giữa màn hình. Bấm ra ngoài hoặc nút lùi thì gọi [onDismiss]. [footer] chứa các nút (xếp sang phải). */
+/** shadcn Dialog: a centered card. Tapping outside or the back button calls [onDismiss]. [footer] holds the buttons (right aligned). */
 @Composable
 fun AppDialog(
     open: Boolean,
@@ -104,7 +104,7 @@ fun AppDialog(
     }
 }
 
-/** shadcn Alert Dialog: hỏi xác nhận trước việc khó hoàn tác. [destructive] tô nút xác nhận màu đỏ. Bấm nút nào cũng đóng hộp. */
+/** shadcn Alert Dialog: confirms before something hard to undo. [destructive] colors the confirm button red. Any button closes it. */
 @Composable
 fun ConfirmDialog(
     open: Boolean,
@@ -122,7 +122,7 @@ fun ConfirmDialog(
     })
 }
 
-/** shadcn Sheet / Drawer: tấm trượt từ dưới lên (kéo xuống để đóng). Nội dung dài thì cuộn bên trong. */
+/** shadcn Sheet / Drawer: a panel sliding up from the bottom (drag down to close). Long content scrolls inside. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(open: Boolean, onDismiss: () -> Unit, title: String? = null, description: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -140,13 +140,13 @@ fun Sheet(open: Boolean, onDismiss: () -> Unit, title: String? = null, descripti
 
 // ---------- popover, tooltip ----------
 
-/** Đặt khung nổi ngay dưới (hoặc trên, khi [above]) phần tử gốc, không tràn khỏi cửa sổ. */
+/** Places a floating panel right below (or above, with [above]) its anchor, never overflowing the window. */
 internal class AnchorPosition(private val gap: Int, private val above: Boolean) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
         anchoredOffset(anchorBounds, windowSize, popupContentSize, gap, above)
 }
 
-/** Vị trí khung nổi: căn trái theo phần tử gốc, lật lên/xuống khi không đủ chỗ, kẹp trong cửa sổ. */
+/** Where a floating panel goes: left-aligned with its anchor, flipped up/down when there is no room, kept inside the window. */
 fun anchoredOffset(anchor: IntRect, window: IntSize, popup: IntSize, gap: Int, above: Boolean): IntOffset {
     val x = anchor.left.coerceAtMost(window.width - popup.width).coerceAtLeast(0)
     val below = anchor.bottom + gap
@@ -161,7 +161,7 @@ fun anchoredOffset(anchor: IntRect, window: IntSize, popup: IntSize, gap: Int, a
     return IntOffset(x, y.coerceAtMost(window.height - popup.height).coerceAtLeast(0))
 }
 
-/** shadcn Popover: khung nổi gắn vào [anchor]. Bấm ra ngoài thì [onDismiss]. */
+/** shadcn Popover: a floating panel attached to [anchor]. Tapping outside calls [onDismiss]. */
 @Composable
 fun Popover(open: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier, anchor: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
@@ -181,8 +181,8 @@ private fun PopupCard(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 /**
- * shadcn Tooltip: chữ gợi ý hiện khi rê chuột (desktop) hoặc nhấn giữ (điện thoại). Không chặn cú bấm của nội dung bên trong.
- * Đừng đặt thông tin quan trọng chỉ trong tooltip: trên điện thoại ít ai nhấn giữ.
+ * shadcn Tooltip: a hint shown on hover (desktop) or long press (phones). It never blocks taps on the content inside.
+ * Never put essential information only in a tooltip: few people long-press on phones.
  */
 @Composable
 fun Tooltip(text: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -216,7 +216,7 @@ fun Tooltip(text: String, modifier: Modifier = Modifier, content: @Composable ()
 
 // ---------- menu ----------
 
-/** Một mục của menu. [shortcut] hiện phím tắt bên phải (desktop). */
+/** A menu entry. [shortcut] shows a keyboard shortcut on the right (desktop). */
 sealed interface MenuEntry
 data class MenuItem(val label: String, val onClick: () -> Unit, val icon: SvgIcon? = null, val destructive: Boolean = false,
                     val enabled: Boolean = true, val shortcut: String? = null, val checked: Boolean? = null) : MenuEntry
@@ -244,7 +244,7 @@ private fun MenuContent(items: List<MenuEntry>, close: () -> Unit) {
     }
 }
 
-/** shadcn Dropdown Menu: [trigger] nhận hàm mở menu. Thường dùng sẵn [MoreMenu]. */
+/** shadcn Dropdown Menu: [trigger] receives the function that opens the menu. Usually [MoreMenu] is enough. */
 @Composable
 fun AppMenu(items: List<MenuEntry>, modifier: Modifier = Modifier, trigger: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -256,12 +256,12 @@ fun AppMenu(items: List<MenuEntry>, modifier: Modifier = Modifier, trigger: @Com
     }
 }
 
-/** Nút "⋯" mở menu (hành động phụ của một thẻ/hàng). */
+/** A "⋯" button opening a menu (secondary actions of a card/row). */
 @Composable
 fun MoreMenu(items: List<MenuEntry>, modifier: Modifier = Modifier, label: String = Language.text(Msg.UiMore)) =
     AppMenu(items, modifier) { open -> AppIconButton(AppIcons.MoreHorizontal, label, open) }
 
-/** shadcn Context Menu: nhấn giữ (điện thoại) hoặc chuột phải (desktop) lên [content] để mở menu tại chỗ chạm. */
+/** shadcn Context Menu: long press (phones) or right click (desktop) on [content] opens a menu at the touch point. */
 @Composable
 fun ContextMenuArea(items: List<MenuEntry>, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -294,11 +294,11 @@ fun ContextMenuArea(items: List<MenuEntry>, modifier: Modifier = Modifier, enabl
 
 // ---------- toast (shadcn Sonner) ----------
 
-/** Một thông báo nổi. [action] là nút trong thông báo (ví dụ "Hoàn tác"). */
+/** One toast. [action] is a button inside it (e.g. "Undo"). */
 data class ToastItem(val id: Long, val message: String, val tone: Tone = Tone.Neutral, val actionLabel: String? = null,
                      val onAction: (() -> Unit)? = null, val durationMs: Long = 4_000, val description: String? = null)
 
-/** Hàng đợi thông báo: giữ tối đa [max] cái mới nhất. Không phụ thuộc Compose nên gọi được từ mọi nơi (ViewModel, coroutine). */
+/** The toast queue: keeps at most the [max] newest. No Compose dependency, so it works from anywhere (ViewModels, coroutines). */
 class ToastQueue(private val max: Int = 3) {
     private val _items = MutableStateFlow<List<ToastItem>>(emptyList())
     val items: StateFlow<List<ToastItem>> = _items.asStateFlow()
@@ -315,14 +315,14 @@ class ToastQueue(private val max: Int = 3) {
     fun clear() = _items.update { emptyList() }
 }
 
-/** Hàng đợi chung của app (dùng bởi [toast] và [Toaster]). */
+/** The app-wide queue (used by [toast] and [Toaster]). */
 val Toasts = ToastQueue()
 
-/** Hiện một thông báo nổi. Trả về mã để đóng sớm bằng `Toasts.dismiss(id)`. */
+/** Shows a toast. Returns an id to close it early with `Toasts.dismiss(id)`. */
 fun toast(message: String, tone: Tone = Tone.Neutral, description: String? = null, actionLabel: String? = null, onAction: (() -> Unit)? = null, durationMs: Long = 4_000): Long =
     Toasts.show(message, tone, description, actionLabel, onAction, durationMs)
 
-/** Nơi vẽ thông báo nổi: đặt MỘT lần, ở gốc app, chồng lên nội dung (ví dụ trong `Box { App(); Toaster() }`). */
+/** Where toasts are drawn: put it ONCE at the app root, over the content (e.g. `Box { App(); Toaster() }`). */
 @Composable
 fun BoxScope.Toaster(queue: ToastQueue = Toasts, modifier: Modifier = Modifier) {
     val items by queue.items.collectAsState()

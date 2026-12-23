@@ -10,18 +10,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /*
- * BLOCK dựng sẵn kiểu Bootstrap: mỗi block là một khối trang hoàn chỉnh, ghép chồng lên nhau trong `Page { }`.
- * Chỉ cần đưa dữ liệu vào; muốn khác thì chép block ra rồi sửa (đều ngắn, chỉ ghép Stack/Inline/Grid/AppCard).
+ * Ready-made Bootstrap-style BLOCKS: each is a complete page section, stacked inside `Page { }`.
+ * Just pass data in; to change one, copy it and edit (they are short, only Stack/Inline/Grid/AppCard).
  *
  *     Page {
- *         HeroBlock("Chào buổi sáng", "Hôm nay bạn muốn làm gì?", action = { AppButton("Bắt đầu", {}) })
- *         StatGridBlock(listOf(StatItem("Thể lực", "43"), StatItem("Mệt", "61"), StatItem("Sung", "−18")))
- *         ListBlock("Gần đây", items = listOf(ListRow("Đạp buổi sáng", "1h13 · 32 km", trailing = "81")))
- *         CtaBlock("Nối nguồn dữ liệu", "Buổi tập sẽ tự về.", actionLabel = "Nối ngay", onAction = {})
+ *         HeroBlock("Good morning", "What do you want to do today?", action = { AppButton("Start", {}) })
+ *         StatGridBlock(listOf(StatItem("Fitness", "43"), StatItem("Fatigue", "61"), StatItem("Form", "−18")))
+ *         ListBlock("Recent", items = listOf(ListRow("Morning ride", "1h13 · 32 km", trailing = "81")))
+ *         CtaBlock("Connect a data source", "Workouts will sync automatically.", actionLabel = "Connect", onAction = {})
  *     }
  */
 
-/** Khối đầu trang: câu chào lớn, phụ đề (chữ serif) và một nút hành động. */
+/** Page header block: a big greeting, a subtitle and an action button. */
 @Composable
 fun HeroBlock(title: String, subtitle: String? = null, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Stack(modifier.fillMaxWidth().py(2), gap = 2) {
@@ -33,7 +33,7 @@ fun HeroBlock(title: String, subtitle: String? = null, modifier: Modifier = Modi
 
 data class StatItem(val label: String, val value: String, val color: Color? = null)
 
-/** Lưới ô chỉ số: [columns] cột, mỗi ô là thẻ nhỏ nhãn + số (chữ mono). */
+/** A grid of metric tiles: [columns] columns, each a small card with a label + number (mono). */
 @Composable
 fun StatGridBlock(items: List<StatItem>, modifier: Modifier = Modifier, columns: Int = 2, title: String? = null) {
     Section(title.orEmpty(), modifier) {
@@ -45,7 +45,7 @@ fun StatGridBlock(items: List<StatItem>, modifier: Modifier = Modifier, columns:
 
 data class ListRow(val title: String, val subtitle: String? = null, val trailing: String? = null, val onClick: (() -> Unit)? = null, val icon: SvgIcon? = null, val leading: (@Composable () -> Unit)? = null, val chevron: Boolean = false)
 
-/** Danh sách trong một thẻ, các hàng ngăn bằng đường kẻ. Rỗng thì hiện [empty]. */
+/** A list inside a card, rows separated by lines. Shows [empty] when empty. */
 @Composable
 fun ListBlock(title: String, items: List<ListRow>, modifier: Modifier = Modifier, hint: String? = null, empty: String = "—") {
     Section(title, modifier, hint) {
@@ -68,7 +68,7 @@ fun ListBlock(title: String, items: List<ListRow>, modifier: Modifier = Modifier
 
 data class Feature(val title: String, val description: String, val onClick: (() -> Unit)? = null, val icon: SvgIcon? = null)
 
-/** Lưới thẻ tính năng / lối tắt: tiêu đề + mô tả ngắn, bấm được. */
+/** A grid of feature / shortcut cards: title + short description, tappable. */
 @Composable
 fun FeatureGridBlock(items: List<Feature>, modifier: Modifier = Modifier, columns: Int = 2, title: String? = null) {
     Section(title.orEmpty(), modifier) {
@@ -78,7 +78,7 @@ fun FeatureGridBlock(items: List<Feature>, modifier: Modifier = Modifier, column
     }
 }
 
-/** Khối kêu gọi hành động: thẻ nổi bật viền màu chính, một câu và một nút. */
+/** A call-to-action block: a highlighted card with a primary border, one sentence and one button. */
 @Composable
 fun CtaBlock(title: String, message: String, actionLabel: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
     AppCard(modifier, outline = A.colors.primary) {
@@ -90,6 +90,6 @@ fun CtaBlock(title: String, message: String, actionLabel: String, onAction: () -
     }
 }
 
-/** Hàng nhãn nhỏ (chip) tự xuống dòng. */
+/** A wrapping row of small badges (chips). */
 @Composable
 fun BadgesBlock(labels: List<String>, modifier: Modifier = Modifier) = Wrap(modifier) { labels.forEach { Badge(it) } }

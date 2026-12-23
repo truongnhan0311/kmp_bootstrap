@@ -14,7 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Phần logic của các component (không cần vẽ): chạy trên JVM mỗi lần đổi code. */
+/** Component logic (no drawing needed): runs on the JVM on every change. Vietnamese strings below are deliberate test data for accent folding. */
 class ComponentLogicTest {
     @AfterTest fun reset() { Language.reset(); Toasts.clear() }
 
@@ -39,17 +39,17 @@ class ComponentLogicTest {
 
     @Test fun monthGridStartsOnMondayAndFillsWholeWeeks() {
         assertEquals(31, daysInMonth(2026, 12)); assertEquals(29, daysInMonth(2028, 2)); assertEquals(28, daysInMonth(2026, 2))
-        val dec = monthCells(2026, 12)                         // 1/12/2026 là thứ Ba
+        val dec = monthCells(2026, 12)                         // 2026-12-01 is a Tuesday
         assertEquals(0, dec.size % 7)
         assertNull(dec[0]); assertEquals(LocalDate(2026, 12, 1), dec[1])
         assertEquals(DayOfWeek.TUESDAY, dec[1]!!.dayOfWeek)
         assertEquals(31, dec.count { it != null })
-        val feb = monthCells(2021, 2)                          // 1/2/2021 là thứ Hai, 28 ngày: đúng 4 tuần
+        val feb = monthCells(2021, 2)                          // 2021-02-01 is a Monday, 28 days: exactly 4 weeks
         assertEquals(28, feb.size); assertEquals(LocalDate(2021, 2, 1), feb[0])
     }
 
     @Test fun monthTitleFollowsTheLanguage() {
-        Language.current = "vi"; assertEquals("Tháng 12, 2026", monthTitle(2026, 12))
+        Language.current = "vi"; assertEquals("Tháng 12, 2026", monthTitle(2026, 12))   // the real Vietnamese month title
         Language.current = "en"; assertEquals("December 2026", monthTitle(2026, 12))
         Language.current = "zh"; assertEquals("2026年12月", monthTitle(2026, 12))
         Language.current = "es"; assertEquals("diciembre de 2026", monthTitle(2026, 12))
@@ -81,7 +81,7 @@ class ComponentLogicTest {
         assertEquals(listOf("b", "c"), q.items.value.map { it.message })
         q.dismiss(c)
         assertEquals(listOf("b"), q.items.value.map { it.message })
-        q.dismiss(a)   // đã rơi khỏi hàng: không làm gì
+        q.dismiss(a)   // already dropped from the queue: nothing happens
         assertEquals(1, q.items.value.size)
         val id = toast("global")
         assertEquals(id, Toasts.items.value.single().id, "toast() goes to the shared queue that Toaster draws")

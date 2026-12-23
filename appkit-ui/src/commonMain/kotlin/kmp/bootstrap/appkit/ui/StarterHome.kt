@@ -9,20 +9,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 /**
- * APP MẪU 5 TAB (dữ liệu giả) — chép file này vào app rồi thay dữ liệu thật. Ghép từ khung màn (AppScaffold/AppHeader/Page/TabBar),
- * icon (AppIcon) và các block (Hero, StatGrid, FeatureGrid, List, Cta). Không có logic, không gọi mạng: chỉ để thấy bố cục và làm điểm xuất phát.
+ * A 5-TAB STARTER APP (fake data) — copy this file into your app and replace the data. Built from the screen frame (AppScaffold/AppHeader/Page/TabBar),
+ * icons (AppIcon) and blocks (Hero, StatGrid, FeatureGrid, List, Cta). No logic, no network: just to see the layout and start from.
  *
- * Thêm một tab = thêm một giá trị vào [StarterTab] và một nhánh `when` ở [StarterApp]; thêm trang con = thêm một [StarterRoute].
- * Các trang còn lại (Đăng nhập, Đăng ký, Chi tiết, Lịch, Xu hướng) ở StarterPages.kt.
+ * Adding a tab = a new [StarterTab] value and a `when` branch in [StarterApp]; adding a child page = a new [StarterRoute].
+ * The other pages (Sign in, Sign up, Detail, Calendar, Trends) are in StarterPages.kt.
  */
 enum class StarterTab(val label: String, val icon: SvgIcon) {
-    Home("Trang chủ", AppIcons.Home), Activities("Hoạt động", AppIcons.List), Search("Tìm kiếm", AppIcons.Search),
-    Profile("Hồ sơ", AppIcons.User), Settings("Cài đặt", AppIcons.Settings);
+    Home("Home", AppIcons.Home), Activities("Activity", AppIcons.List), Search("Search", AppIcons.Search),
+    Profile("Profile", AppIcons.User), Settings("Settings", AppIcons.Settings);
 
     companion object { val items = entries.map { TabItem(it, it.label, it.icon) } }
 }
 
-/** Các "màn" của app mẫu. Auth (Login/Register/ForgotPassword) toàn màn hình; Main là 5 tab; còn lại là trang con có nút quay lại. */
+/** The starter app's "screens". Auth (Login/Register/ForgotPassword) is full screen; Main is the 5 tabs; the rest are child pages with a back button. */
 sealed interface StarterRoute {
     data object Login : StarterRoute
     data object Register : StarterRoute
@@ -41,25 +41,25 @@ fun StarterHome(dark: AppColors, light: AppColors, mode: ThemeMode = ThemeMode.S
 fun StarterApp(dark: AppColors, light: AppColors, mode: ThemeMode = ThemeMode.System, initial: StarterRoute = StarterRoute.Login, data: StarterData = StarterData.Dummy) {
     AppTheme(light = light, dark = dark, mode = mode) {
         var route by remember { mutableStateOf(initial) }
-        var back by remember { mutableStateOf<StarterRoute>(StarterRoute.Main()) }   // trang con quay lại đâu
+        var back by remember { mutableStateOf<StarterRoute>(StarterRoute.Main()) }   // where child pages go back to
         fun open(r: StarterRoute) { if (route is StarterRoute.Main) back = route; route = r }
         when (val r = route) {
             StarterRoute.Login -> AppScaffold { StarterLoginPage(data, onLogin = { route = StarterRoute.Main() }, onRegister = { route = StarterRoute.Register }, onForgot = { route = StarterRoute.ForgotPassword }) }
-            // Dữ liệu giả: mã đúng là 123456. App thật truyền client.requestPasswordReset / client.resetPassword (xem PasswordResetPage).
-            StarterRoute.ForgotPassword -> AppScaffold { PasswordResetPage(sendCode = { null }, reset = { _, code, _ -> if (code == "123456") null else "Sai mã (mẫu: 123456)." },
+            // Fake data: the right code is 123456. Real apps pass client.requestPasswordReset / client.resetPassword (see PasswordResetPage).
+            StarterRoute.ForgotPassword -> AppScaffold { PasswordResetPage(sendCode = { null }, reset = { _, code, _ -> if (code == "123456") null else "Wrong code (sample: 123456)." },
                 onDone = { route = StarterRoute.Login }, onBack = { route = StarterRoute.Login }) }
             StarterRoute.Register -> AppScaffold { StarterRegisterPage(onDone = { route = StarterRoute.Main() }, onBack = { route = StarterRoute.Login }) }
             else -> {
                 val tab = (r as? StarterRoute.Main)?.tab ?: (back as? StarterRoute.Main)?.tab ?: StarterTab.Home
                 val title = when (r) {
                     is StarterRoute.Main -> if (r.tab == StarterTab.Home) "My App" else r.tab.label
-                    is StarterRoute.Detail -> "Chi tiết buổi tập"; StarterRoute.Calendar -> "Lịch"; StarterRoute.Trends -> "Xu hướng"; else -> ""
+                    is StarterRoute.Detail -> "Workout details"; StarterRoute.Calendar -> "Calendar"; StarterRoute.Trends -> "Trends"; else -> ""
                 }
                 AppScaffold(
                     topBar = {
                         AppHeader(title, onBack = if (r is StarterRoute.Main) null else ({ route = back }), actions = {
                             AppIcon(AppIcons.Bell, size = androidx.compose.ui.unit.Dp(22f), color = A.colors.mutedForeground)
-                            if (r is StarterRoute.Main) AppButton("Đăng xuất", onClick = { route = StarterRoute.Login }, variant = ButtonVariant.Outline, size = ButtonSize.Sm)
+                            if (r is StarterRoute.Main) AppButton("Sign out", onClick = { route = StarterRoute.Login }, variant = ButtonVariant.Outline, size = ButtonSize.Sm)
                         })
                     },
                     bottomBar = { TabBar(StarterTab.items, tab) { route = StarterRoute.Main(it) } },
@@ -83,40 +83,40 @@ fun StarterApp(dark: AppColors, light: AppColors, mode: ThemeMode = ThemeMode.Sy
     }
 }
 
-/** Gắn hành động mở chi tiết vào các hàng. */
+/** Attaches the open-details action to rows. */
 private fun List<ListRow>.opening(onOpen: (String) -> Unit) = map { r -> r.copy(onClick = { onOpen(r.title) }, chevron = true) }
 
 @Composable
 fun StarterHomeScreen(data: StarterData = StarterData.Dummy, open: (StarterRoute) -> Unit = {}, goTab: (StarterTab) -> Unit = {}) = Page {
-    HeroBlock(data.greeting, "Hôm nay bạn muốn làm gì?", action = { AppButton("Bắt đầu", onClick = {}, icon = AppIcons.Plus) })
-    StatGridBlock(title = "Tuần này", items = data.weekStats.mapIndexed { i, s -> if (i == 2) s.copy(color = A.colors.primary) else if (i == 3) s.copy(color = A.colors.destructive) else s })
-    FeatureGridBlock(title = "Lối tắt", items = listOf(
-        Feature("Lịch", "Xem các buổi theo ngày", icon = AppIcons.Calendar, onClick = { open(StarterRoute.Calendar) }),
-        Feature("Xu hướng", "Biểu đồ 6 tuần", icon = AppIcons.Chart, onClick = { open(StarterRoute.Trends) }),
-        Feature("Tìm kiếm", "Theo tên hoặc thẻ", icon = AppIcons.Search, onClick = { goTab(StarterTab.Search) }),
-        Feature("Nhắc giờ", "Đặt lịch tập", icon = AppIcons.Bell),
+    HeroBlock(data.greeting, "What do you want to do today?", action = { AppButton("Start", onClick = {}, icon = AppIcons.Plus) })
+    StatGridBlock(title = "This week", items = data.weekStats.mapIndexed { i, s -> if (i == 2) s.copy(color = A.colors.primary) else if (i == 3) s.copy(color = A.colors.destructive) else s })
+    FeatureGridBlock(title = "Shortcuts", items = listOf(
+        Feature("Calendar", "Workouts by day", icon = AppIcons.Calendar, onClick = { open(StarterRoute.Calendar) }),
+        Feature("Trends", "6-week charts", icon = AppIcons.Chart, onClick = { open(StarterRoute.Trends) }),
+        Feature("Search", "By name or tag", icon = AppIcons.Search, onClick = { goTab(StarterTab.Search) }),
+        Feature("Reminders", "Schedule workouts", icon = AppIcons.Bell),
     ))
-    ListBlock("Gần đây", hint = "mới nhất trước", items = data.activities.take(3).map { it.toRow() }.opening { open(StarterRoute.Detail(it)) })
-    CtaBlock("Nối nguồn dữ liệu", "Buổi tập sẽ tự về, không cần nhập tay.", actionLabel = "Nối ngay", onAction = {})
+    ListBlock("Recent", hint = "newest first", items = data.activities.take(3).map { it.toRow() }.opening { open(StarterRoute.Detail(it)) })
+    CtaBlock("Connect a data source", "Workouts sync automatically, no manual entry.", actionLabel = "Connect", onAction = {})
 }
 
 @Composable
 fun StarterActivitiesScreen(data: StarterData = StarterData.Dummy, onOpen: (String) -> Unit = {}) = Page {
-    ScreenHeader("Hoạt động của tôi", "Các buổi đã đạp, mới nhất trước.")
-    ListBlock("Tháng 10", hint = "${data.activities.size} buổi", items = data.activities.map { it.toRow() }.opening(onOpen))
-    ListBlock("Tháng 9", items = emptyList(), empty = "Chưa có buổi nào")
+    ScreenHeader("My activity", "Rides so far, newest first.")
+    ListBlock("October", hint = "${data.activities.size} workouts", items = data.activities.map { it.toRow() }.opening(onOpen))
+    ListBlock("September", items = emptyList(), empty = "No workouts yet")
 }
 
 @Composable
 fun StarterSearchScreen(data: StarterData = StarterData.Dummy, onOpen: (String) -> Unit = {}) = Page {
     var query by remember { mutableStateOf("") }
-    ScreenHeader("Tìm kiếm", "Theo tên hoặc thẻ của buổi tập.")
-    AppField(label = "Từ khoá", value = query, onChange = { query = it }, placeholder = "ví dụ: đạp nhóm")
+    ScreenHeader("Search", "By workout name or tag.")
+    AppField(label = "Keywords", value = query, onChange = { query = it }, placeholder = "e.g. group ride")
     if (query.isBlank()) {
-        Section("Gần đây") { BadgesBlock(data.searchHistory) }
+        Section("Recent") { BadgesBlock(data.searchHistory) }
     } else {
         val hits = data.activities.filter { it.title.contains(query, ignoreCase = true) }.map { it.toRow() }
-        if (hits.isEmpty()) EmptyState("Không thấy “$query”", message = "Thử từ khoá khác hoặc bớt chữ.") else ListBlock("Kết quả", hint = "${hits.size} buổi", items = hits.opening(onOpen))
+        if (hits.isEmpty()) EmptyState("Nothing for “$query”", message = "Try other keywords or fewer words.") else ListBlock("Results", hint = "${hits.size} workouts", items = hits.opening(onOpen))
     }
 }
 
@@ -126,11 +126,11 @@ fun StarterProfileScreen(data: StarterData = StarterData.Dummy) = Page {
         Avatar(data.user.name, size = 56)
         Stack(gap = 0) { Txt(data.user.name, A.type.section.copy(fontSize = androidx.compose.ui.unit.TextUnit(17f, androidx.compose.ui.unit.TextUnitType.Sp))); Muted(data.user.email) }
     }
-    StatGridBlock(title = "Chỉ số của bạn", items = data.profileStats.mapIndexed { i, s -> if (i == 2) s.copy(color = A.colors.primary) else s })
-    ListBlock("Tài khoản", items = listOf(
-        ListRow("Thông tin cá nhân", icon = AppIcons.User, chevron = true),
-        ListRow("Nguồn dữ liệu", icon = AppIcons.Chart, chevron = true),
-        ListRow("Thông báo", icon = AppIcons.Bell, chevron = true),
+    StatGridBlock(title = "Your numbers", items = data.profileStats.mapIndexed { i, s -> if (i == 2) s.copy(color = A.colors.primary) else s })
+    ListBlock("Account", items = listOf(
+        ListRow("Personal info", icon = AppIcons.User, chevron = true),
+        ListRow("Data sources", icon = AppIcons.Chart, chevron = true),
+        ListRow("Notifications", icon = AppIcons.Bell, chevron = true),
     ))
 }
 
@@ -138,13 +138,13 @@ fun StarterProfileScreen(data: StarterData = StarterData.Dummy) = Page {
 fun StarterSettingsScreen() = Page {
     var mode by remember { mutableStateOf(ThemeMode.System) }
     var lang by remember { mutableStateOf("vi") }
-    ScreenHeader("Cài đặt")
-    Section("Giao diện") {
-        Segmented(listOf(ThemeMode.System to "Theo máy", ThemeMode.Light to "Sáng", ThemeMode.Dark to "Tối"), mode, { mode = it })
+    ScreenHeader("Settings")
+    Section("Appearance") {
+        Segmented(listOf(ThemeMode.System to "System", ThemeMode.Light to "Light", ThemeMode.Dark to "Dark"), mode, { mode = it })
     }
-    Section("Ngôn ngữ") {
+    Section("Language") {
         Segmented(listOf("vi" to "Tiếng Việt", "en" to "English", "zh" to "中文", "es" to "Español"), lang, { lang = it })
     }
-    ListBlock("Khác", items = listOf(ListRow("Về ứng dụng", "Phiên bản 1.0", icon = AppIcons.Check), ListRow("Điều khoản", chevron = true)))
-    AppButton("Đăng xuất", onClick = {}, variant = ButtonVariant.Destructive, fullWidth = true)
+    ListBlock("Other", items = listOf(ListRow("About", "Version 1.0", icon = AppIcons.Check), ListRow("Terms", chevron = true)))
+    AppButton("Sign out", onClick = {}, variant = ButtonVariant.Destructive, fullWidth = true)
 }

@@ -16,18 +16,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.datetime.LocalDate
 
 /*
- * TRANG TRƯNG BÀY mọi component (như trang tài liệu của shadcn). Mỗi mục là ví dụ dùng thật: chép mục cần dùng sang màn của bạn.
- * App gọi `ComponentGallery()` trong menu dành cho dev để xem trên máy thật (sáng/tối, cỡ chữ, trợ năng của hệ điều hành).
- * Ảnh của từng mục: `./gradlew :appkit-ui:desktopTest --tests '*GalleryScreenshotTest*'` → `appkit-ui/build/screenshots/gallery-*.png`.
+ * A GALLERY of every component (like the shadcn docs). Each section is a real usage example: copy the one you need into your screen.
+ * Apps call `ComponentGallery()` from a developer menu to look at them on a real device (light/dark, font size, OS accessibility).
+ * Images of each section: `./gradlew :appkit-ui:desktopTest --tests '*GalleryScreenshotTest*'` → `appkit-ui/build/screenshots/gallery-*.png`.
  */
 
-/** Các mục của trang trưng bày (cũng là tên ảnh chụp). */
+/** The gallery sections (also the screenshot names). */
 enum class GallerySection(val title: String) {
-    Buttons("Nút và nhãn"), Rows("Hàng và thẻ"), Typography("Chữ"), Forms("Form"), Pickers("Chọn và lịch"),
-    Overlays("Lớp phủ"), Display("Hiển thị"), Data("Bảng và tìm"), Mobile("Điện thoại và bố cục"),
+    Buttons("Buttons and badges"), Rows("Rows and cards"), Typography("Typography"), Forms("Forms"), Pickers("Pickers and calendar"),
+    Overlays("Overlays"), Display("Display"), Data("Tables and search"), Mobile("Phone and layout"),
 }
 
-/** Cả trang trưng bày, cuộn dọc. [today] để lịch có ngày hôm nay (truyền từ đồng hồ của app). */
+/** The whole gallery, scrolling. [today] gives the calendar a today (pass it from the app's clock). */
 @Composable
 fun ComponentGallery(today: LocalDate, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().bgBackground()) {
@@ -36,7 +36,7 @@ fun ComponentGallery(today: LocalDate, modifier: Modifier = Modifier) {
     }
 }
 
-/** Một mục của trang trưng bày (ảnh chụp từng mục dùng hàm này). [openOverlays] mở sẵn hộp thoại/toast để chụp ảnh. */
+/** One gallery section (the per-section screenshots use this). [openOverlays] opens dialogs/toasts up front for screenshots. */
 @Composable
 fun GalleryBlock(section: GallerySection, today: LocalDate, openOverlays: Boolean = false) {
     Stack(gap = 4) {
@@ -65,34 +65,34 @@ private fun Demo(title: String, content: @Composable () -> Unit) {
 private fun GalleryButtons() {
     Demo("AppButton: variant") {
         Wrap {
-            AppButton("Mặc định", {}); AppButton("Phụ", {}, variant = ButtonVariant.Secondary); AppButton("Viền", {}, variant = ButtonVariant.Outline)
-            AppButton("Xoá", {}, variant = ButtonVariant.Destructive); AppButton("Ghost", {}, variant = ButtonVariant.Ghost); AppButton("Link", {}, variant = ButtonVariant.Link)
+            AppButton("Default", {}); AppButton("Secondary", {}, variant = ButtonVariant.Secondary); AppButton("Outline", {}, variant = ButtonVariant.Outline)
+            AppButton("Delete", {}, variant = ButtonVariant.Destructive); AppButton("Ghost", {}, variant = ButtonVariant.Ghost); AppButton("Link", {}, variant = ButtonVariant.Link)
         }
     }
-    Demo("AppButton: cỡ, icon, đang tải") {
-        Wrap { AppButton("Nhỏ", {}, size = ButtonSize.Sm); AppButton("Thêm", {}, icon = AppIcons.Plus); AppButton("Đang lưu", {}, busy = true); AppButton("Lớn", {}, size = ButtonSize.Lg) }
+    Demo("AppButton: sizes, icon, busy") {
+        Wrap { AppButton("Small", {}, size = ButtonSize.Sm); AppButton("Add", {}, icon = AppIcons.Plus); AppButton("Saving", {}, busy = true); AppButton("Large", {}, size = ButtonSize.Lg) }
     }
     Demo("AppIconButton, Toggle, ButtonGroup, Kbd") {
         var muted by remember { mutableStateOf(true) }
         Wrap {
-            AppIconButton(AppIcons.Settings, "Cài đặt", {}); AppIconButton(AppIcons.Plus, "Thêm", {}, variant = ButtonVariant.Default)
-            AppIconButton(AppIcons.Trash, "Xoá", {}, variant = ButtonVariant.Outline)
-            Toggle(muted, { muted = it }, "Tắt tiếng", icon = AppIcons.Bell)
-            ButtonGroup(listOf(GroupButton("Ngày", {}), GroupButton("Tuần", {}), GroupButton("Tháng", {})))
+            AppIconButton(AppIcons.Settings, "Settings", {}); AppIconButton(AppIcons.Plus, "Add", {}, variant = ButtonVariant.Default)
+            AppIconButton(AppIcons.Trash, "Delete", {}, variant = ButtonVariant.Outline)
+            Toggle(muted, { muted = it }, "Mute", icon = AppIcons.Bell)
+            ButtonGroup(listOf(GroupButton("Day", {}), GroupButton("Week", {}), GroupButton("Month", {})))
             Kbd("⌘K")
         }
     }
     Demo("Badge, StatusPill, AvatarGroup") {
         Wrap {
-            Badge("Mặc định", BadgeVariant.Default); Badge("Phụ", BadgeVariant.Secondary); Badge("Viền", BadgeVariant.Outline); Badge("Lỗi", BadgeVariant.Destructive)
-            StatusPill("Trực tuyến", Tone.Success); StatusPill("Mất kết nối", Tone.Danger); StatusPill("Đang chờ", Tone.Neutral)
-            AvatarGroup(listOf("An", "Bình", "Chi", "Dũng", "Em", "Giang"))
+            Badge("Default", BadgeVariant.Default); Badge("Secondary", BadgeVariant.Secondary); Badge("Outline", BadgeVariant.Outline); Badge("Error", BadgeVariant.Destructive)
+            StatusPill("Online", Tone.Success); StatusPill("Disconnected", Tone.Danger); StatusPill("Waiting", Tone.Neutral)
+            AvatarGroup(listOf("Ann", "Ben", "Chloe", "Dan", "Eve", "Gus"))
         }
     }
-    Demo("AppAlert: tone, tiêu đề, icon") {
-        AppAlert("Camera đã lưu.", tone = Tone.Success, title = "Xong", icon = AppIcons.Check)
-        AppAlert("Pin dưới 15% và không cắm sạc.", tone = Tone.Warning, title = "Sắp hết pin", icon = AppIcons.AlertTriangle)
-        AppAlert("Không kết nối được máy chủ.", destructive = true)
+    Demo("AppAlert: tone, title, icon") {
+        AppAlert("Camera saved.", tone = Tone.Success, title = "Done", icon = AppIcons.Check)
+        AppAlert("Battery below 15% and not charging.", tone = Tone.Warning, title = "Battery low", icon = AppIcons.AlertTriangle)
+        AppAlert("Cannot reach the server.", destructive = true)
     }
 }
 
@@ -101,57 +101,57 @@ private fun GalleryRows() {
     var motion by remember { mutableStateOf(true) }
     var night by remember { mutableStateOf(false) }
     Demo("SettingsGroup: row / switch") {
-        SettingsGroup("Camera", footer = "Tắt phát hiện chuyển động thì không có thông báo.") {
-            row("Tên", value = "Phòng khách", icon = AppIcons.Home, onClick = {})
-            switch("Phát hiện chuyển động", motion, { motion = it }, subtitle = "Gửi thông báo khi có người", icon = AppIcons.Bell)
-            switch("Chế độ ban đêm", night, { night = it }, icon = AppIcons.Sun)
-            row("Gỡ camera", icon = AppIcons.Trash, destructive = true, chevron = false, onClick = {})
+        SettingsGroup("Camera", footer = "Turn off motion detection to stop notifications.") {
+            row("Name", value = "Living room", icon = AppIcons.Home, onClick = {})
+            switch("Motion detection", motion, { motion = it }, subtitle = "Notify when someone appears", icon = AppIcons.Bell)
+            switch("Night mode", night, { night = it }, icon = AppIcons.Sun)
+            row("Remove camera", icon = AppIcons.Trash, destructive = true, chevron = false, onClick = {})
         }
     }
     Demo("AppCard + CardHeader / CardFooter") {
         AppCard {
-            CardHeader("Gói Plan", "Xem tối đa 4 người cùng lúc, lưu clip 30 ngày.", action = { Badge("Đang dùng", BadgeVariant.Secondary) })
-            Txt("Hết hạn ngày 12/03/2027")
-            CardFooter { AppButton("Huỷ gói", {}, variant = ButtonVariant.Ghost, size = ButtonSize.Sm); AppButton("Gia hạn", {}, size = ButtonSize.Sm) }
+            CardHeader("Plan", "Up to 4 viewers at once, clips kept 30 days.", action = { Badge("Current", BadgeVariant.Secondary) })
+            Txt("Expires on 2027-03-12")
+            CardFooter { AppButton("Cancel plan", {}, variant = ButtonVariant.Ghost, size = ButtonSize.Sm); AppButton("Renew", {}, size = ButtonSize.Sm) }
         }
     }
     Demo("Divider, VerticalDivider, TextDivider") {
-        Inline { Txt("Hôm nay"); VerticalDivider(); Txt("12 sự kiện"); VerticalDivider(); Txt("3 clip") }
-        TextDivider("hoặc")
+        Inline { Txt("Today"); VerticalDivider(); Txt("12 events"); VerticalDivider(); Txt("3 clips") }
+        TextDivider("or")
     }
 }
 
 @Composable
 private fun GalleryTypography() {
-    H1("Tiêu đề H1"); H2("Tiêu đề H2"); H3("Tiêu đề H3"); H4("Tiêu đề H4")
-    Lead("Câu dẫn: một dòng nhạt dưới tiêu đề trang.")
-    Txt("Chữ thường (A.type.body). ", A.type.body); Muted("Chữ phụ (Muted).")
-    Blockquote("Camera cũ thành camera an ninh, không cần mua thiết bị mới.")
-    BulletList(listOf("Xem trực tiếp", "Clip khi có chuyển động", "Chia sẻ cho người nhà"))
-    Inline { Txt("Mã lỗi:"); InlineCode("mqtt_refused") }
+    H1("Heading H1"); H2("Heading H2"); H3("Heading H3"); H4("Heading H4")
+    Lead("Lead: a muted line under the page title.")
+    Txt("Body text (A.type.body). ", A.type.body); Muted("Secondary text (Muted).")
+    Blockquote("An old phone becomes a security camera, no new hardware needed.")
+    BulletList(listOf("Live view", "Clips on motion", "Share with family"))
+    Inline { Txt("Error code:"); InlineCode("mqtt_refused") }
 }
 
 @Composable
 private fun GalleryForms() {
     val form = rememberFormState()
-    val email = form.field("email", required = true) { if ("@" !in it) "Email không hợp lệ" else null }
-    val name = form.field("name", initial = "Phòng khách")
+    val email = form.field("email", required = true) { if ("@" !in it) "Invalid email" else null }
+    val name = form.field("name", initial = "Living room")
     var note by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("1234") }
-    Demo("AppField + FormState (lỗi hiện sau khi gõ hoặc bấm gửi)") {
+    Demo("AppField + FormState (errors show after typing or submitting)") {
         AppField("Email", email, placeholder = "ban@vidu.com")
-        AppField("Tên camera", name)
-        AppButton("Gửi", { form.submit { toast("Đã lưu", Tone.Success) } })
+        AppField("Camera name", name)
+        AppButton("Submit", { form.submit { toast("Saved", Tone.Success) } })
     }
-    Demo("InputGroup: icon, tiền tố, hậu tố, xoá nhanh") {
-        InputGroup(price, { price = it }, placeholder = "0", prefix = "₫", suffix = "/tháng", numeric = true)
-        InputGroup("phòng khách", {}, icon = AppIcons.Search, clearable = true)
+    Demo("InputGroup: icon, prefix, suffix, quick clear") {
+        InputGroup(price, { price = it }, placeholder = "0", prefix = "$", suffix = "/month", numeric = true)
+        InputGroup("living room", {}, icon = AppIcons.Search, clearable = true)
     }
-    Demo("Textarea (đếm ký tự)") { Textarea("Ghi chú", note, { note = it }, placeholder = "Viết vài dòng…", maxLength = 200) }
-    Demo("CodeInput (mã ghép đôi)") { CodeInput(code, { code = it }, length = 6, label = "Mã ghép đôi") }
-    Demo("FormField bọc điều khiển khác") {
-        FormField("Độ phân giải", required = true, hint = "Cao hơn thì tốn mạng hơn") {
+    Demo("Textarea (character count)") { Textarea("Note", note, { note = it }, placeholder = "Write a few lines…", maxLength = 200) }
+    Demo("CodeInput (pairing code)") { CodeInput(code, { code = it }, length = 6, label = "Pairing code") }
+    Demo("FormField wrapping another control") {
+        FormField("Resolution", required = true, hint = "Higher uses more data") {
             Segmented(listOf("480" to "480p", "720" to "720p", "1080" to "1080p"), "720", {})
         }
     }
@@ -168,24 +168,24 @@ private fun GalleryPickers(today: LocalDate) {
     var tz by remember { mutableStateOf<String?>(null) }
     var day by remember { mutableStateOf<LocalDate?>(today) }
     var range by remember { mutableStateOf<DateRange?>(null) }
-    Demo("SwitchField, AppCheckbox (cả 'một phần')") {
-        SwitchField("Thông báo", on, { on = it }, description = "Khi có chuyển động")
-        AppCheckbox(checked, { checked = it }, "Lưu clip")
-        AppCheckbox(null, {}, "Chọn tất cả (một phần)")
+    Demo("SwitchField, AppCheckbox (including 'partly')") {
+        SwitchField("Notifications", on, { on = it }, description = "On motion")
+        AppCheckbox(checked, { checked = it }, "Save clips")
+        AppCheckbox(null, {}, "Select all (partly)")
     }
     Demo("RadioGroup") {
-        RadioGroup(listOf(Option("auto", "Tự động", "Theo mạng"), Option("hd", "Luôn HD"), Option("save", "Tiết kiệm dữ liệu")), radio, { radio = it })
+        RadioGroup(listOf(Option("auto", "Automatic", "By network"), Option("hd", "Always HD"), Option("save", "Data saver")), radio, { radio = it })
     }
     Demo("AppSlider, AppRangeSlider") {
-        AppSlider(level, { level = it }, label = "Độ nhạy", valueText = "${(level * 100).toInt()}%")
-        AppRangeSlider(span, { span = it }, label = "Giờ ghi", valueText = "${(span.start * 24).toInt()}h–${(span.endInclusive * 24).toInt()}h")
+        AppSlider(level, { level = it }, label = "Sensitivity", valueText = "${(level * 100).toInt()}%")
+        AppRangeSlider(span, { span = it }, label = "Recording hours", valueText = "${(span.start * 24).toInt()}h–${(span.endInclusive * 24).toInt()}h")
     }
-    Demo("Select (danh sách ngắn), Combobox (có tìm)") {
+    Demo("Select (short list), Combobox (searchable)") {
         Select(listOf(Option("vi", "Tiếng Việt"), Option("en", "English")), pick, { pick = it })
-        Combobox(listOf("Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Tokyo", "Europe/Paris", "America/New_York").map { Option(it, it) }, tz, { tz = it }, title = "Múi giờ")
+        Combobox(listOf("Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Tokyo", "Europe/Paris", "America/New_York").map { Option(it, it) }, tz, { tz = it }, title = "Time zone")
     }
     Demo("DatePicker") { DatePicker(day, { day = it }, today) }
-    Demo("Calendar: một ngày (có chấm sự kiện) / khoảng ngày") {
+    Demo("Calendar: one day (with event dots) / a date range") {
         Calendar(today, selected = day, onSelect = { day = it }, marked = setOf(today, LocalDate(today.year, today.monthNumber, 1)))
         Calendar(today, range = range, onRangeChange = { range = it })
     }
@@ -199,36 +199,36 @@ private fun GalleryOverlays(open: Boolean) {
     var pop by remember { mutableStateOf(false) }
     Demo("AppDialog, ConfirmDialog, Sheet, Popover") {
         Wrap {
-            AppButton("Mở hộp thoại", { dialog = true }, variant = ButtonVariant.Outline)
-            AppButton("Gỡ camera", { confirm = true }, variant = ButtonVariant.Destructive)
-            AppButton("Mở sheet", { sheet = true }, variant = ButtonVariant.Outline)
+            AppButton("Open dialog", { dialog = true }, variant = ButtonVariant.Outline)
+            AppButton("Remove camera", { confirm = true }, variant = ButtonVariant.Destructive)
+            AppButton("Open sheet", { sheet = true }, variant = ButtonVariant.Outline)
             Popover(pop, { pop = false }, anchor = { AppButton("Popover", { pop = true }, variant = ButtonVariant.Outline) }) {
-                CardTitle("Chất lượng"); Muted("Đổi theo mạng của người xem.")
+                CardTitle("Quality"); Muted("Follows the viewer's network.")
             }
         }
-        AppDialog(dialog, { dialog = false }, "Đổi tên camera", footer = { AppButton("Lưu", { dialog = false }) }) {
-            AppField("Tên", "Phòng khách", {})
+        AppDialog(dialog, { dialog = false }, "Rename camera", footer = { AppButton("Save", { dialog = false }) }) {
+            AppField("Name", "Living room", {})
         }
-        ConfirmDialog(confirm, "Gỡ camera?", "Camera sẽ không còn trong danh sách của bạn và của người được chia sẻ.",
-            onConfirm = { toast("Đã gỡ camera", Tone.Success, actionLabel = "Hoàn tác", onAction = {}) }, onDismiss = { confirm = false }, confirmLabel = "Gỡ", destructive = true)
-        Sheet(sheet, { sheet = false }, "Chọn chất lượng") {
-            RadioGroup(listOf(Option(1, "Tự động"), Option(2, "HD")), 1, { sheet = false })
+        ConfirmDialog(confirm, "Remove camera?", "The camera will leave your list and the lists of people it is shared with.",
+            onConfirm = { toast("Camera removed", Tone.Success, actionLabel = "Undo", onAction = {}) }, onDismiss = { confirm = false }, confirmLabel = "Remove", destructive = true)
+        Sheet(sheet, { sheet = false }, "Choose quality") {
+            RadioGroup(listOf(Option(1, "Automatic"), Option(2, "HD")), 1, { sheet = false })
         }
     }
-    Demo("MoreMenu, AppMenu, ContextMenuArea (nhấn giữ / chuột phải), Tooltip (rê chuột / nhấn giữ)") {
+    Demo("MoreMenu, AppMenu, ContextMenuArea (long press / right click), Tooltip (hover / long press)") {
         Inline {
-            MoreMenu(listOf(MenuLabel("Camera"), MenuItem("Đổi tên", {}, AppIcons.Settings), MenuItem("Ghim", {}, checked = true), MenuSeparator, MenuItem("Gỡ", {}, AppIcons.Trash, destructive = true)))
-            Tooltip("Thông báo khi có chuyển động") { AppIconButton(AppIcons.Bell, "Thông báo", {}) }
-            ContextMenuArea(listOf(MenuItem("Sao chép", {}, shortcut = "⌘C"), MenuItem("Xoá", {}, destructive = true))) {
-                Box(Modifier.p(3).cardStyle()) { Txt("Nhấn giữ vào đây") }
+            MoreMenu(listOf(MenuLabel("Camera"), MenuItem("Rename", {}, AppIcons.Settings), MenuItem("Pin", {}, checked = true), MenuSeparator, MenuItem("Remove", {}, AppIcons.Trash, destructive = true)))
+            Tooltip("Notify on motion") { AppIconButton(AppIcons.Bell, "Notifications", {}) }
+            ContextMenuArea(listOf(MenuItem("Copy", {}, shortcut = "⌘C"), MenuItem("Delete", {}, destructive = true))) {
+                Box(Modifier.p(3).cardStyle()) { Txt("Long press here") }
             }
         }
     }
-    Demo("toast(): gọi từ bất cứ đâu, Toaster() đặt một lần ở gốc app") {
+    Demo("toast(): call from anywhere, put Toaster() once at the app root") {
         Wrap {
-            AppButton("Toast", { toast("Đã lưu thay đổi") }, variant = ButtonVariant.Outline)
-            AppButton("Thành công", { toast("Đã thêm camera", Tone.Success, description = "Phòng khách") }, variant = ButtonVariant.Outline)
-            AppButton("Có hoàn tác", { toast("Đã xoá 3 clip", actionLabel = "Hoàn tác", onAction = {}) }, variant = ButtonVariant.Outline)
+            AppButton("Toast", { toast("Changes saved") }, variant = ButtonVariant.Outline)
+            AppButton("Success", { toast("Camera added", Tone.Success, description = "Living room") }, variant = ButtonVariant.Outline)
+            AppButton("With undo", { toast("3 clips deleted", actionLabel = "Undo", onAction = {}) }, variant = ButtonVariant.Outline)
         }
     }
 }
@@ -239,16 +239,16 @@ private fun GalleryDisplay() {
     var more by remember { mutableStateOf(false) }
     Demo("Accordion, Collapsible") {
         Accordion(listOf(
-            AccordionItem("Camera không lên hình?") { Txt("Kiểm tra Wi-Fi của máy camera và mở lại app.") },
-            AccordionItem("Đổi gói thế nào?") { Txt("Vào Tài khoản → Gói.") },
+            AccordionItem("No picture from the camera?") { Txt("Check the camera phone's Wi-Fi and reopen the app.") },
+            AccordionItem("How do I change plans?") { Txt("Go to Account → Plan.") },
         ), initiallyOpen = setOf(0))
-        Collapsible(more, { more = it }, header = { Txt("Thông số kỹ thuật") }) { Muted("720p · 25 fps · H.264") }
+        Collapsible(more, { more = it }, header = { Txt("Specifications") }) { Muted("720p · 25 fps · H.264") }
     }
-    Demo("Tabs (nội dung trong một màn)") {
-        Tabs(listOf("live" to "Trực tiếp", "events" to "Sự kiện", "clips" to "Clip"), tab, { tab = it }) { k -> Muted("Nội dung tab: $k") }
+    Demo("Tabs (content within one screen)") {
+        Tabs(listOf("live" to "Live", "events" to "Events", "clips" to "Clips"), tab, { tab = it }) { k -> Muted("Tab content: $k") }
     }
     Demo("Progress, CircularProgress, Skeleton") {
-        Progress(0.42f, label = "Đang tải clip")
+        Progress(0.42f, label = "Downloading clip")
         Progress(null)
         Inline(gap = 4) { CircularProgress(0.7f); CircularProgress(null) }
         SkeletonList(2)
@@ -263,21 +263,21 @@ private data class DemoCam(val name: String, val events: Int, val viewers: Int)
 
 @Composable
 private fun GalleryData() {
-    val cams = remember { listOf(DemoCam("Phòng khách", 36, 2), DemoCam("Cửa trước", 12, 0), DemoCam("Phòng em bé", 58, 1), DemoCam("Sân sau", 4, 0)) }
+    val cams = remember { listOf(DemoCam("Living room", 36, 2), DemoCam("Front door", 12, 0), DemoCam("Café terrace", 58, 1), DemoCam("Backyard", 4, 0)) }
     Demo("SimpleTable") {
-        SimpleTable(listOf("Camera", "Sự kiện", "Người xem"), cams.map { listOf(it.name, "${it.events}", "${it.viewers}") }, numeric = setOf(1, 2), columnWidth = 100.dp, caption = "Hôm nay")
+        SimpleTable(listOf("Camera", "Events", "Viewers"), cams.map { listOf(it.name, "${it.events}", "${it.viewers}") }, numeric = setOf(1, 2), columnWidth = 100.dp, caption = "Today")
     }
-    Demo("DataTable: lọc, bấm tiêu đề để sắp xếp") {
+    Demo("DataTable: filter, tap a header to sort") {
         DataTable(cams, listOf(
             TableColumn("Camera", 140.dp, sortKey = { it.name }) { it.name },
-            TableColumn("Sự kiện", 100.dp, numeric = true, sortKey = { it.events }) { "${it.events}" },
+            TableColumn("Events", 100.dp, numeric = true, sortKey = { it.events }) { "${it.events}" },
             TableColumn("Xem", 80.dp, numeric = true, sortKey = { it.viewers }) { "${it.viewers}" },
         ))
     }
-    Demo("SearchList (shadcn Command): tìm không cần dấu") {
-        SearchList(cams, label = { it.name }, onSelect = {}, description = { "${it.events} sự kiện" })
+    Demo("SearchList (shadcn Command): accent-insensitive search (\"cafe\" finds \"Café\")") {
+        SearchList(cams, label = { it.name }, onSelect = {}, description = { "${it.events} events" })
     }
-    Demo("LoadMoreFooter (cuối danh sách)") { LoadMoreFooter(loading = false, hasMore = true, onLoadMore = {}) }
+    Demo("LoadMoreFooter (end of a list)") { LoadMoreFooter(loading = false, hasMore = true, onLoadMore = {}) }
 }
 
 @Composable
@@ -285,26 +285,26 @@ private fun GalleryMobile() {
     var q by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("home") }
     Demo("SearchBar") { SearchBar(q, { q = it }, onCancel = {}) }
-    Demo("SwipeActions (vuốt hàng sang trái)") {
+    Demo("SwipeActions (swipe a row left)") {
         Box(Modifier.cardStyle()) {
-            SwipeActions(end = listOf(SwipeAction("Ghim", AppIcons.Check) {}, SwipeAction("Xoá", AppIcons.Trash, Tone.Danger) {})) {
-                SettingsRow("Phòng khách", subtitle = "Trực tuyến · 2 người xem", icon = AppIcons.Home, onClick = {})
+            SwipeActions(end = listOf(SwipeAction("Pin", AppIcons.Check) {}, SwipeAction("Delete", AppIcons.Trash, Tone.Danger) {})) {
+                SettingsRow("Living room", subtitle = "Online · 2 viewers", icon = AppIcons.Home, onClick = {})
             }
         }
     }
     Demo("Stepper, StepDots") {
-        Stepper(listOf("Mở app", "Quét mã", "Xong"), current = 1)
+        Stepper(listOf("Open the app", "Scan the code", "Done"), current = 1)
         Center(Modifier.fillMaxWidth()) { StepDots(4, 1) }
     }
     Demo("Fab") {
         Box(Modifier.fillMaxWidth().height(90.dp).cardStyle()) {
-            Fab(AppIcons.Plus, "Thêm camera", {}, Modifier.align(Alignment.BottomEnd).p(3), label = "Thêm camera")
+            Fab(AppIcons.Plus, "Add camera", {}, Modifier.align(Alignment.BottomEnd).p(3), label = "Add camera")
         }
     }
-    Demo("AdaptiveNav: tab dưới trên điện thoại, thanh bên khi màn rộng") {
+    Demo("AdaptiveNav: bottom tabs on phones, side rail on wide screens") {
         Box(Modifier.fillMaxWidth().height(220.dp).cardStyle()) {
-            AdaptiveNav(listOf(TabItem("home", "Trang chủ", AppIcons.Home), TabItem("events", "Sự kiện", AppIcons.Bell), TabItem("me", "Tài khoản", AppIcons.User)), tab, { tab = it }) {
-                Center(Modifier.fillMaxSize()) { Muted("Nội dung: $tab") }
+            AdaptiveNav(listOf(TabItem("home", "Home", AppIcons.Home), TabItem("events", "Events", AppIcons.Bell), TabItem("me", "Account", AppIcons.User)), tab, { tab = it }) {
+                Center(Modifier.fillMaxSize()) { Muted("Content: $tab") }
             }
         }
     }

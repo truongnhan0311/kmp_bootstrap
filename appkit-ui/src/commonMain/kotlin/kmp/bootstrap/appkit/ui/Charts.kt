@@ -20,11 +20,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /*
- * Hai biểu đồ đơn giản cho trang mẫu (cột và đường), vẽ bằng Canvas, màu theo theme. Đủ để dựng khung trang; biểu đồ phức tạp
- * (zoom, dò giá trị…) tự viết thêm trong app. Mọi con số do code/máy chủ tính sẵn — biểu đồ chỉ vẽ, không tính.
+ * Two simple charts for sample pages (bar and line), drawn on a Canvas in theme colors. Enough to build a page; complex charts
+ * (zoom, value scrubbing…) are up to the app. Every number is computed by code/the server — charts only draw, never compute.
  *
  *     BarChart(listOf(12f, 30f, 8f), labels = listOf("Z1", "Z2", "Z3"))
- *     LineChart(listOf(ChartSeries("Thể lực", ctl, A.colors.primary), ChartSeries("Mệt", atl, A.colors.destructive)))
+ *     LineChart(listOf(ChartSeries("Fitness", ctl, A.colors.primary), ChartSeries("Fatigue", atl, A.colors.destructive)))
  */
 data class ChartSeries(val name: String, val values: List<Float>, val color: Color)
 

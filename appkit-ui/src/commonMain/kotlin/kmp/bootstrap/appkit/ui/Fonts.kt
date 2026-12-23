@@ -28,20 +28,20 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.Font
 
 /**
- * Font nhúng của kit: Inter (giao diện) và JetBrains Mono (số), cắt còn Latin + tiếng Việt (~830 KB, OFL, xem
- * `appkit-ui/FONT-LICENSES.txt`). [AppTheme] dùng mặc định cho cả [AppTypography] lẫn kiểu chữ Material, nên mọi `Text`
- * (kể cả `Text` không truyền style) đều vẽ bằng font nhúng.
+ * The kit's embedded fonts: Inter (UI) and JetBrains Mono (numbers), subset to Latin + Vietnamese (~830 KB, OFL, see
+ * `appkit-ui/FONT-LICENSES.txt`). [AppTheme] uses them by default for both [AppTypography] and the Material type scale, so every `Text`
+ * (even `Text` without a style) draws with the embedded fonts.
  *
- * Vì sao không dùng font hệ thống: trên iPhone, chữ vẽ bằng font hệ thống từng nạp lỗi (Taper, log "load font lỗi") và
- * từng MẤT HẾT chữ lẫn biểu tượng cho tới khi tắt hẳn app (Recam, 12/2026, xảy ra thường xuyên sau khi trở lại từ nền).
+ * Why not system fonts: on iPhone, text drawn with system fonts once failed to load (Taper, a "font load failed" log) and
+ * once LOST ALL text and icons until the app was killed (Recam, 12/2026, often after returning from the background).
  *
- * Log (comp `ui`) để biết vì sao nếu còn gặp:
- * - `font file unreadable` (warn): không đọc được file font trong gói app (resource không được chép vào bản build).
- * - `text check` (info) lúc mở app và mỗi lần app gọi [KitFonts.check] (nên gọi khi trở lại từ nền): đo một câu mẫu bằng
- *   font nhúng và bằng font hệ thống (`embedded_w`, `system_w`, px). `same_as_system=true` nghĩa là font nhúng không được
- *   dùng (rơi về hệ thống).
- * - `text check failed` (warn): đo ra 0 hoặc ném lỗi: chữ sẽ không hiện. Nếu `text check` vẫn ổn mà màn hình mất chữ,
- *   lỗi nằm ở khâu vẽ (GPU), không phải font.
+ * Logs (comp `ui`) to learn why if it happens again:
+ * - `font file unreadable` (warn): a font file in the app bundle cannot be read (the resource was not copied into the build).
+ * - `text check` (info) at launch and whenever the app calls [KitFonts.check] (call it when returning from the background): measures a sample sentence with
+ *   the embedded font and the system font (`embedded_w`, `system_w`, px). `same_as_system=true` means the embedded font is not
+ *   used (it fell back to the system font).
+ * - `text check failed` (warn): measured 0 or threw: text will not show. If `text check` is fine but the screen loses text,
+ *   the problem is in drawing (GPU), not fonts.
  */
 object KitFonts {
     private val _checks = MutableStateFlow(Check(0, "start"))
@@ -49,17 +49,17 @@ object KitFonts {
 
     internal data class Check(val n: Int, val reason: String)
 
-    /** Kiểm lại chữ còn đo được không và ghi log `text check`. Gọi khi app trở lại từ nền (`reason = "resume"`). */
+    /** Checks that text can still be measured and logs `text check`. Call when the app returns from the background (`reason = "resume"`). */
     fun check(reason: String) = _checks.update { Check(it.n + 1, reason) }
 
-    /** Câu mẫu đủ dài (chữ hẹp/rộng, chữ có dấu, số): câu ngắn đo bằng Inter và font hệ thống có thể ra cùng số px. */
+    /** A long enough sample (narrow/wide letters, accented letters, digits): short samples can measure the same px in Inter and the system font. */
     internal const val SAMPLE = "Ag Ếệ ơư 0123 WMwm iIlL fifl — Quý khách vui lòng chờ"
 
-    /** File font của kit (đường dẫn trong composeResources), để kiểm đọc được lúc mở app. */
+    /** The kit font files (paths in composeResources), to check they are readable at launch. */
     internal val FILES = listOf("font/inter_regular.ttf", "font/jetbrainsmono_regular.ttf")
 }
 
-/** Kiểu chữ dùng font nhúng của kit. Câu văn (`serif`) cũng dùng Inter: kit không nhúng font có chân. */
+/** Typography with the kit's embedded fonts. Prose (`serif`) also uses Inter: the kit embeds no serif font. */
 @Composable
 fun kitTypography(): AppTypography {
     val sans = FontFamily(
@@ -70,7 +70,7 @@ fun kitTypography(): AppTypography {
     return remember(sans, mono) { AppTypography(sans = sans, mono = mono, serif = sans) }
 }
 
-/** Kiểu chữ Material 3 đổi họ chữ sang [AppTypography.sans] (cỡ chữ giữ như mặc định của Material). */
+/** The Material 3 type scale switched to [AppTypography.sans] (sizes as in Material's default). */
 fun AppTypography.material(): Typography {
     val d = Typography()
     fun TextStyle.f() = copy(fontFamily = sans)
@@ -83,10 +83,10 @@ fun AppTypography.material(): Typography {
     )
 }
 
-/** Chỉ AppTheme ngoài cùng chạy kiểm chữ (AppTheme lồng nhau không ghi log hai lần). */
+/** Only the outermost AppTheme runs the text check (nested AppThemes do not log twice). */
 internal val LocalTextCheckRunning = staticCompositionLocalOf { false }
 
-/** Đo câu mẫu bằng font của theme và font hệ thống; ghi log mỗi lần [KitFonts.check] được gọi (và lúc mở app). */
+/** Measures the sample with the theme font and the system font; logs on every [KitFonts.check] call (and at launch). */
 @OptIn(ExperimentalResourceApi::class)
 @Composable
 internal fun TextCheck(type: AppTypography) {
@@ -113,7 +113,7 @@ internal fun TextCheck(type: AppTypography) {
 }
 
 /*
- * Cắt font (fonttools): U="U+0000-024F,U+0300-036F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-215F,U+2190-21FF,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+2700-27BF"
+ * Font subsetting (fonttools): U="U+0000-024F,U+0300-036F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-215F,U+2190-21FF,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+2700-27BF"
  *   pyftsubset Inter-Regular.ttf --unicodes="$U" --layout-features='kern,liga,calt,tnum,case,ccmp,locl,mark,mkmk' --output-file=inter_regular.ttf
  *   pyftsubset JetBrainsMono-Regular.ttf --unicodes="$U" --layout-features='*' --output-file=jetbrainsmono_regular.ttf
  */

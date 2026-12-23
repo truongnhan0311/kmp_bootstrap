@@ -46,7 +46,7 @@ class PasswordResetFlowTest {
         flow.submit()
         assertEquals("Wrong or expired code.", flow.error)
         assertEquals(PasswordResetFlow.Step.Code, flow.step)
-        // Gửi lại mã: xoá lỗi, xoá mã cũ, vẫn ở bước nhập mã.
+        // Resend the code: clears the error and the old code, stays on the code step.
         flow.send()
         assertNull(flow.error); assertEquals("", flow.code); assertEquals(PasswordResetFlow.Step.Code, flow.step)
     }

@@ -22,17 +22,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * Khung màn hình (rút từ UI của Taper: thanh trên + nội dung cuộn + tab dưới). Ghép như dựng trang:
+ * The screen frame (taken from the Taper UI: top bar + scrolling content + bottom tabs). Compose it like a page:
  *
  *     AppScaffold(
- *         topBar = { AppHeader("Hoạt động", actions = { AppButton("Đăng xuất", {}, variant = ButtonVariant.Outline, size = ButtonSize.Sm) }) },
+ *         topBar = { AppHeader("Activity", actions = { AppButton("Sign out", {}, variant = ButtonVariant.Outline, size = ButtonSize.Sm) }) },
  *         bottomBar = { TabBar(tabs, selected) { selected = it } },
  *     ) {
- *         Page { Section("Hôm nay") { AppCard { … } } }
+ *         Page { Section("Today") { AppCard { … } } }
  *     }
  */
 
-/** Khung cả màn: [topBar] cố định, nội dung chiếm phần còn lại, [bottomBar] cố định. */
+/** The whole screen: a fixed [topBar], content filling the rest, a fixed [bottomBar]. */
 @Composable
 fun AppScaffold(modifier: Modifier = Modifier, topBar: @Composable () -> Unit = {}, bottomBar: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     Column(modifier.fillMaxSize().bgBackground()) {
@@ -42,14 +42,14 @@ fun AppScaffold(modifier: Modifier = Modifier, topBar: @Composable () -> Unit = 
     }
 }
 
-/** Nội dung màn cuộn dọc có lề (`px-5 py-3`): đặt trong [AppScaffold]. [scroll] = false khi bên trong có danh sách cuộn riêng. */
+/** Scrolling screen content with padding (`px-5 py-3`): put it inside an [AppScaffold]. [scroll] = false when the content has its own scrolling list. */
 @Composable
 fun Page(modifier: Modifier = Modifier, scroll: Boolean = true, padding: Int = 5, content: @Composable ColumnScope.() -> Unit) {
     val base = if (scroll) modifier.fillMaxSize().verticalScroll(rememberScrollState()) else modifier.fillMaxSize()
     Column(base.px(padding).py(3).pb(6), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(space(4)), content = content)
 }
 
-/** Thanh trên: nút quay lại (nếu có [onBack]), [title] ở trái, [actions] ở phải. */
+/** Top bar: a back button (with [onBack]), [title] on the left, [actions] on the right. */
 @Composable
 fun AppHeader(title: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth().px(4).py(2), verticalAlignment = Alignment.CenterVertically) {
@@ -62,7 +62,7 @@ fun AppHeader(title: String, modifier: Modifier = Modifier, onBack: (() -> Unit)
 
 data class TabItem<T>(val key: T, val label: String, val icon: SvgIcon? = null)
 
-/** Thanh tab dưới (điều hướng gốc): tab đang chọn có vạch màu chính phía trên, icon và chữ đổi sang màu chính. */
+/** The bottom tab bar (root navigation): the selected tab gets a primary bar on top, its icon and text turn primary. */
 @Composable
 fun <T> TabBar(items: List<TabItem<T>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     Row(modifier.fillMaxWidth().bgCard().py(1)) {
@@ -78,7 +78,7 @@ fun <T> TabBar(items: List<TabItem<T>>, selected: T, modifier: Modifier = Modifi
     }
 }
 
-/** Nhóm có tiêu đề: tiêu đề (+ chữ phụ bên phải) rồi nội dung, cách nhau đều. */
+/** A titled group: the title (+ secondary text on the right), then the content, evenly spaced. */
 @Composable
 fun Section(title: String, modifier: Modifier = Modifier, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(space(2))) {
@@ -87,7 +87,7 @@ fun Section(title: String, modifier: Modifier = Modifier, hint: String? = null, 
     }
 }
 
-/** Một hàng danh sách: [leading] (ảnh/icon) · tiêu đề + phụ đề · [trailing] (giá trị/mũi tên). Có [onClick] thì bấm được. */
+/** A list row: [leading] (image/icon) · title + subtitle · [trailing] (value/chevron). Tappable with [onClick]. */
 @Composable
 fun ListItem(title: String, modifier: Modifier = Modifier, subtitle: String? = null, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().onTap(onClick).py(2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(space(3))) {
@@ -100,7 +100,7 @@ fun ListItem(title: String, modifier: Modifier = Modifier, subtitle: String? = n
     }
 }
 
-/** Trạng thái rỗng: tiêu đề, lời giải thích, và (tuỳ chọn) nút hành động. */
+/** Empty state: a title, an explanation and (optionally) an action button. */
 @Composable
 fun EmptyState(title: String, modifier: Modifier = Modifier, message: String? = null, action: (@Composable () -> Unit)? = null) {
     Stack(modifier.fillMaxWidth().p(6), gap = 2, align = Alignment.CenterHorizontally) {
