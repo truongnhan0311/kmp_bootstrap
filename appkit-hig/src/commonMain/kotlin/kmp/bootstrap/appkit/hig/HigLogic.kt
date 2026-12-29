@@ -103,4 +103,41 @@ object HigLogic {
         val others = actions.filter { it !== cancel }
         return if (others.isEmpty()) actions.take(1) to null else others to cancel
     }
+
+    /** Days in [month] (1..12) of [year], Gregorian calendar. */
+    fun daysInMonth(year: Int, month: Int): Int {
+        require(month in 1..12) { "month must be 1..12, was $month" }
+        return when (month) {
+            2 -> if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) 29 else 28
+            4, 6, 9, 11 -> 30
+            else -> 31
+        }
+    }
+
+    /** ISO day of week (1 = Monday … 7 = Sunday) of a Gregorian date (Sakamoto's method; no date library needed). */
+    fun isoDayOfWeek(year: Int, month: Int, day: Int): Int {
+        require(month in 1..12) { "month must be 1..12, was $month" }
+        val t = intArrayOf(0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4)
+        val y = if (month < 3) year - 1 else year
+        val sunday0 = (y + y / 4 - y / 100 + y / 400 + t[month - 1] + day) % 7
+        return if (sunday0 == 0) 7 else sunday0
+    }
+
+    /**
+     * Cells of a month grid, week by week: `null` pads the days before the 1st and after the last day, so the size is always a
+     * multiple of 7. [firstDayOfWeek] is ISO (1 = Monday, 7 = Sunday).
+     */
+    fun monthGrid(year: Int, month: Int, firstDayOfWeek: Int = 1): List<Int?> {
+        require(firstDayOfWeek in 1..7) { "firstDayOfWeek must be 1..7, was $firstDayOfWeek" }
+        val lead = (isoDayOfWeek(year, month, 1) - firstDayOfWeek + 7) % 7
+        val days = daysInMonth(year, month)
+        val cells = List(lead) { null } + (1..days).toList()
+        return cells + List((7 - cells.size % 7) % 7) { null }
+    }
+
+    /** The month before / after ([year], [month]) as a pair; [delta] may be any number of months. */
+    fun shiftMonth(year: Int, month: Int, delta: Int): Pair<Int, Int> {
+        val index = year * 12 + (month - 1) + delta
+        return index.floorDiv(12) to index.mod(12) + 1
+    }
 }

@@ -19,6 +19,7 @@ New here? Start with the step-by-step tutorials: [HIG 1 · settings screen](tuto
 | glass | `HigScaffold` (wired for you), `GlassSurface`, `Modifier.liquidGlass`, `rememberHigBackdrop` + `Modifier.higBackdropSource` |
 | controls | `HigButton` (Filled/Tinted/Gray/Plain/Glass/ProminentGlass), `HigIconButton`, `HigSwitch`, `HigSegmentedControl`, `HigSlider`, `HigStepper`, `HigActivityIndicator`, `HigBadge` |
 | lists | `HigSection` / `LazyListScope.higSection` (InsetGrouped/Grouped/Plain), `HigRow`, `HigSwipeRow`, `Hairline` |
+| content | `HigCard` (feed item / summary block), `HigStat`, `HigEmptyState`, `HigCalendar` (iOS Calendar month grid) |
 | bars | `HigNavigationBar` + `HigLargeTitle` + `rememberLargeTitleCollapse`, `HigTabBar`, `HigBackButton` |
 | input | `HigSearchField`, `HigTextField` |
 | dialogs | `HigAlertDialog`, `HigActionSheet`, `HigBottomSheet` |
@@ -160,6 +161,86 @@ fun DeleteConfirm(visible: Boolean, onClose: () -> Unit, onDelete: () -> Unit) {
 2 buttons → side by side (Cancel on the left), 3 or more → stacked (Cancel last). Dialogs live in a Popup (a separate window), so there is nothing
 to blur: they use the near-opaque material iOS uses when blur is unavailable. A bottom sheet dragged down slides out from where it was dragged.
 
+## Content blocks: card, stat, empty state
+
+<!-- snippet: hig-content -->
+```kotlin
+@Composable
+fun FeedScreen() {
+    // A feed item: author row on top (taps open the profile), then the item itself (taps open it).
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        HigCard(
+            onClick = { /* open the ride */ },
+            onHeaderClick = { /* open the author's profile */ },
+            header = {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(50)).background(SystemColors.blue.light))
+                Column(Modifier.weight(1f)) {
+                    HigText("An Nguyen", style = H.type.headline, maxLines = 1)
+                    HigText("Today, 06:12", style = H.type.footnote, color = H.colors.secondaryLabel)
+                }
+                HigButton("Follow", onClick = {}, style = HigButtonStyle.Tinted, size = HigButtonSize.Small)
+            },
+        ) {
+            HigText("Morning ride", style = H.type.title3)
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                HigStat("42.1 km", "Distance")
+                HigStat("1:24", "Time")
+                HigStat("86", "Load", valueColor = SystemColors.orange.light)
+            }
+        }
+        // A section with avatars instead of icon tiles.
+        HigSection(margin = 0.dp, header = "SUGGESTED") {
+            row("Binh Tran", subtitle = "Public profile", leadingWidth = 40.dp,
+                leading = { Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(SystemColors.green.light)) },
+                trailing = { HigButton("Follow", onClick = {}, style = HigButtonStyle.Tinted, size = HigButtonSize.Small) })
+        }
+        HigEmptyState("No rides yet", message = "Rides from people you follow show up here.", icon = AppIcons.User,
+            actionLabel = "Find people", onAction = {})
+    }
+}
+```
+<!-- /snippet -->
+
+`HigCard` is one inset-grouped block for an item that is more than a row (a feed post, a summary). Its `header` row has its own
+`onHeaderClick`, so tapping the author does not open the item. `HigStat` takes a `valueStyle` so an app can keep its own number font.
+Sections take `margin` (use `0.dp` when the parent already pads its content) and rows take a `leading` slot (an avatar instead of the icon tile;
+`leadingWidth` keeps the separator aligned with the text).
+
+## Calendar
+
+<!-- snippet: hig-calendar -->
+```kotlin
+@Composable
+fun MonthScreen() {
+    var year by remember { mutableIntStateOf(2026) }
+    var month by remember { mutableIntStateOf(12) }
+    var selected by remember { mutableStateOf<Int?>(18) }
+    val rides = mapOf(3 to listOf(SystemColors.green.light), 9 to listOf(SystemColors.orange.light, SystemColors.blue.light), 18 to listOf(SystemColors.red.light))
+    Column(Modifier.padding(16.dp)) {
+        HigCalendar(
+            year = year, month = month, title = "December $year",
+            weekdayLabels = listOf("M", "T", "W", "T", "F", "S", "S"),
+            today = 29, selected = selected, onSelect = { selected = it },
+            onPrevious = { val (y, m) = HigLogic.shiftMonth(year, month, -1); year = y; month = m },
+            onNext = { val (y, m) = HigLogic.shiftMonth(year, month, 1); year = y; month = m },
+            previousLabel = "Previous month", nextLabel = "Next month",
+            // Under each number: one small bar per ride, colored by the ride's load.
+            dayFooter = { day ->
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    rides[day].orEmpty().forEach { Box(Modifier.size(width = 10.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(it)) }
+                }
+            },
+            weekTrailing = { week -> HigText("${week.count { it != null && it in rides }}", style = H.type.caption1, color = H.colors.secondaryLabel) },
+        )
+    }
+}
+```
+<!-- /snippet -->
+
+The caller owns the month and changes it in `onPrevious`/`onNext` (so it can load that month's data); `HigLogic.shiftMonth` crosses year
+boundaries. `dayFooter` draws under each number; `weekTrailing` adds a narrow column per week (for example a weekly total). The grid comes from
+`HigLogic.monthGrid(year, month, firstDayOfWeek)` (no date library needed), weekends are drawn quieter, today's number is in the accent color.
+
 ## Liquid Glass, built by hand
 
 <!-- snippet: hig-glass -->
@@ -276,11 +357,11 @@ Every public name of the module. `tools/docs-coverage.test.mjs` fails when a new
 
 | Name | What it is |
 |---|---|
-| `HigSection(header, footer, style) { }` | a section in a Column |
-| `LazyListScope.higSection(key, header, footer, style) { }` | a section inside a `LazyColumn` |
-| `HigSectionScope` | `row(...)` and `item(separatorInset) { }` inside a section |
+| `HigSection(header, footer, style, margin) { }` | a section in a Column |
+| `LazyListScope.higSection(key, header, footer, style, margin) { }` | a section inside a `LazyColumn` |
+| `HigSectionScope` | `row(..., leading, leadingWidth)` and `item(separatorInset) { }` inside a section |
 | `HigSectionStyle` | `InsetGrouped`, `Grouped`, `Plain` |
-| `HigRow(title, subtitle, value, icon, iconBackground, chevron, destructive, onClick, trailing)` | standard table row |
+| `HigRow(title, subtitle, value, icon, iconBackground, chevron, destructive, onClick, trailing, leading)` | standard table row |
 | `Hairline(start)` | 0.5dp separator |
 | `HigSwipeRow(startActions, endActions, fullSwipe, actionWidth, background) { }`, `HigSwipeAction` | swipeable row and its actions |
 | `HigScaffold(topBar, bottomBar, background) { padding -> }` | screen frame with glass bars |
@@ -288,6 +369,10 @@ Every public name of the module. `tools/docs-coverage.test.mjs` fails when a new
 | `HigLargeTitle(text)`, `rememberLargeTitleCollapse(listState or scrollState)` | collapsing large title |
 | `HigTabBar(tabs, selected, onSelect, accessory)`, `HigTab(label, icon, badge)` | floating glass tab bar |
 | `HigSearchField`, `HigTextField` | search capsule and form text field |
+| `HigCard(onClick, header, onHeaderClick, contentPadding) { }` | one rounded block with an optional header row |
+| `HigStat(value, label, valueStyle, valueColor)` | a value with a caption below |
+| `HigEmptyState(title, message, icon, actionLabel, onAction)` | nothing-to-show-yet block |
+| `HigCalendar(year, month, title, weekdayLabels, firstDayOfWeek, today, selected, onSelect, onPrevious, onNext, previousLabel, nextLabel, dayFooter, weekTrailing, weekTrailingWidth)` | iOS Calendar-style month grid |
 
 ### Dialogs, adaptive, logic
 
@@ -301,7 +386,7 @@ Every public name of the module. `tools/docs-coverage.test.mjs` fails when a new
 | `resolveDesignSystem(choice, apple)` | resolves `Auto` (pure, testable) |
 | `currentDesignSystem` | the design system in use (Auto resolved) |
 | `LocalDesignSystem`, `ProvideDesignSystem(design) { }` | the raw choice and how to set it for a subtree |
-| `HigLogic` | the pure logic behind the controls (segment hit-testing, slider values, swipe settling, sheet dismissal, Material alert buttons…), tested on the JVM |
+| `HigLogic` | the pure logic behind the controls (segment hit-testing, slider values, swipe settling, sheet dismissal, Material alert buttons, month grid: `daysInMonth`, `isoDayOfWeek`, `monthGrid`, `shiftMonth`…), tested on the JVM |
 
 ## Checking
 

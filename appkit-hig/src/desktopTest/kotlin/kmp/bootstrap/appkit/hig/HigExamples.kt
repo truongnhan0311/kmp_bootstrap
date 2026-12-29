@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -182,5 +183,68 @@ fun AdaptiveDemo() {
     AdaptiveAlertDialog(ask, { ask = false }, "Send report?", actions = listOf(
         HigDialogAction("Cancel", HigActionRole.Cancel) {}, HigDialogAction("Send", HigActionRole.Preferred) {},
     ))
+}
+// endregion
+
+// region: hig-content
+@Composable
+fun FeedScreen() {
+    // A feed item: author row on top (taps open the profile), then the item itself (taps open it).
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        HigCard(
+            onClick = { /* open the ride */ },
+            onHeaderClick = { /* open the author's profile */ },
+            header = {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(50)).background(SystemColors.blue.light))
+                Column(Modifier.weight(1f)) {
+                    HigText("An Nguyen", style = H.type.headline, maxLines = 1)
+                    HigText("Today, 06:12", style = H.type.footnote, color = H.colors.secondaryLabel)
+                }
+                HigButton("Follow", onClick = {}, style = HigButtonStyle.Tinted, size = HigButtonSize.Small)
+            },
+        ) {
+            HigText("Morning ride", style = H.type.title3)
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                HigStat("42.1 km", "Distance")
+                HigStat("1:24", "Time")
+                HigStat("86", "Load", valueColor = SystemColors.orange.light)
+            }
+        }
+        // A section with avatars instead of icon tiles.
+        HigSection(margin = 0.dp, header = "SUGGESTED") {
+            row("Binh Tran", subtitle = "Public profile", leadingWidth = 40.dp,
+                leading = { Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(SystemColors.green.light)) },
+                trailing = { HigButton("Follow", onClick = {}, style = HigButtonStyle.Tinted, size = HigButtonSize.Small) })
+        }
+        HigEmptyState("No rides yet", message = "Rides from people you follow show up here.", icon = AppIcons.User,
+            actionLabel = "Find people", onAction = {})
+    }
+}
+// endregion
+
+// region: hig-calendar
+@Composable
+fun MonthScreen() {
+    var year by remember { mutableIntStateOf(2026) }
+    var month by remember { mutableIntStateOf(12) }
+    var selected by remember { mutableStateOf<Int?>(18) }
+    val rides = mapOf(3 to listOf(SystemColors.green.light), 9 to listOf(SystemColors.orange.light, SystemColors.blue.light), 18 to listOf(SystemColors.red.light))
+    Column(Modifier.padding(16.dp)) {
+        HigCalendar(
+            year = year, month = month, title = "December $year",
+            weekdayLabels = listOf("M", "T", "W", "T", "F", "S", "S"),
+            today = 29, selected = selected, onSelect = { selected = it },
+            onPrevious = { val (y, m) = HigLogic.shiftMonth(year, month, -1); year = y; month = m },
+            onNext = { val (y, m) = HigLogic.shiftMonth(year, month, 1); year = y; month = m },
+            previousLabel = "Previous month", nextLabel = "Next month",
+            // Under each number: one small bar per ride, colored by the ride's load.
+            dayFooter = { day ->
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    rides[day].orEmpty().forEach { Box(Modifier.size(width = 10.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(it)) }
+                }
+            },
+            weekTrailing = { week -> HigText("${week.count { it != null && it in rides }}", style = H.type.caption1, color = H.colors.secondaryLabel) },
+        )
+    }
 }
 // endregion

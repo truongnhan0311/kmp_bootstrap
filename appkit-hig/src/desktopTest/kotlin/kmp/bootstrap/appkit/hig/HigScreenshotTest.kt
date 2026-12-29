@@ -1,5 +1,6 @@
 package kmp.bootstrap.appkit.hig
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -51,6 +52,11 @@ class HigScreenshotTest {
         val r = (px shr 16) and 0xFF; val g = (px shr 8) and 0xFF; val b = px and 0xFF
         assertTrue(r + g + b in 300..740, "glass must be translucent, not opaque: rgb=$r,$g,$b")
     }
+
+    @Test fun contentBlocksLight() { shoot("hig-content-light") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { FeedScreen() } } } }
+    @Test fun contentBlocksDark() { shoot("hig-content-dark") { HigTheme(ThemeMode.Dark) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { FeedScreen() } } } }
+    @Test fun calendarLight() { shoot("hig-calendar-light") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(H.colors.background)) { MonthScreen() } } } }
+    @Test fun calendarDark() { shoot("hig-calendar-dark") { HigTheme(ThemeMode.Dark) { Box(Modifier.fillMaxSize().background(H.colors.background)) { MonthScreen() } } } }
 
     @Test fun alertDialog() { shoot("hig-alert") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize()) { SettingsScreen(); DeleteConfirm(true, {}, {}) } } } }
 
