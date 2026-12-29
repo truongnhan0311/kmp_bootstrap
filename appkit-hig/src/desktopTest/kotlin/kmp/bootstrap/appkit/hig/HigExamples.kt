@@ -248,3 +248,27 @@ fun MonthScreen() {
     }
 }
 // endregion
+
+// region: hig-chart
+@Composable
+fun StepsChartCard() {
+    val days = listOf(6200.0, 8100.0, null, 7400.0, 12900.0, 9800.0, 10400.0)   // null = no data that day: a gap, not a zero
+    val green = SystemColors.green.light
+    val grid = HigChartDefaults.gridColor            // read theme values outside the draw block
+    HigCard(Modifier.padding(16.dp)) {
+        HigChartHeader("DAILY AVERAGE", "9,133", unit = "steps", caption = "This week", color = green)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)) {
+            val top = 14_000.0
+            fun y(v: Double) = size.height * (1 - (v / top).toFloat())
+            val step = size.width / (days.size - 1)
+            listOf(0.0, top / 2, top).forEach { v ->
+                drawLine(grid, androidx.compose.ui.geometry.Offset(0f, y(v)), androidx.compose.ui.geometry.Offset(size.width, y(v)), 1f)
+            }
+            val line = androidx.compose.ui.graphics.Path().apply {
+                smoothLine(days.mapIndexed { i, v -> v?.let { androidx.compose.ui.geometry.Offset(i * step, y(it)) } })
+            }
+            drawPath(line, green, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+    }
+}
+// endregion

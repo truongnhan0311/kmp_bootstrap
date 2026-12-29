@@ -194,4 +194,28 @@ class AdaptiveTest {
         assertEquals(2026 to 6, HigLogic.shiftMonth(2026, 6, 0))
         assertEquals(2024 to 11, HigLogic.shiftMonth(2026, 1, -14))
     }
+
+    @Test fun monotoneTangentsNeverOvershoot() {
+        val xs = floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f)
+        val ys = floatArrayOf(10f, 10f, 30f, 31f, 5f, 5f)
+        val m = HigLogic.monotoneTangents(xs, ys)
+        // Flat runs stay flat; the peak (index 3) and the floor have zero slope, so the curve does not rise above 31 or dip below 5.
+        assertEquals(0f, m[0]); assertEquals(0f, m[1]); assertEquals(0f, m[3]); assertEquals(0f, m[4]); assertEquals(0f, m[5])
+        // Each Bezier control point (y ± m·dx/3) stays inside its segment's value range.
+        for (k in 0 until xs.size - 1) {
+            val dx = xs[k + 1] - xs[k]
+            // 0.01 of slack: at the limit the control point lands exactly on the neighbor's value, give or take float rounding.
+            val lo = minOf(ys[k], ys[k + 1]) - 0.01f; val hi = maxOf(ys[k], ys[k + 1]) + 0.01f
+            assertTrue(ys[k] + m[k] * dx / 3 in lo..hi, "control 1 of segment $k leaves the data range")
+            assertTrue(ys[k + 1] - m[k + 1] * dx / 3 in lo..hi, "control 2 of segment $k leaves the data range")
+        }
+    }
+
+    @Test fun monotoneTangentsHandleShortAndBadInput() {
+        assertEquals(0, HigLogic.monotoneTangents(floatArrayOf(), floatArrayOf()).size)
+        assertEquals(0f, HigLogic.monotoneTangents(floatArrayOf(1f), floatArrayOf(4f))[0])
+        assertEquals(2f, HigLogic.monotoneTangents(floatArrayOf(0f, 1f), floatArrayOf(0f, 2f))[0])
+        assertFailsWith<IllegalArgumentException> { HigLogic.monotoneTangents(floatArrayOf(0f, 0f), floatArrayOf(1f, 2f)) }
+        assertFailsWith<IllegalArgumentException> { HigLogic.monotoneTangents(floatArrayOf(0f), floatArrayOf(1f, 2f)) }
+    }
 }

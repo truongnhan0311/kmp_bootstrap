@@ -58,6 +58,9 @@ class HigScreenshotTest {
     @Test fun calendarLight() { shoot("hig-calendar-light") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(H.colors.background)) { MonthScreen() } } } }
     @Test fun calendarDark() { shoot("hig-calendar-dark") { HigTheme(ThemeMode.Dark) { Box(Modifier.fillMaxSize().background(H.colors.background)) { MonthScreen() } } } }
 
+    @Test fun chartLight() { shoot("hig-chart-light") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { StepsChartCard() } } } }
+    @Test fun chartDark() { shoot("hig-chart-dark") { HigTheme(ThemeMode.Dark) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { StepsChartCard() } } } }
+
     @Test fun alertDialog() { shoot("hig-alert") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize()) { SettingsScreen(); DeleteConfirm(true, {}, {}) } } } }
 
     @Test fun adaptiveMaterialVsHig() {

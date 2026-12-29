@@ -140,4 +140,36 @@ object HigLogic {
         val index = year * 12 + (month - 1) + delta
         return index.floorDiv(12) to index.mod(12) + 1
     }
+
+    /**
+     * Tangents (dy/dx at each point) for a monotone cubic curve through ([xs], [ys]) — Fritsch–Carlson. Unlike a plain
+     * Catmull-Rom spline the curve never overshoots: it stays between neighboring values, keeps flat runs flat and puts
+     * peaks exactly on the data. Use it for data where a bump that is not in the data would mislead. [xs] must increase.
+     */
+    fun monotoneTangents(xs: FloatArray, ys: FloatArray): FloatArray {
+        require(xs.size == ys.size) { "xs and ys must have the same size" }
+        val n = xs.size
+        if (n < 2) return FloatArray(n)
+        val delta = FloatArray(n - 1) { k ->
+            val dx = xs[k + 1] - xs[k]
+            require(dx > 0f) { "xs must be strictly increasing" }
+            (ys[k + 1] - ys[k]) / dx
+        }
+        val m = FloatArray(n)
+        m[0] = delta[0]
+        m[n - 1] = delta[n - 2]
+        for (k in 1 until n - 1) m[k] = if (delta[k - 1] * delta[k] <= 0f) 0f else (delta[k - 1] + delta[k]) / 2f
+        for (k in 0 until n - 1) {
+            if (delta[k] == 0f) { m[k] = 0f; m[k + 1] = 0f; continue }
+            val a = m[k] / delta[k]
+            val b = m[k + 1] / delta[k]
+            val h = a * a + b * b
+            if (h > 9f) {
+                val t = 3f / kotlin.math.sqrt(h)
+                m[k] = t * a * delta[k]
+                m[k + 1] = t * b * delta[k]
+            }
+        }
+        return m
+    }
 }

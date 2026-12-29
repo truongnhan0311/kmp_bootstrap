@@ -20,6 +20,7 @@ New here? Start with the step-by-step tutorials: [HIG 1 · settings screen](tuto
 | controls | `HigButton` (Filled/Tinted/Gray/Plain/Glass/ProminentGlass), `HigIconButton`, `HigSwitch`, `HigSegmentedControl`, `HigSlider`, `HigStepper`, `HigActivityIndicator`, `HigBadge` |
 | lists | `HigSection` / `LazyListScope.higSection` (InsetGrouped/Grouped/Plain), `HigRow`, `HigSwipeRow`, `Hairline` |
 | content | `HigCard` (feed item / summary block), `HigStat`, `HigEmptyState`, `HigCalendar` (iOS Calendar month grid) |
+| charts | `HigChartHeader` (Health-style summary), `Path.smoothLine` (monotone, never overshoots), `HigChartDefaults` |
 | bars | `HigNavigationBar` + `HigLargeTitle` + `rememberLargeTitleCollapse`, `HigTabBar`, `HigBackButton` |
 | input | `HigSearchField`, `HigTextField` |
 | dialogs | `HigAlertDialog`, `HigActionSheet`, `HigBottomSheet` |
@@ -241,6 +242,39 @@ The caller owns the month and changes it in `onPrevious`/`onNext` (so it can loa
 boundaries. `dayFooter` draws under each number; `weekTrailing` adds a narrow column per week (for example a weekly total). The grid comes from
 `HigLogic.monthGrid(year, month, firstDayOfWeek)` (no date library needed), weekends are drawn quieter, today's number is in the accent color.
 
+## Charts
+
+<!-- snippet: hig-chart -->
+```kotlin
+@Composable
+fun StepsChartCard() {
+    val days = listOf(6200.0, 8100.0, null, 7400.0, 12900.0, 9800.0, 10400.0)   // null = no data that day: a gap, not a zero
+    val green = SystemColors.green.light
+    val grid = HigChartDefaults.gridColor            // read theme values outside the draw block
+    HigCard(Modifier.padding(16.dp)) {
+        HigChartHeader("DAILY AVERAGE", "9,133", unit = "steps", caption = "This week", color = green)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)) {
+            val top = 14_000.0
+            fun y(v: Double) = size.height * (1 - (v / top).toFloat())
+            val step = size.width / (days.size - 1)
+            listOf(0.0, top / 2, top).forEach { v ->
+                drawLine(grid, androidx.compose.ui.geometry.Offset(0f, y(v)), androidx.compose.ui.geometry.Offset(size.width, y(v)), 1f)
+            }
+            val line = androidx.compose.ui.graphics.Path().apply {
+                smoothLine(days.mapIndexed { i, v -> v?.let { androidx.compose.ui.geometry.Offset(i * step, y(it)) } })
+            }
+            drawPath(line, green, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+    }
+}
+```
+<!-- /snippet -->
+
+The kit does not draw a whole chart (scales and meaning belong to the app); it gives every chart the same frame. `HigChartHeader` is the
+summary above the plot, like Health. `Path.smoothLine` draws a monotone cubic through the points (`HigLogic.monotoneTangents`, Fritsch–Carlson):
+a smooth line that never rises above a peak or dips below a valley that is not in the data, and `null` points leave a gap.
+`HigChartDefaults` holds the grid color, the dashed guide/selection effect and the axis text style.
+
 ## Liquid Glass, built by hand
 
 <!-- snippet: hig-glass -->
@@ -372,6 +406,9 @@ Every public name of the module. `tools/docs-coverage.test.mjs` fails when a new
 | `HigCard(onClick, header, onHeaderClick, contentPadding, background) { }` | one rounded block with an optional header row |
 | `HigStat(value, label, valueStyle, valueColor)` | a value with a caption below |
 | `HigEmptyState(title, message, icon, actionLabel, onAction)` | nothing-to-show-yet block |
+| `HigChartHeader(label, value, unit, caption, color, valueColor, valueStyle)` | summary block above a chart |
+| `Path.smoothLine(points)` | appends a monotone smooth line; `null` points break it |
+| `HigChartDefaults` | `gridColor`, `dash(density)`, `axisText` |
 | `HigCalendar(year, month, title, weekdayLabels, firstDayOfWeek, today, selected, onSelect, onPrevious, onNext, previousLabel, nextLabel, dayFooter, weekTrailing, weekTrailingWidth)` | iOS Calendar-style month grid |
 
 ### Dialogs, adaptive, logic
@@ -386,7 +423,7 @@ Every public name of the module. `tools/docs-coverage.test.mjs` fails when a new
 | `resolveDesignSystem(choice, apple)` | resolves `Auto` (pure, testable) |
 | `currentDesignSystem` | the design system in use (Auto resolved) |
 | `LocalDesignSystem`, `ProvideDesignSystem(design) { }` | the raw choice and how to set it for a subtree |
-| `HigLogic` | the pure logic behind the controls (segment hit-testing, slider values, swipe settling, sheet dismissal, Material alert buttons, month grid: `daysInMonth`, `isoDayOfWeek`, `monthGrid`, `shiftMonth`…), tested on the JVM |
+| `HigLogic` | the pure logic behind the controls (segment hit-testing, slider values, swipe settling, sheet dismissal, Material alert buttons, month grid: `daysInMonth`, `isoDayOfWeek`, `monthGrid`, `shiftMonth`, chart curve: `monotoneTangents`…), tested on the JVM |
 
 ## Checking
 
