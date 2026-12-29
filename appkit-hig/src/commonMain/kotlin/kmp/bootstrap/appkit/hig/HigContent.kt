@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -41,6 +42,7 @@ import kmp.bootstrap.appkit.ui.AppIcons
  * for example an avatar, a name and a time; it gets its own [onHeaderClick] so tapping the author does not open the item.
  * [onClick] opens the item. The card does not add an outer margin: place it in a padded column.
  * [background] defaults to the grouped cell color; pass an opaque color to tint a card by its content (for example a load level).
+ * [backgroundBrush] (a gradient, for example strong at the top and fading to the cell color) is drawn instead when given.
  */
 @Composable
 fun HigCard(
@@ -50,10 +52,12 @@ fun HigCard(
     onHeaderClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = HigMetrics.margin, vertical = 14.dp),
     background: Color = H.colors.secondaryGroupedBackground,
+    backgroundBrush: Brush? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().clip(HigShapes.section).background(background)
+        modifier.fillMaxWidth().clip(HigShapes.section)
+            .then(if (backgroundBrush != null) Modifier.background(backgroundBrush) else Modifier.background(background))
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
     ) {
         if (header != null) {

@@ -255,7 +255,9 @@ fun StepsChartCard() {
     val days = listOf(6200.0, 8100.0, null, 7400.0, 12900.0, 9800.0, 10400.0)   // null = no data that day: a gap, not a zero
     val green = SystemColors.green.light
     val grid = HigChartDefaults.gridColor            // read theme values outside the draw block
-    HigCard(Modifier.padding(16.dp)) {
+    // Gradient from the series color at the top to the cell color at the bottom, like the Fitness app.
+    val fade = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(green.copy(alpha = 0.28f).over(H.colors.secondaryGroupedBackground), H.colors.secondaryGroupedBackground))
+    HigCard(Modifier.padding(16.dp), backgroundBrush = fade) {
         HigChartHeader("DAILY AVERAGE", "9,133", unit = "steps", caption = "This week", color = green)
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)) {
             val top = 14_000.0
