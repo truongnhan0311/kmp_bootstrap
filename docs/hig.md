@@ -369,7 +369,7 @@ Every public name of the module. `tools/docs-coverage.test.mjs` fails when a new
 | `HigLargeTitle(text)`, `rememberLargeTitleCollapse(listState or scrollState)` | collapsing large title |
 | `HigTabBar(tabs, selected, onSelect, accessory)`, `HigTab(label, icon, badge)` | floating glass tab bar |
 | `HigSearchField`, `HigTextField` | search capsule and form text field |
-| `HigCard(onClick, header, onHeaderClick, contentPadding) { }` | one rounded block with an optional header row |
+| `HigCard(onClick, header, onHeaderClick, contentPadding, background) { }` | one rounded block with an optional header row |
 | `HigStat(value, label, valueStyle, valueColor)` | a value with a caption below |
 | `HigEmptyState(title, message, icon, actionLabel, onAction)` | nothing-to-show-yet block |
 | `HigCalendar(year, month, title, weekdayLabels, firstDayOfWeek, today, selected, onSelect, onPrevious, onNext, previousLabel, nextLabel, dayFooter, weekTrailing, weekTrailingWidth)` | iOS Calendar-style month grid |

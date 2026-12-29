@@ -40,6 +40,7 @@ import kmp.bootstrap.appkit.ui.AppIcons
  * One rounded block (26dp, the iOS 26 inset-grouped look) for a feed item or a summary. [header] is a row above a hairline,
  * for example an avatar, a name and a time; it gets its own [onHeaderClick] so tapping the author does not open the item.
  * [onClick] opens the item. The card does not add an outer margin: place it in a padded column.
+ * [background] defaults to the grouped cell color; pass an opaque color to tint a card by its content (for example a load level).
  */
 @Composable
 fun HigCard(
@@ -48,11 +49,11 @@ fun HigCard(
     header: (@Composable RowScope.() -> Unit)? = null,
     onHeaderClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = HigMetrics.margin, vertical = 14.dp),
+    background: Color = H.colors.secondaryGroupedBackground,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = H.colors
     Column(
-        modifier.fillMaxWidth().clip(HigShapes.section).background(c.secondaryGroupedBackground)
+        modifier.fillMaxWidth().clip(HigShapes.section).background(background)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
     ) {
         if (header != null) {
