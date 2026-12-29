@@ -15,6 +15,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -82,4 +88,34 @@ object HigChartDefaults {
 
     /** Axis labels: caption2 in the secondary label color. */
     val axisText: TextStyle @Composable get() = H.type.caption2.copy(color = H.colors.secondaryLabel)
+}
+
+/**
+ * Scrubbing: touch or drag across a plot to pick a data point. [onIndex] gets the point under the finger
+ * ([HigLogic.scrubIndex]); [onPress] is `true` while the finger is down (to dim the other points). The plot runs from
+ * [plotStart] to the width minus [plotEnd]. Several charts that share [count] and the same insets line up, so one selection
+ * can drive them all.
+ */
+fun Modifier.chartScrub(
+    count: Int, onIndex: (Int) -> Unit, onPress: (Boolean) -> Unit = {}, plotStart: androidx.compose.ui.unit.Dp = 0.dp,
+    plotEnd: androidx.compose.ui.unit.Dp = 0.dp,
+): Modifier = if (count <= 0) this else pointerInput(count) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        val start = plotStart.toPx()
+        val width = size.width - start - plotEnd.toPx()
+        onPress(true)
+        onIndex(HigLogic.scrubIndex(down.position.x, start, width, count))
+        do {
+            val event = awaitPointerEvent()
+            event.changes.firstOrNull()?.let { onIndex(HigLogic.scrubIndex(it.position.x, start, width, count)) }
+        } while (event.changes.any { it.pressed })
+        onPress(false)
+    }
+}
+
+/** Draws an axis label right-aligned at [rightX] and vertically centered on [centerY] (use [HigChartDefaults.axisText]). */
+fun DrawScope.drawAxisLabel(measurer: TextMeasurer, text: String, rightX: Float, centerY: Float, style: TextStyle) {
+    val layout = measurer.measure(text, style)
+    drawText(layout, topLeft = Offset(rightX - layout.size.width, centerY - layout.size.height / 2f))
 }

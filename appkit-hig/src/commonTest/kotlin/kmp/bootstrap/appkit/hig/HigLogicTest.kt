@@ -218,4 +218,33 @@ class AdaptiveTest {
         assertFailsWith<IllegalArgumentException> { HigLogic.monotoneTangents(floatArrayOf(0f, 0f), floatArrayOf(1f, 2f)) }
         assertFailsWith<IllegalArgumentException> { HigLogic.monotoneTangents(floatArrayOf(0f), floatArrayOf(1f, 2f)) }
     }
+
+    @Test fun progressFractionClampsAndKeepsUnknown() {
+        assertEquals(0.4f, HigLogic.progressFraction(0.4f))
+        assertEquals(1f, HigLogic.progressFraction(1.7f))
+        assertEquals(0f, HigLogic.progressFraction(-0.2f))
+        assertEquals(null, HigLogic.progressFraction(null))       // unknown: draw the track only, never a fake 0
+        assertEquals(null, HigLogic.progressFraction(Float.NaN))
+    }
+
+    @Test fun segmentedFitsOnlyFewShortLabels() {
+        assertTrue(HigLogic.segmentedFits(listOf("Following", "Explore")))
+        assertTrue(HigLogic.segmentedFits(listOf("6 weeks", "3 months", "6 months")))
+        assertFalse(HigLogic.segmentedFits(listOf("Day")))                                  // one option is not a choice
+        assertFalse(HigLogic.segmentedFits(listOf("A", "B", "C", "D", "E")))                // five: use chips
+        assertFalse(HigLogic.segmentedFits(listOf("Overview", "Charts", "Efforts", "Statistics")))   // 4 labels, one over 9 chars
+        assertTrue(HigLogic.segmentedFits(listOf("All", "Up", "Flat", "Down")))
+    }
+
+    @Test fun scrubIndexMapsTheFingerToAPoint() {
+        // A plot from x=40 to x=440 (400 px) with 10 points: 40 px per point.
+        assertEquals(0, HigLogic.scrubIndex(40f, 40f, 400f, 10))
+        assertEquals(0, HigLogic.scrubIndex(79f, 40f, 400f, 10))
+        assertEquals(1, HigLogic.scrubIndex(80f, 40f, 400f, 10))
+        assertEquals(9, HigLogic.scrubIndex(439f, 40f, 400f, 10))
+        assertEquals(0, HigLogic.scrubIndex(5f, 40f, 400f, 10))      // left of the plot: first point
+        assertEquals(9, HigLogic.scrubIndex(600f, 40f, 400f, 10))    // right of the plot: last point
+        assertEquals(0, HigLogic.scrubIndex(100f, 40f, 0f, 10))      // not measured yet
+        assertFailsWith<IllegalArgumentException> { HigLogic.scrubIndex(0f, 0f, 100f, 0) }
+    }
 }

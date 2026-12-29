@@ -61,6 +61,11 @@ class HigScreenshotTest {
     @Test fun chartLight() { shoot("hig-chart-light") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { StepsChartCard() } } } }
     @Test fun chartDark() { shoot("hig-chart-dark") { HigTheme(ThemeMode.Dark) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { StepsChartCard() } } } }
 
+    @Test fun progressLight() { shoot("hig-progress-light") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { ProgressDemo() } } } }
+    @Test fun progressDark() { shoot("hig-progress-dark") { HigTheme(ThemeMode.Dark) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { ProgressDemo() } } } }
+    @Test fun choiceLight() { shoot("hig-choice-light") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { ChoiceDemo() } } } }
+    @Test fun choiceDark() { shoot("hig-choice-dark") { HigTheme(ThemeMode.Dark) { Box(Modifier.fillMaxSize().background(H.colors.groupedBackground)) { ChoiceDemo() } } } }
+
     @Test fun alertDialog() { shoot("hig-alert") { HigTheme(ThemeMode.Light) { Box(Modifier.fillMaxSize()) { SettingsScreen(); DeleteConfirm(true, {}, {}) } } } }
 
     @Test fun adaptiveMaterialVsHig() {

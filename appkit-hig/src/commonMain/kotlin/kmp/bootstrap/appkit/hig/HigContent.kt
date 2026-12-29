@@ -43,6 +43,7 @@ import kmp.bootstrap.appkit.ui.AppIcons
  * [onClick] opens the item. The card does not add an outer margin: place it in a padded column.
  * [background] defaults to the grouped cell color; pass an opaque color to tint a card by its content (for example a load level).
  * [backgroundBrush] (a gradient, for example strong at the top and fading to the cell color) is drawn instead when given.
+ * [tint] is the shortcut for the usual gradient: [higFade] of that color at [tintStrength] (0..1).
  */
 @Composable
 fun HigCard(
@@ -53,11 +54,14 @@ fun HigCard(
     contentPadding: PaddingValues = PaddingValues(horizontal = HigMetrics.margin, vertical = 14.dp),
     background: Color = H.colors.secondaryGroupedBackground,
     backgroundBrush: Brush? = null,
+    tint: Color? = null,
+    tintStrength: Float = 0.5f,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val brush = backgroundBrush ?: tint?.let { higFade(it, tintStrength, background) }
     Column(
         modifier.fillMaxWidth().clip(HigShapes.section)
-            .then(if (backgroundBrush != null) Modifier.background(backgroundBrush) else Modifier.background(background))
+            .then(if (brush != null) Modifier.background(brush) else Modifier.background(background))
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
     ) {
         if (header != null) {
@@ -73,6 +77,15 @@ fun HigCard(
         }
         Column(Modifier.padding(contentPadding), content = content)
     }
+}
+
+/**
+ * A top-to-bottom fade from [hue] to [base] (the cell color), like the cards of the Fitness app. [strength] 0..1 sets how
+ * strong the top is (18% to 50% of the hue over the base). For a quick read of a state; not a data encoding to measure by.
+ */
+fun higFade(hue: Color, strength: Float, base: Color): Brush {
+    val s = strength.coerceIn(0f, 1f)
+    return Brush.verticalGradient(listOf(hue.copy(alpha = 0.18f + 0.32f * s).over(base), base))
 }
 
 // ───────────────────────────── Stat ─────────────────────────────

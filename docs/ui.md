@@ -104,7 +104,7 @@ fun HomeWithBlocks() {
 
 ## Icons (SVG)
 
-Icons are **`.svg` files**, never drawn by hand in code. `appkit-ui/icons/` ships the kit icons (home, list, search, user, settings, calendar, chart, bell, plus, chevrons, check, x, arrow-left, sun, minus, trash, refresh, more…).
+Icons are **`.svg` files**, never drawn by hand in code. `appkit-ui/icons/` ships the kit icons (home, list, search, user, users, settings, calendar, chart, trending-up, activity, heart, bell, lock, globe, share, log-out, plus, chevrons, check, x, arrow-left, sun, minus, trash, refresh, more…).
 `tools/svg-to-kotlin.mjs` turns a folder of SVGs into an `AppIcons` object (`chevron-right.svg` → `AppIcons.ChevronRight`); the SVG reader (`SvgParser`, in `appkit-core`, tested)
 turns path/line/polyline/polygon/circle/ellipse/rect into paths and `AppIcon` draws them in the theme color (`stroke="currentColor"`). Gradients, transforms, text and CSS are not supported (ignored, no exception).
 

@@ -172,4 +172,27 @@ object HigLogic {
         }
         return m
     }
+
+    /** Progress for rings and bars: clamped to 0..1; `null` (unknown) and NaN stay `null` so nothing fake is drawn. */
+    fun progressFraction(value: Float?): Float? = value?.takeUnless { it.isNaN() }?.coerceIn(0f, 1f)
+
+    /**
+     * Whether options fit a segmented control on a phone: 2–4 options and every label short enough for its share of the row
+     * (22 characters for 2 options, 13 for 3, 9 for 4). Otherwise use wrapping chips. Measured in characters, not pixels, so it
+     * is a rule of thumb that errs towards chips.
+     */
+    fun segmentedFits(labels: List<String>): Boolean {
+        val limit = when (labels.size) { 2 -> 22; 3 -> 13; 4 -> 9; else -> return false }
+        return labels.all { it.length <= limit }
+    }
+
+    /**
+     * The index of the data point under [x] (px) in a plot that starts at [plotStart] and is [plotWidth] wide, with [count]
+     * equal slots — for scrubbing a chart with a finger. Clamped to the first/last point.
+     */
+    fun scrubIndex(x: Float, plotStart: Float, plotWidth: Float, count: Int): Int {
+        require(count > 0) { "count must be > 0" }
+        if (plotWidth <= 0f) return 0
+        return (((x - plotStart) / plotWidth) * count).toInt().coerceIn(0, count - 1)
+    }
 }

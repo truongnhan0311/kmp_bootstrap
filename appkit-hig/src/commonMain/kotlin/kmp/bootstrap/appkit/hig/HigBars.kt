@@ -67,6 +67,13 @@ import kotlin.math.roundToInt
  * The HIG screen frame: content runs UNDER the top/bottom bars (glass) and is recorded as their backdrop.
  * [content] receives padding = bar heights + safe area; pass it to a LazyColumn's `contentPadding` to scroll under the glass.
  */
+/**
+ * The space the bars of the nearest [HigScaffold] take (top bar height, floating tab bar height). Screens nested deep inside
+ * the content read it to keep their last item and floating buttons clear of the glass tab bar, without the padding being passed
+ * down by hand. Zero outside a scaffold.
+ */
+val LocalHigScaffoldPadding = androidx.compose.runtime.staticCompositionLocalOf { PaddingValues(0.dp) }
+
 @Composable
 fun HigScaffold(
     modifier: Modifier = Modifier,
@@ -82,7 +89,8 @@ fun HigScaffold(
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().higBackdropSource(backdrop).background(background)) {
             CompositionLocalProvider(LocalHigBackdrop provides null) {
-                content(with(density) { PaddingValues(top = topH.toDp(), bottom = bottomH.toDp()) })
+                val padding = with(density) { PaddingValues(top = topH.toDp(), bottom = bottomH.toDp()) }
+                CompositionLocalProvider(LocalHigScaffoldPadding provides padding) { content(padding) }
             }
         }
         CompositionLocalProvider(LocalHigBackdrop provides backdrop) {

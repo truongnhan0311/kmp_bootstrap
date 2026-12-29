@@ -253,24 +253,84 @@ fun MonthScreen() {
 @Composable
 fun StepsChartCard() {
     val days = listOf(6200.0, 8100.0, null, 7400.0, 12900.0, 9800.0, 10400.0)   // null = no data that day: a gap, not a zero
+    val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    var picked by remember { mutableStateOf<Int?>(null) }                        // finger on the chart → that day
     val green = SystemColors.green.light
     val grid = HigChartDefaults.gridColor            // read theme values outside the draw block
-    // Gradient from the series color at the top to the cell color at the bottom, like the Fitness app.
-    val fade = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(green.copy(alpha = 0.28f).over(H.colors.secondaryGroupedBackground), H.colors.secondaryGroupedBackground))
-    HigCard(Modifier.padding(16.dp), backgroundBrush = fade) {
-        HigChartHeader("DAILY AVERAGE", "9,133", unit = "steps", caption = "This week", color = green)
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)) {
+    val axis = HigChartDefaults.axisText
+    val rule = H.colors.tertiaryLabel
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val shown = picked?.let { days[it] }
+    HigCard(Modifier.padding(16.dp), tint = green, tintStrength = 0.4f) {      // tint = fade from green at the top to the cell color
+        HigChartHeader("DAILY AVERAGE", if (picked == null) "9,133" else shown?.let { "%,d".format(it.toInt()) } ?: "–",
+            unit = "steps", caption = picked?.let { labels[it] } ?: "This week", color = green)
+        androidx.compose.foundation.Canvas(
+            Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)
+                .chartScrub(days.size, onIndex = { picked = it }, plotStart = 44.dp),
+        ) {
             val top = 14_000.0
+            val left = 44.dp.toPx()
             fun y(v: Double) = size.height * (1 - (v / top).toFloat())
-            val step = size.width / (days.size - 1)
+            val step = (size.width - left) / (days.size - 1)
             listOf(0.0, top / 2, top).forEach { v ->
-                drawLine(grid, androidx.compose.ui.geometry.Offset(0f, y(v)), androidx.compose.ui.geometry.Offset(size.width, y(v)), 1f)
+                drawLine(grid, androidx.compose.ui.geometry.Offset(left, y(v)), androidx.compose.ui.geometry.Offset(size.width, y(v)), 1f)
+                drawAxisLabel(measurer, "${(v / 1000).toInt()}k", left - 8.dp.toPx(), y(v), axis)
             }
+            picked?.let { drawLine(rule, androidx.compose.ui.geometry.Offset(left + it * step, 0f), androidx.compose.ui.geometry.Offset(left + it * step, size.height), 1.5f) }
             val line = androidx.compose.ui.graphics.Path().apply {
-                smoothLine(days.mapIndexed { i, v -> v?.let { androidx.compose.ui.geometry.Offset(i * step, y(it)) } })
+                smoothLine(days.mapIndexed { i, v -> v?.let { androidx.compose.ui.geometry.Offset(left + i * step, y(it)) } })
             }
             drawPath(line, green, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
     }
+}
+// endregion
+
+// region: hig-progress
+@Composable
+fun ProgressDemo() {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // A ring with its number in the middle, on a card tinted with the same color.
+            HigCard(Modifier.weight(1f), tint = SystemColors.blue.light) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HigProgressRing(0.64f, SystemColors.blue.light) { HigText("64", style = H.type.headline) }
+                    Column { HigText("Fitness", style = H.type.footnote, color = H.colors.secondaryLabel); HigText("Good", style = H.type.headline) }
+                }
+            }
+            HigCard(Modifier.weight(1f), tint = SystemColors.green.light) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HigProgressRing(null, SystemColors.green.light) { HigText("–", style = H.type.headline) }   // unknown: track only
+                    Column { HigText("Readiness", style = H.type.footnote, color = H.colors.secondaryLabel); HigText("Not enough data", style = H.type.headline) }
+                }
+            }
+        }
+        HigCard {
+            HigText("Strength · 40%", style = H.type.footnote, color = H.colors.secondaryLabel)
+            HigProgressBar(0.67f, SystemColors.teal.light, Modifier.padding(top = 6.dp))
+            HigText("Consistency · 20%", Modifier.padding(top = 12.dp), style = H.type.footnote, color = H.colors.secondaryLabel)
+            HigProgressBar(1f, SystemColors.green.light, Modifier.padding(top = 6.dp), thin = true)
+        }
+    }
+}
+// endregion
+
+// region: hig-choice
+@Composable
+fun ChoiceDemo() {
+    var range by remember { mutableStateOf("3m") }
+    var section by remember { mutableStateOf("overview") }
+    var sort by remember { mutableStateOf("time") }
+    var confirm by remember { mutableStateOf(true) }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Three short options fit → segmented control.
+        HigChoice(listOf("6w" to "6 weeks", "3m" to "3 months", "6m" to "6 months"), range, { range = it })
+        // Five longer options do not → wrapping chips.
+        HigChoice(listOf("time" to "Time", "power" to "Average power", "peak" to "Peak power", "length" to "Length", "grade" to "Grade"), sort, { sort = it })
+        // Many sections in one scrolling row.
+        HigChipRow(listOf("overview" to "Overview", "charts" to "Charts", "efforts" to "Efforts", "notes" to "Notes", "more" to "More"), section, { section = it })
+    }
+    HigConfirmDialog(confirm, "Unfollow An?", confirmLabel = "Unfollow", cancelLabel = "Keep", onConfirm = {}, onDismissRequest = { confirm = false },
+        message = "Their private rides will no longer show up for you.")
 }
 // endregion
