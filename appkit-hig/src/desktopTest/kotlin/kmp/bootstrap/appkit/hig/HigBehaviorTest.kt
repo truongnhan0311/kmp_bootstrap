@@ -126,5 +126,45 @@ class HigBehaviorTest {
     }
 
     private var t = 0L
+
+    /** Dragging across a chart reports the point under the finger, and the press flag goes up and down with the finger. */
+    @Test fun chartScrubFollowsTheFinger() {
+        val seen = mutableListOf<Int>()
+        val presses = mutableListOf<Boolean>()
+        val scene = ImageComposeScene(440, 200, Density(1f)) {
+            HigTheme(ThemeMode.Light) {
+                Box(Modifier.fillMaxSize().chartScrub(10, onIndex = { seen += it }, onPress = { presses += it }, plotStart = 40.dp))
+            }
+        }
+        try {
+            scene.render(0)
+            scene.sendPointerEvent(PointerEventType.Press, Offset(45f, 100f))
+            scene.sendPointerEvent(PointerEventType.Move, Offset(205f, 100f))
+            scene.sendPointerEvent(PointerEventType.Move, Offset(435f, 100f))
+            scene.sendPointerEvent(PointerEventType.Release, Offset(435f, 100f))
+            scene.render(frame)
+            assertEquals(listOf(0, 4, 9), seen.distinct(), "points under the finger")
+            assertEquals(listOf(true, false), presses)
+        } finally { scene.close() }
+    }
+
+    /** A screen nested inside HigScaffold can read how much room the floating tab bar takes, without it being passed down. */
+    @Test fun scaffoldPaddingReachesNestedContent() {
+        var bottom = -1f
+        val scene = ImageComposeScene(400, 800, Density(1f)) {
+            HigTheme(ThemeMode.Light) {
+                HigScaffold(bottomBar = { Box(Modifier.fillMaxWidth().height(70.dp)) }) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.drawBehind { }) { bottom = LocalHigScaffoldPadding.current.calculateBottomPadding().value }
+                    }
+                }
+            }
+        }
+        try {
+            var t = 0L
+            repeat(5) { scene.render(t); t += frame }
+            assertEquals(70f, bottom, "nested content must see the tab bar height")
+        } finally { scene.close() }
+    }
 }
 

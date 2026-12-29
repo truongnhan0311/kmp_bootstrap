@@ -156,4 +156,95 @@ class AdaptiveTest {
         assertEquals(listOf("A", "B", "C") to cancel, HigLogic.materialAlertButtons(listOf("A", cancel, "B", "C")) { it == cancel })
         assertEquals(listOf("A", "B") to null, HigLogic.materialAlertButtons(listOf("A", "B")) { it == cancel })
     }
+
+    @Test fun daysInMonthKnowsLeapYears() {
+        assertEquals(31, HigLogic.daysInMonth(2026, 12))
+        assertEquals(30, HigLogic.daysInMonth(2026, 11))
+        assertEquals(28, HigLogic.daysInMonth(2026, 2))
+        assertEquals(29, HigLogic.daysInMonth(2028, 2))
+        assertEquals(28, HigLogic.daysInMonth(2100, 2))   // divisible by 100, not by 400
+        assertEquals(29, HigLogic.daysInMonth(2000, 2))   // divisible by 400
+        assertFailsWith<IllegalArgumentException> { HigLogic.daysInMonth(2026, 13) }
+    }
+
+    @Test fun isoDayOfWeekMatchesKnownDates() {
+        assertEquals(2, HigLogic.isoDayOfWeek(2026, 12, 29))  // Tuesday
+        assertEquals(1, HigLogic.isoDayOfWeek(2026, 12, 28))  // Monday
+        assertEquals(7, HigLogic.isoDayOfWeek(2027, 1, 3))    // Sunday
+        assertEquals(6, HigLogic.isoDayOfWeek(2000, 1, 1))    // Saturday
+        assertEquals(4, HigLogic.isoDayOfWeek(2024, 2, 29))   // Thursday, leap day
+    }
+
+    @Test fun monthGridPadsToWholeWeeks() {
+        // December 2026 starts on a Tuesday: one blank before it when weeks start on Monday.
+        val dec = HigLogic.monthGrid(2026, 12)
+        assertEquals(listOf(null, 1, 2, 3, 4, 5, 6), dec.take(7))
+        assertEquals(0, dec.size % 7)
+        assertEquals((1..31).toList(), dec.filterNotNull())
+        // Weeks starting on Sunday: two blanks before Tuesday the 1st.
+        assertEquals(listOf(null, null, 1), HigLogic.monthGrid(2026, 12, firstDayOfWeek = 7).take(3))
+        // February 2027 starts on a Monday and has 28 days: exactly four weeks, no padding.
+        assertEquals((1..28).toList(), HigLogic.monthGrid(2027, 2))
+        assertFailsWith<IllegalArgumentException> { HigLogic.monthGrid(2026, 12, firstDayOfWeek = 0) }
+    }
+
+    @Test fun shiftMonthCrossesYears() {
+        assertEquals(2027 to 1, HigLogic.shiftMonth(2026, 12, 1))
+        assertEquals(2025 to 12, HigLogic.shiftMonth(2026, 1, -1))
+        assertEquals(2026 to 6, HigLogic.shiftMonth(2026, 6, 0))
+        assertEquals(2024 to 11, HigLogic.shiftMonth(2026, 1, -14))
+    }
+
+    @Test fun monotoneTangentsNeverOvershoot() {
+        val xs = floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f)
+        val ys = floatArrayOf(10f, 10f, 30f, 31f, 5f, 5f)
+        val m = HigLogic.monotoneTangents(xs, ys)
+        // Flat runs stay flat; the peak (index 3) and the floor have zero slope, so the curve does not rise above 31 or dip below 5.
+        assertEquals(0f, m[0]); assertEquals(0f, m[1]); assertEquals(0f, m[3]); assertEquals(0f, m[4]); assertEquals(0f, m[5])
+        // Each Bezier control point (y ± m·dx/3) stays inside its segment's value range.
+        for (k in 0 until xs.size - 1) {
+            val dx = xs[k + 1] - xs[k]
+            // 0.01 of slack: at the limit the control point lands exactly on the neighbor's value, give or take float rounding.
+            val lo = minOf(ys[k], ys[k + 1]) - 0.01f; val hi = maxOf(ys[k], ys[k + 1]) + 0.01f
+            assertTrue(ys[k] + m[k] * dx / 3 in lo..hi, "control 1 of segment $k leaves the data range")
+            assertTrue(ys[k + 1] - m[k + 1] * dx / 3 in lo..hi, "control 2 of segment $k leaves the data range")
+        }
+    }
+
+    @Test fun monotoneTangentsHandleShortAndBadInput() {
+        assertEquals(0, HigLogic.monotoneTangents(floatArrayOf(), floatArrayOf()).size)
+        assertEquals(0f, HigLogic.monotoneTangents(floatArrayOf(1f), floatArrayOf(4f))[0])
+        assertEquals(2f, HigLogic.monotoneTangents(floatArrayOf(0f, 1f), floatArrayOf(0f, 2f))[0])
+        assertFailsWith<IllegalArgumentException> { HigLogic.monotoneTangents(floatArrayOf(0f, 0f), floatArrayOf(1f, 2f)) }
+        assertFailsWith<IllegalArgumentException> { HigLogic.monotoneTangents(floatArrayOf(0f), floatArrayOf(1f, 2f)) }
+    }
+
+    @Test fun progressFractionClampsAndKeepsUnknown() {
+        assertEquals(0.4f, HigLogic.progressFraction(0.4f))
+        assertEquals(1f, HigLogic.progressFraction(1.7f))
+        assertEquals(0f, HigLogic.progressFraction(-0.2f))
+        assertEquals(null, HigLogic.progressFraction(null))       // unknown: draw the track only, never a fake 0
+        assertEquals(null, HigLogic.progressFraction(Float.NaN))
+    }
+
+    @Test fun segmentedFitsOnlyFewShortLabels() {
+        assertTrue(HigLogic.segmentedFits(listOf("Following", "Explore")))
+        assertTrue(HigLogic.segmentedFits(listOf("6 weeks", "3 months", "6 months")))
+        assertFalse(HigLogic.segmentedFits(listOf("Day")))                                  // one option is not a choice
+        assertFalse(HigLogic.segmentedFits(listOf("A", "B", "C", "D", "E")))                // five: use chips
+        assertFalse(HigLogic.segmentedFits(listOf("Overview", "Charts", "Efforts", "Statistics")))   // 4 labels, one over 9 chars
+        assertTrue(HigLogic.segmentedFits(listOf("All", "Up", "Flat", "Down")))
+    }
+
+    @Test fun scrubIndexMapsTheFingerToAPoint() {
+        // A plot from x=40 to x=440 (400 px) with 10 points: 40 px per point.
+        assertEquals(0, HigLogic.scrubIndex(40f, 40f, 400f, 10))
+        assertEquals(0, HigLogic.scrubIndex(79f, 40f, 400f, 10))
+        assertEquals(1, HigLogic.scrubIndex(80f, 40f, 400f, 10))
+        assertEquals(9, HigLogic.scrubIndex(439f, 40f, 400f, 10))
+        assertEquals(0, HigLogic.scrubIndex(5f, 40f, 400f, 10))      // left of the plot: first point
+        assertEquals(9, HigLogic.scrubIndex(600f, 40f, 400f, 10))    // right of the plot: last point
+        assertEquals(0, HigLogic.scrubIndex(100f, 40f, 0f, 10))      // not measured yet
+        assertFailsWith<IllegalArgumentException> { HigLogic.scrubIndex(0f, 0f, 100f, 0) }
+    }
 }

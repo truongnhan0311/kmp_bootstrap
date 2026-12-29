@@ -249,3 +249,19 @@ fun HigBottomSheet(
         }
     }
 }
+
+/**
+ * The common confirmation: a question, a cancel button and one confirm button (red when [destructive]). Shortcut for
+ * [HigAlertDialog] with two actions; the dialog closes itself after either button.
+ */
+@Composable
+fun HigConfirmDialog(
+    visible: Boolean, title: String, confirmLabel: String, cancelLabel: String, onConfirm: () -> Unit, onDismissRequest: () -> Unit,
+    message: String? = null, destructive: Boolean = true,
+) = HigAlertDialog(
+    visible = visible, onDismissRequest = onDismissRequest, title = title, message = message,
+    actions = listOf(
+        HigDialogAction(cancelLabel, HigActionRole.Cancel) {},
+        HigDialogAction(confirmLabel, if (destructive) HigActionRole.Destructive else HigActionRole.Preferred, onConfirm),
+    ),
+)

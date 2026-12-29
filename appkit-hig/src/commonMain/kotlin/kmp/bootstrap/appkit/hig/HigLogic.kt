@@ -103,4 +103,96 @@ object HigLogic {
         val others = actions.filter { it !== cancel }
         return if (others.isEmpty()) actions.take(1) to null else others to cancel
     }
+
+    /** Days in [month] (1..12) of [year], Gregorian calendar. */
+    fun daysInMonth(year: Int, month: Int): Int {
+        require(month in 1..12) { "month must be 1..12, was $month" }
+        return when (month) {
+            2 -> if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) 29 else 28
+            4, 6, 9, 11 -> 30
+            else -> 31
+        }
+    }
+
+    /** ISO day of week (1 = Monday … 7 = Sunday) of a Gregorian date (Sakamoto's method; no date library needed). */
+    fun isoDayOfWeek(year: Int, month: Int, day: Int): Int {
+        require(month in 1..12) { "month must be 1..12, was $month" }
+        val t = intArrayOf(0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4)
+        val y = if (month < 3) year - 1 else year
+        val sunday0 = (y + y / 4 - y / 100 + y / 400 + t[month - 1] + day) % 7
+        return if (sunday0 == 0) 7 else sunday0
+    }
+
+    /**
+     * Cells of a month grid, week by week: `null` pads the days before the 1st and after the last day, so the size is always a
+     * multiple of 7. [firstDayOfWeek] is ISO (1 = Monday, 7 = Sunday).
+     */
+    fun monthGrid(year: Int, month: Int, firstDayOfWeek: Int = 1): List<Int?> {
+        require(firstDayOfWeek in 1..7) { "firstDayOfWeek must be 1..7, was $firstDayOfWeek" }
+        val lead = (isoDayOfWeek(year, month, 1) - firstDayOfWeek + 7) % 7
+        val days = daysInMonth(year, month)
+        val cells = List(lead) { null } + (1..days).toList()
+        return cells + List((7 - cells.size % 7) % 7) { null }
+    }
+
+    /** The month before / after ([year], [month]) as a pair; [delta] may be any number of months. */
+    fun shiftMonth(year: Int, month: Int, delta: Int): Pair<Int, Int> {
+        val index = year * 12 + (month - 1) + delta
+        return index.floorDiv(12) to index.mod(12) + 1
+    }
+
+    /**
+     * Tangents (dy/dx at each point) for a monotone cubic curve through ([xs], [ys]) — Fritsch–Carlson. Unlike a plain
+     * Catmull-Rom spline the curve never overshoots: it stays between neighboring values, keeps flat runs flat and puts
+     * peaks exactly on the data. Use it for data where a bump that is not in the data would mislead. [xs] must increase.
+     */
+    fun monotoneTangents(xs: FloatArray, ys: FloatArray): FloatArray {
+        require(xs.size == ys.size) { "xs and ys must have the same size" }
+        val n = xs.size
+        if (n < 2) return FloatArray(n)
+        val delta = FloatArray(n - 1) { k ->
+            val dx = xs[k + 1] - xs[k]
+            require(dx > 0f) { "xs must be strictly increasing" }
+            (ys[k + 1] - ys[k]) / dx
+        }
+        val m = FloatArray(n)
+        m[0] = delta[0]
+        m[n - 1] = delta[n - 2]
+        for (k in 1 until n - 1) m[k] = if (delta[k - 1] * delta[k] <= 0f) 0f else (delta[k - 1] + delta[k]) / 2f
+        for (k in 0 until n - 1) {
+            if (delta[k] == 0f) { m[k] = 0f; m[k + 1] = 0f; continue }
+            val a = m[k] / delta[k]
+            val b = m[k + 1] / delta[k]
+            val h = a * a + b * b
+            if (h > 9f) {
+                val t = 3f / kotlin.math.sqrt(h)
+                m[k] = t * a * delta[k]
+                m[k + 1] = t * b * delta[k]
+            }
+        }
+        return m
+    }
+
+    /** Progress for rings and bars: clamped to 0..1; `null` (unknown) and NaN stay `null` so nothing fake is drawn. */
+    fun progressFraction(value: Float?): Float? = value?.takeUnless { it.isNaN() }?.coerceIn(0f, 1f)
+
+    /**
+     * Whether options fit a segmented control on a phone: 2–4 options and every label short enough for its share of the row
+     * (22 characters for 2 options, 13 for 3, 9 for 4). Otherwise use wrapping chips. Measured in characters, not pixels, so it
+     * is a rule of thumb that errs towards chips.
+     */
+    fun segmentedFits(labels: List<String>): Boolean {
+        val limit = when (labels.size) { 2 -> 22; 3 -> 13; 4 -> 9; else -> return false }
+        return labels.all { it.length <= limit }
+    }
+
+    /**
+     * The index of the data point under [x] (px) in a plot that starts at [plotStart] and is [plotWidth] wide, with [count]
+     * equal slots — for scrubbing a chart with a finger. Clamped to the first/last point.
+     */
+    fun scrubIndex(x: Float, plotStart: Float, plotWidth: Float, count: Int): Int {
+        require(count > 0) { "count must be > 0" }
+        if (plotWidth <= 0f) return 0
+        return (((x - plotStart) / plotWidth) * count).toInt().coerceIn(0, count - 1)
+    }
 }
